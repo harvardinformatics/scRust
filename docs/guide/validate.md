@@ -27,7 +27,7 @@ It checks that `summary.json`'s manifest describes the directory: every file lis
 
 `scrust validate cluster` adds checks for what the candidate ran with: K10, the corrected counts, when it ran with `--export`; with `--optimizer`, every random start's partition when it ran with `--keep-stages`. Each takes `--json <file>` and `--markdown <file>` for its report, and `--threads N` where it computes. The comparisons are graded by kernel: exact when both runs recorded the same OpenBLAS kernel, otherwise the checks that pass through BLAS are graded against the R-vs-R floor in `validation/tolerances.toml` and the report says so. Exit status 0 when nothing differs beyond what the grading allows, 1 otherwise. `scrust validate --help` describes every check.
 
-`scrust validate cluster` matches R's rows by Seurat's feature names: it maps the candidate's names (`features.tsv`'s column 2, as written) to Seurat's by feature id, through the counts' features file (`--counts`, the candidate's recorded input, R's `run.input`, or an export's `counts/`), so a repeated symbol is not reported as a difference ([formats.md](formats.md#feature-names)).
+`scrust validate cluster` matches R's rows by Seurat's feature names: it maps the candidate's names (`features.tsv`'s column 2, as written) to Seurat's by feature id, through the counts' features file (`--counts`, the candidate's recorded input, R's `run.input`, or an export's `counts/`), before matching R's rows by name: the PCA's loadings' features, `scale.data`'s rows (`sct/scale_data.npy`), and K10's model genes (`sct/sct_features.tsv.gz`, renamed by `sct/gene_attr.tsv`'s ids; K10's teacher check accepts either name). So a repeated symbol is not reported as a difference ([formats.md](formats.md#feature-names)).
 
 ## Checking this guide
 
@@ -37,5 +37,9 @@ It checks that `summary.json`'s manifest describes the directory: every file lis
 SCRUST_BIN=<binary> sbatch validation/slurm/m14b_runs.sbatch <label> portable
 SCRUST_BIN=<binary> sbatch validation/slurm/m14b_runs.sbatch <label> production
 sbatch validation/slurm/m14b_examples.sbatch <label> portable
-PYTHONNOUSERSITE=1 .envs/loaders-py/bin/python -I validation/python/check_docs.py --runs data/m14b/runs/<label>
+sbatch validation/slurm/m14b_examples.sbatch <label> production
+validation/docs/render_mermaid.sh <render dir>
+PYTHONNOUSERSITE=1 .envs/loaders-py/bin/python -I validation/python/check_docs.py check --runs data/m14b/runs/<label> --examples data/m14b/examples/<label> --mermaid <render dir>
 ```
+
+The examples need their profile's runs first; the render needs the docs env (`envs/docs.yml`, then `validation/docs/setup_mermaid.sh`).

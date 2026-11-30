@@ -80,6 +80,9 @@ HEADER = """
 #               docs/validation/clustering_m14b.tsv)
 #   data/clustering/m15b/revalidate/<label>/   validation/slurm/m15b_revalidate.sbatch with M14b's
 #               validator (item 6: R's rows matched by Seurat's names): M15b's 134 cases, both profiles
+#   data/m14b/item6/   item 6 on real data: scrust validate cluster (commit 3e39dc3) of the coordinator's
+#               export of raw 10x_mousebrain (data/clustering/logs/verify-m14b/names/A-export) against
+#               the saved object's export: K10's sct_features.tsv.gz by Seurat's names
 #   data/clustering/m15b/cargo_tests/<job>/   cargo test, debug and release
 #   data/m14b/bin/   the pinned binaries
 """
@@ -88,7 +91,8 @@ HEADER = """
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--label", required=True)
-    ap.add_argument("--revalidate", required=True)
+    ap.add_argument("--revalidate", action="append", required=True)
+    ap.add_argument("--item6", help="data/m14b/item6: K10 on raw 10x_mousebrain with --export")
     ap.add_argument("--mermaid", required=True)
     ap.add_argument("--check", required=True)
     ap.add_argument("--cargo-job")
@@ -120,8 +124,12 @@ def main():
         out.append(file_entry(f, "check", "the guide's Mermaid diagrams, rendered"))
     for f in sorted(glob.glob(os.path.join(a.check, "*"))):
         out.append(file_entry(f, "check", "check_docs.py's report"))
-    for f in sorted(glob.glob(f"data/clustering/m15b/revalidate/{a.revalidate}/**/validate_*.json", recursive=True)):
-        out.append(file_entry(f, "check", "item 6: M15b's validation run validated again by M14b's validator"))
+    for label in a.revalidate:
+        for f in sorted(glob.glob(f"data/clustering/m15b/revalidate/{label}/**/validate_*.json", recursive=True)):
+            out.append(file_entry(f, "check", f"item 6: M15b's validation run validated again by M14b's validator ({label})"))
+    if a.item6:
+        for f in sorted(glob.glob(os.path.join(a.item6, "*"))):
+            out.append(file_entry(f, "check", "item 6: scrust validate cluster on raw 10x_mousebrain's export (two Pakap, 15 repeated symbols) against the saved object's export"))
     if a.cargo_job:
         for f in sorted(glob.glob(f"data/clustering/m15b/cargo_tests/{a.cargo_job}/*")):
             out.append(file_entry(f, "check", f"cargo test --workspace, debug and release (job {a.cargo_job})"))

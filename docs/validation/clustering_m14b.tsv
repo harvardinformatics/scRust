@@ -961,7 +961,7 @@ commands	sctransform.md	line 7: scrust sctransform --counts input --seed 12345 -
 tables	validate.md	table at line 11 (2 rows)	ok	
 tables	validate.md	table at line 20 (5 rows)	ok	
 links	validate.md	2 links	ok	
-paths	validate.md	3 repository paths	ok	
+paths	validate.md	5 repository paths	ok	
 options	validate.md	scrust validate: 20 options	ok	
 commands	validate.md	line 8: scrust validate manifest --dir cl	ok	
 runs	-	portable: runs.log, fingerprint.json	ok	
