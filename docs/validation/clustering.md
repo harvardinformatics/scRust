@@ -1,4 +1,4 @@
-# Clustering in Rust (Step 2; milestones M11 to M15b)
+# Clustering in Rust (Step 2; milestones M11 to M15b, and M14b)
 
 M11 runs the workflow's clustering chain end to end in Rust, from the counts to the labels and the silhouette widths (docs/PLAN.md C1, C3, C5, C6): SCTransform at seed 12345, the workflow's PCA guard, RunPCA with 50 PCs, FindNeighbors (Annoy, k = 20, dims 1:30), FindClusters (Louvain, resolution 0.8, seed 12345, singletons grouped) and bluster's `approxSilhouette`. It chains the `sctransform` and `pca` crates of Step 1 with M9's `neighbors` and M10's `cluster`, and adds the silhouette widths, `scrust cluster --counts` with its staged starts, parameters, preset and TOML file, and `scrust validate cluster` for the whole chain. It also adds kernel-gated grading (A5b mechanism 3) to both validators and a kernel check to the fixture tests.
 
@@ -12,7 +12,25 @@ M15 makes the chain one library entry point and runs it inside `scrust doubletfi
 
 M15b ports SCTransform's `vars.to.regress` and the workflow's `percent.mt`, at the user's request: regressing `percent.mt`, the counts' columns or a column of a per-cell table out of `scale.data`, and `percent.mt` by the workflow's pattern or by a list of mitochondrial gene ids, none by default (K14). Its outcome comes first ([M15b outcome](#m15b-outcome)), its details last ([M15b: SCTransform's vars.to.regress and the workflow's percent.mt](#m15b-sctransforms-varstoregress-and-the-workflows-percentmt)).
 
+M14b adds the user guide, [docs/guide/](../guide/README.md), at the user's request: a page per command with every output file, column and option and how to read each with standard readers and with the loaders, a page on chaining the tools, and Mermaid schematics, all checked against real outputs by a script that every later milestone re-runs. It also lets `scrust validate cluster` match R's rows by Seurat's feature names (the coordinator's carry-over from M15b). Its outcome comes first ([M14b outcome](#m14b-outcome)), its details last ([M14b: the user guide](#m14b-the-user-guide)).
+
 This is Step 2's main report, as [doubletfinder.md](doubletfinder.md) is Step 1's; M13 to M17 extend it. The milestones before it have their own: [clustering_m8.md](clustering_m8.md) (the R reference data and the R-vs-R floor), [clustering_m9.md](clustering_m9.md) (Annoy and the SNN graph), [clustering_m10.md](clustering_m10.md) (FindClusters).
+
+## M14b outcome
+
+| Done when (plan C6's M14b row, the approved plan) | Result |
+|---|---|
+| A page per command: inputs, every output and its format and columns, how to read each with standard readers and the loaders, the options that change which files are written, M15's and M15b's additions | **Written:** [doubletfinder](../guide/doubletfinder.md), [cluster](../guide/cluster.md), [sctransform](../guide/sctransform.md), [pca](../guide/pca.md), [neighbors](../guide/neighbors.md), [knn](../guide/knn.md) and [validate](../guide/validate.md) (`validate manifest` in full, the comparisons with R in one table), with [formats](../guide/formats.md) for what they share: the 10x directories, TSV, Matrix Market, `.npy`, levels files, `summary.json` and nested outputs, and feature names (scrust's column 2 as written, Seurat's `make.unique` with `_` and `\|` to `-`, AnnData's `var_names_make_unique`, and what each loader does). `clusters/`, `singlets_clusters/`, `--cluster-*`, `--recluster*`, `--vars-to-regress`, `--mt-genes`, `--percent-mt`, `percent.mt`'s definition and what `summary.json` records are on the cluster, sctransform and doubletfinder pages. |
+| A page on chaining | **Written:** [chaining.md](../guide/chaining.md): which outputs feed which tools (`seurat_clusters.tsv` into `scrust doubletfinder --clusters` and into R decontX's `z`, `singlets/` into any 10x reader, the staged chain), `scrust doubletfinder`'s in-process route and that it equals the commands, where R and Python steps join through the loaders, and a table mapping a scrust route onto the workflow's R scripts. |
+| The design rules, as the user asked (2026-11-30) | **Stated generically** in [the guide's overview](../guide/README.md#two-design-rules): every port keeps all of the original's outputs and adds a 10x directory of the counts it filtered or corrected, named after what it holds (`singlets/` for the doublet tools; later ports after their own result); normalised data never as 10x. No output renamed. |
+| A schematic, a Mermaid diagram that GitHub renders | **Three diagrams** (the tools and their files; where R and Python steps join; `scrust doubletfinder`'s in-process route), **each rendered to SVG** by mermaid-cli 11.4.2 in a hermetic env inside the repository (`envs/docs.yml`, `envs/docs/package-lock.json`, `.envs/docs/`; `validation/docs/render_mermaid.sh`), and looked at as PNG. |
+| Every file, column, command, option and example the pages name, checked against real outputs of this branch's binary | **1,039 checks, none failing** ([clustering_m14b.tsv](clustering_m14b.tsv); [The check](#the-check)): 804 output files of 40 runs in both profiles against 69 documented rows (role, format, header; every file documented and every row written), 320 table headers (4,512 columns), 127 options both ways, 30 command lines run as written, 32 R, Python and shell examples run as written in both profiles (64 runs, one skipped with its reason), 4 Mermaid blocks, 10 links and 10 repository paths. The check found and fixed two of the guide's mistakes before it passed (below). |
+| Repeatable | **`validation/python/check_docs.py`**, with `validation/docs/runs.sh` (the guide's command lines), `validation/slurm/m14b_runs.sbatch`, `m14b_examples.sbatch` and `validation/docs/render_mermaid.sh`; tested against a copy of the guide with seven planted mistakes, all seven caught. |
+| The standing rule | **A7 step 7 and AGENTS.md's cycle** now point to the guide and to the check; the README links the guide from its status, usage and loader sections. |
+| Optional item 6, kept by the user | **Done** (commit `39feb56`): `scrust validate cluster` maps the candidate's feature names to Seurat's by id, through the counts' features file, before matching R's loadings' features and `scale.data` rows ([Item 6](#item-6-rs-rows-by-seurats-names)). Tests with a repeated symbol; M15b's 134 cases validated again with the new validator: all 536 reports identical to M15b's. |
+| Plan corrections | A1, A7 step 7, C6's M14b row ([M14b corrections](#m14b-corrections-to-the-plan)). |
+| Documentation | This report and [clustering_m14b.tsv](clustering_m14b.tsv); the guide; the README; AGENTS.md; `docs/output_manifest.md` (a pointer to the guide); M14b's section of `validation/manifest.toml`. |
+| Tests | `cargo test --workspace`: 319 tests in 47 suites, debug and release, none failing, no warnings (commit `39feb56`, job 65039594): M15b's 316 and item 6's three. The loaders are unchanged; their tests were not run again ([M14b tests](#m14b-tests)). |
 
 ## M15b outcome
 
@@ -2154,3 +2172,98 @@ PYTHONNOUSERSITE=1 .envs/loaders-py/bin/python -I validation/python/m15b_manifes
 ```
 
 The benchmark: [docs/benchmarks.md](../benchmarks.md), "Updating this page" (tool `cluster_regress`, and `VARIANTS="b1 b32"` for the chain without the regression).
+
+## M14b: the user guide
+
+The user's request of 2026-11-18: "documentation about the formats for exports for each tool, and how data loaders facilitate the chaining together of tools into workflows. not only text documentation but a graphical schematic would be nice as well". M14b writes it as [docs/guide/](../guide/README.md) and checks every name in it against real outputs. The plan was approved by the user on 2026-11-30 with item 6 kept, and with one change: design rule 1 is stated generically (a port's count data out is named after what it holds; `singlets/` only for the doublet tools), with no output renamed.
+
+### What M14b built
+
+| page | what |
+|---|---|
+| [README.md](../guide/README.md) | the overview: the pages, two schematics (the tools and their files; where R and Python steps join), the two design rules, the profiles, the examples' inputs |
+| [formats.md](../guide/formats.md) | the formats every command shares, each with R and Python readers; feature names in scrust's files, Seurat, SingleCellExperiment and AnnData |
+| [doubletfinder.md](../guide/doubletfinder.md) | inputs, outputs, `summary.json`, clustering on the fly (`clusters/`), `--recluster` (`singlets_clusters/`), the parameter files, reading with standard readers and the loaders |
+| [cluster.md](../guide/cluster.md) | the four starting points, every output and `metadata.tsv`'s columns, the parameters and the TOML keys, `percent.mt` and `vars.to.regress`, the export, where each file goes in each loader's object |
+| [sctransform.md](../guide/sctransform.md), [pca.md](../guide/pca.md), [neighbors.md](../guide/neighbors.md) | the staged chain's commands |
+| [knn.md](../guide/knn.md), [validate.md](../guide/validate.md) | the stage tool; `validate manifest` and the comparisons with R; how to re-run the guide's check |
+| [chaining.md](../guide/chaining.md) | which outputs feed which tools, the in-process route (a third schematic), where R and Python steps join, a scrust route for the workflow's R scripts |
+
+The scripts: `validation/docs/runs.sh` (every scrust command line the guide shows, one per line), `validation/slurm/m14b_runs.sbatch` (runs it on tier-T inputs in one profile, saves each command's `--help`, and checks the in-process route against the commands), `validation/slurm/m14b_examples.sbatch` with `validation/docs/pyrun.py` (runs the guide's R, Python and shell examples as written, scrustio installed into a job-local library, the Python loader on the path without installing it), `validation/docs/setup_mermaid.sh` and `render_mermaid.sh` (mermaid-cli in `.envs/docs`, from `envs/docs.yml` and the committed `envs/docs/package.json` and `package-lock.json`; npm's and puppeteer's caches inside `.envs/docs`), and `validation/python/check_docs.py`.
+
+### The runs
+
+Label `m14b-39feb56-r2`, binary `data/m14b/bin/scrust-39feb56` (commit `39feb56`, sha256 `50d85334...9808632`), on `soupx_tenx_test` (300 cells, 2,000 genes) with M15b's `mt_genes.txt` and `metadata.tsv` for that object:
+
+| profile | job | node, kernel | scrust commands | in process against the commands |
+|---|---|---|---|---|
+| portable | 65039561 | holy8a24204, Haswell | 40 (the guide's 30 lines; `validate manifest` on each output) | `clusters/`: 16 of 16 files identical (`pca/`, `neighbors/` aside); `singlets_clusters/`: 31 of 31 |
+| production | 65039563 | holy8a24201, SapphireRapids | 40 | the same |
+
+`summary.json` is compared as JSON without the timings, the command line and `run.outdir` (the two routes write to differently named directories; M15 and M15b used the same name on both sides). The examples ran in both profiles' outputs (jobs 65039562 and 65039564): 32 of 32 exit 0 in each, one skipped (neighbors.md's `annoy` example: the loaders' env has no `annoy` package). decontX, run on the labels in chaining.md's example, prints R's "stack imbalance" warnings from its own code; its result is printed and the example succeeds.
+
+The first run (label `m14b-39feb56`) is superseded: it lacked the in-process comparison and the two runs that exercise `scrust cluster --resolution`, `--annoy` and `--dump-stages`. A second attempt of `m14b-39feb56-r2` stopped at that comparison on `run.outdir` alone; the comparison now sets it aside, and the guide says so.
+
+### The check
+
+`check_docs.py check --runs data/m14b/runs/m14b-39feb56-r2 --examples data/m14b/examples/m14b-39feb56-r2 --mermaid data/m14b/mermaid` ([clustering_m14b.tsv](clustering_m14b.tsv), one row per check):
+
+| check | ok | failed | notes |
+|---|---|---|---|
+| tables (cells per row) | 31 | 0 | 0 |
+| links (and their anchors) | 10 | 0 | 0 |
+| repository paths | 10 | 0 | 0 |
+| command lines run as written | 30 | 0 | 1 |
+| outputs: files, roles, formats, headers; rows written | 873 | 0 | 0 |
+| options (both ways; each scrust line's own) | 7 | 0 | 0 |
+| toml blocks against `TOML_KEYS` | 3 | 0 | 0 |
+| runs (logs, kernels) | 2 | 0 | 2 |
+| examples, both profiles | 64 | 0 | 2 |
+| mermaid | 4 | 0 | 0 |
+
+In numbers: 804 files written by 40 output directories (20 per profile) matched against the 69 documented rows of the five command pages' output tables, each file's manifest role and format and, for the 320 tables with a header, the header line against the documented columns (4,512 columns); 127 options of seven commands each named on its page; 30 command lines; 32 examples per profile; 3 diagrams. The notes: `scrust --help` (not a run), the two profiles' kernels, the skipped example. An example counts only when the code that ran is the page's code as it stands.
+
+**What the check found** (fixed before it passed): the levels files and `cluster_ids.txt` were documented as text files, where the manifest lists them as `tsv` without a header; `scrust cluster --dump-stages` also writes Annoy's index as stage K4 (`stages/annoy.ann`, format `annoy`), which the `stages/*` row left out. Found while writing, against the code: a table cell with unescaped `|` (now a check); that `load_seurat()` refuses a `scrust cluster` output without `--export` (it holds neither raw counts nor SCT layers), which a first draft said it loads; the TOML keys, which do not all mirror the flags (`[sctransform] seed` is `--sct-seed`, `[stats] compute` is `--stats`); `scrust doubletfinder`'s fingerprint is `run.fingerprint`, as every command's.
+
+**The check's own test:** a copy of the guide with seven planted mistakes (a wrong column, a wrong file name, a wrong role, a wrong option, a command not run as written, a broken anchor, an option left off its page) fails on all seven (36 failed checks); the first version missed the wrong column, which the trailing "`--metadata`'s columns" placeholder absorbed, and the placeholder no longer takes a column the row names.
+
+### Item 6: R's rows by Seurat's names
+
+`scrust validate cluster` matched R's rows by name: the loadings' features (since M11) and `scale.data`'s rows (since M15b). scrust's names are `features.tsv`'s column 2 as written; R's are Seurat's (`make.unique()`, `_` and `|` to `-`). On a raw 10x input with a repeated symbol (`10x_mousebrain`'s two `Pakap`) both checks would report differences that are not there. `cluster::validate::SeuratNames` now maps the candidate's names to Seurat's by feature id (column 1), through the counts' whole features file (`scio::features::seurat_names`; Seurat's names depend on every feature before them), found from `--counts`, the candidate's provenance, R's `run.input` or the candidate's `counts/`. Without the counts, or where an id repeats, the names stay as written, as before.
+
+- **Tests** (`cluster::validate::tests`, three): the map on a features file with a repeated symbol and an underscore; `scale.data` rows that fail to match without it (the false difference) and match with it, from `--counts` and from an export's `counts/`; unique names map to themselves.
+- **The panel unchanged:** M15b's 134 cases in both profiles, validated again by `39feb56`'s validator without running them again (`validation/slurm/m15b_revalidate.sbatch m15b-25fe846 m14b-39feb56`, job 65035404): all 536 reports identical to M15b's final validation (`m15b-390342d`), as JSON (`data/m14b/compare_revalidate.py`, not committed: a one-off comparison).
+
+### M14b tests
+
+`cargo test --workspace` under env.sh's kernel (Haswell) on holy7c04107 (`validation/slurm/m15b_cargo_tests.sbatch`, job 65039594, commit `39feb56`; `data/clustering/m15b/cargo_tests/65039594/`): 319 passed, 0 failed, 0 ignored in debug and in release, 47 suites, 0 warnings in either build. The commits after `39feb56` change no Rust code.
+
+The loaders were not changed, so their tests were not run again; the guide's examples load every kind of output through both loaders (above).
+
+### M14b corrections to the plan
+
+- **A1:** `docs/guide/`, `validation/docs/` and `envs/docs.yml` in the layout.
+- **A7, step 7:** the guide's location, the chaining page, the schematics, and the check to re-run (the runs, the examples, the render, `check_docs.py`), with what a new command adds (its page in `PAGES`, its lines in `runs.sh`).
+- **C6, M14b's row:** done, with its outcome.
+
+### M14b deviations and notes
+
+- **The export's `README.txt` is unchanged.** It is an output; pointing it to the guide would change every export's bytes, so it is left for the user to decide.
+- **`validate` gets a short page:** `validate manifest` in full, the comparisons with R in one table, and how to re-run the guide's check; `--help` describes every comparison.
+- **A convention for future ports' count directories, proposed, not decided:** A3 says each tool that processes counts writes its result as 10x count data, without naming the directory. Wording the user may want in A3: "The directory is named after what it holds: `singlets/` for the doublet tools (DoubletFinder, scDblFinder), `cells/` for the cells emptyDrops keeps, `corrected/` for the ambient correctors' counts (SoupX, decontX, CellBender); a tool never names it after a step of the workflow." The guide says only that the name follows the content.
+- **The manifest's schema is unchanged,** and so is every output, name and default.
+
+### Reproducing M14b
+
+```bash
+module load python
+CONDA_REGISTER_ENVS=false conda env create -p .envs/docs -f envs/docs.yml
+validation/docs/setup_mermaid.sh
+SCRUST_BIN=data/m14b/bin/scrust-39feb56 sbatch validation/slurm/m14b_runs.sbatch m14b-39feb56-r2 portable
+SCRUST_BIN=data/m14b/bin/scrust-39feb56 sbatch validation/slurm/m14b_runs.sbatch m14b-39feb56-r2 production
+sbatch validation/slurm/m14b_examples.sbatch m14b-39feb56-r2 portable
+sbatch validation/slurm/m14b_examples.sbatch m14b-39feb56-r2 production
+validation/docs/render_mermaid.sh data/m14b/mermaid
+PYTHONNOUSERSITE=1 .envs/loaders-py/bin/python -I validation/python/check_docs.py check --runs data/m14b/runs/m14b-39feb56-r2 --examples data/m14b/examples/m14b-39feb56-r2 --mermaid data/m14b/mermaid --tsv docs/validation/clustering_m14b.tsv
+SCRUST_BIN=data/m14b/bin/scrust-39feb56 sbatch --array=1-134%20 validation/slurm/m15b_revalidate.sbatch m15b-25fe846 m14b-39feb56
+```
