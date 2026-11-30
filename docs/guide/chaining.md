@@ -1,0 +1,130 @@
+# Chaining the tools
+
+scrust's tools chain on plain files: each reads the last one's directory, with no Seurat object between them. This page shows which outputs feed which tools, what `scrust doubletfinder` runs in one process, where R and Python steps join through the loaders, and how a scrust route maps onto the workflow's R steps. The overview's diagrams are in [README.md](README.md#the-tools-and-their-files).
+
+## Which outputs feed which tools
+
+| output | feeds | how |
+|---|---|---|
+| a 10x directory (Cell Ranger's, or a workflow step's counts written with `DropletUtils::write10xCounts`) | `scrust cluster --counts`, `scrust sctransform --counts`, `scrust doubletfinder --counts` | the counts, gzipped or not ([formats.md](formats.md#10x-count-directories)) |
+| `scrust cluster`'s `seurat_clusters.tsv` (with `seurat_clusters_levels.txt` beside it) | `scrust doubletfinder --clusters` | DoubletFinder's homotypic adjustment; the levels file is read from beside it |
+| the same labels | R's decontX (`z`), SoupX (`setClusters`), or any tool that takes cluster labels | read with `read.delim` and ordered by the levels file ([below](#cluster-labels-into-r-decontx)) |
+| `scrust doubletfinder`'s `singlets/` | `scrust cluster --counts`, any 10x reader (`Read10X`, `read_10x_mtx`, DropletUtils) | the singlets' raw counts: the next step's input |
+| `scrust sctransform`'s output | `scrust pca --sct`, `scrust cluster --sct` | [the staged chain](#the-staged-chain) |
+| `scrust pca`'s output | `scrust neighbors --pca`, `scrust cluster --pca`, and `scrust cluster --snn --pca` (for the scores) | |
+| `scrust neighbors`' output | `scrust cluster --snn` | |
+| `scrust cluster --export`, `scrust doubletfinder`'s output, `singlets_clusters/`, `scrust sctransform --corrected-counts` | the loaders: Seurat, SingleCellExperiment, AnnData | [below](#where-r-and-python-steps-join) |
+| any per-cell table (`metadata.tsv`, `cells.tsv`, a table of your own with a `barcode` column) | `scrust cluster --metadata`, `scrust sctransform --metadata`, `scrust doubletfinder --cluster-metadata`/`--recluster-metadata`, `add_scrust()` | its columns carried by barcode; numeric columns as `--vars-to-regress` covariates |
+
+```bash
+scrust cluster --counts input --preset workflow --out cl --threads 4
+scrust doubletfinder --counts input --clusters cl/seurat_clusters.tsv --out df --threads 4
+scrust cluster --counts df/singlets --preset workflow --out df_singlets_cl --threads 4
+```
+
+Each port to come writes its own count data out, named after what it holds (for example ambient-corrected counts, or the cells emptyDrops keeps), as a 10x directory that feeds the next tool the same way ([README.md](README.md#two-design-rules)).
+
+### The staged chain
+
+`scrust sctransform`, `scrust pca`, `scrust neighbors` and `scrust cluster --sct|--pca|--snn` give the same files as `scrust cluster --counts` with the same parameters: each stage's directory carries the counts' per-cell columns forward (`cell_metadata.tsv`). So a sweep over k or the resolution reuses one SCTransform and PCA:
+
+```bash
+scrust sctransform --counts input --seed 12345 --percent-mt --out sct --threads 4
+scrust pca --sct sct --npcs 50 --seed 12345 --out pca --threads 4
+scrust neighbors --pca pca --dims 1:30 --annoy yes --out nn --threads 4
+scrust cluster --snn nn --pca pca --preset workflow --out cl_snn --threads 4
+```
+
+The SCTransform options of milestone M15b (`--vars-to-regress`, `--mt-genes`, `--percent-mt`) act where SCTransform runs; `percent.mt` then travels in `cell_metadata.tsv` to the later stages, which refuse the options themselves. The export (`--export`) needs a run from the counts.
+
+### Cluster labels into R decontX
+
+The workflow's `decontx.R` passes the base object's clusters as decontX's `z`. `scrust cluster`'s labels can take their place, from the file, in the matrix's column order:
+
+```r
+counts <- Seurat::Read10X("input")
+labels <- read.delim("cl/seurat_clusters.tsv", colClasses = "character")
+stopifnot(identical(labels$barcode, colnames(counts)))
+z <- factor(labels$seurat_clusters, levels = readLines("cl/seurat_clusters_levels.txt"))
+res <- decontX::decontX(x = counts, z = as.integer(z), seed = 12345, verbose = FALSE)
+summary(res$contamination)
+```
+
+(The workflow gives decontX the raw matrix as `background` too, and falls back to `z = NULL` when there are fewer than two clusters.) With a Seurat object at hand, `scrustio::add_scrust(obj, "cl")` adds the labels to its metadata by barcode, as factors in their levels' order.
+
+## In one process: `scrust doubletfinder`
+
+`scrust doubletfinder` can run three tools in one process, handing each result to the next in memory:
+
+```mermaid
+flowchart LR
+    counts[("--counts<br/>10x directory")] --> read["read the counts once"]
+    read --> hook{"--clusters<br/>given?"}
+    hook -->|"yes"| labelsfile["labels from the file"]
+    hook -->|"no"| chain1["the clustering chain<br/>(scrust cluster's library)"]
+    chain1 --> clusters["clusters/"]
+    chain1 -->|"labels, in memory"| dfcore
+    labelsfile --> dfcore["DoubletFinder:<br/>paramSweep, find.pK,<br/>doubletFinder"]
+    dfcore --> calls["cells.tsv, sweep_stats.tsv,<br/>bcmvn.tsv, summary.json"]
+    dfcore --> singlets[("singlets/")]
+    dfcore -->|"--recluster: the singlets,<br/>in memory"| chain2["the clustering chain"]
+    chain2 --> recl["singlets_clusters/"]
+```
+
+- **Clustering on the fly** (no `--clusters`): the counts, read once, go to the clustering chain, `scrust cluster`'s own library function (`cluster::chain::cluster_counts`), and its labels go to DoubletFinder's homotypic adjustment in memory. `clusters/` holds what `scrust cluster --counts <input>` writes with the same options (without `pca/`, `neighbors/` and `sct/`).
+- **`--recluster`**: after the calls, the singlets, kept in memory, go through the same chain. `singlets_clusters/` holds what `scrust cluster --counts <out>/singlets` writes, byte for byte, apart from the timings and the command line in its `summary.json`.
+
+Each tool is one library function, from typed inputs in memory to typed outputs in memory, and the command only reads, calls and writes, so the in-process route gives the same files as the commands run one after the other (docs/PLAN.md A3, "In-memory hand-offs"). Milestones M15 and M15b checked this byte for byte on 150 production objects and on tier T and P; this guide's runs check it again:
+
+```bash
+scrust doubletfinder --counts input --out df_fly --cluster-params hook.toml --cluster-metadata metadata.tsv --cluster-stats silhouette,purity --recluster --recluster-export --recluster-params re.toml --recluster-metadata metadata.tsv --dump-stages light --threads 4
+scrust cluster --counts input --preset workflow --params hook.toml --metadata metadata.tsv --stats silhouette,purity --out df_fly_hook --threads 4
+scrust cluster --counts df_fly/singlets --preset workflow --params re.toml --metadata metadata.tsv --export --out df_fly_recl --threads 4
+```
+
+`df_fly/clusters/` equals `df_fly_hook/` (its `pca/` and `neighbors/` aside), and `df_fly/singlets_clusters/` equals `df_fly_recl/`, byte for byte, apart from the timings, the command line and the output directory (`run.outdir`) in `summary.json`.
+
+## Where R and Python steps join
+
+Through the loaders, any scrust output becomes the object an R or Python step expects, each matrix in a slot meant for its scale:
+
+| step in | loader | what you get |
+|---|---|---|
+| R, Seurat | `scrustio::load_seurat(dir)` | a Seurat object as the workflow's chain makes it: `RNA` counts, the `SCT` assay with its `SCTModel`, `meta.data`, `pca`, the graphs, identities ([cluster.md](cluster.md#reading-the-outputs-with-the-loaders)) |
+| R, Bioconductor | `scrustio::load_sce(dir)` | a SingleCellExperiment: `counts`, `altExp(sce, "SCT")`, `reducedDim(sce, "PCA")`, `colPairs` |
+| R, an object you have | `scrustio::add_scrust(object, dir)` | the output's per-cell columns (DoubletFinder's calls, cluster labels, scores) added by barcode |
+| Python | `scrustio.load_anndata(dir)` | an AnnData: `layers["counts"]`, `X` (log1p corrected counts), `obsm["X_pca"]`, `obsp["sct_snn"]` |
+| a file for elsewhere | `Rscript -e 'scrustio::save_rds(dir, "object.rds")'`, `python -m scrustio h5ad dir object.h5ad` | `.rds` or `.h5ad` in one line |
+
+For example, DoubletFinder's singlets, re-clustered, into Seurat's FindMarkers, and the same output into scanpy:
+
+```r
+library(scrustio)
+obj <- load_seurat("df_fly/singlets_clusters")
+obj <- add_scrust(obj, "df_fly")
+markers <- Seurat::FindMarkers(obj, ident.1 = levels(Seurat::Idents(obj))[1], verbose = FALSE)
+head(markers)
+```
+
+```python
+import scanpy as sc
+import scrustio
+adata = scrustio.load_anndata("df_fly/singlets_clusters")
+sc.tl.rank_genes_groups(adata, "seurat_clusters")
+print(adata.uns["rank_genes_groups"]["names"][:3])
+```
+
+Data on another scale than raw counts never goes into a raw-count slot: the loaders refuse a file whose role or scale does not fit the slot, and the corrected counts, though integers, go only into SCT slots (`SCT` `counts`, `altExp(sce, "SCT")`, `layers["sct_corrected_counts"]`).
+
+## A scrust route for the workflow's R steps
+
+The workflow's R scripts run the same clustering chain after each tool. Each scrust command reproduces one piece, from plain files:
+
+| workflow step (`workflow/scripts/`) | what it runs | scrust |
+|---|---|---|
+| the conversion scripts (`tenx2seuratrds.R`, `emptydrops.R`, `cellbender2seurat.R`) and the ambient correctors' scripts after their tool (`soupx.R`, `decontx.R`) | `Read10X`, `CreateSeuratObject`, `percent.mt`, `SCTransform(seed.use = 12345)`, the PCA guard, `RunPCA`, `RunUMAP`, `FindNeighbors(dims = 1:30)`, `FindClusters`, `add_silhouette_to_metadata`, `write_cluster_metadata`, `saveRDS` | `scrust cluster --counts <dir> --preset workflow --percent-mt --export` (RunUMAP left out: it changes nothing downstream); `cluster_ids.txt` and `nclusters.txt` are `write_cluster_metadata`'s files; `scrustio::save_rds()` for the `.rds` |
+| `soupx.R`, `decontx.R`: the base object's clusters as SoupX's clusters or decontX's `z` | `Idents(seurat_base)` | `seurat_clusters.tsv` of `scrust cluster --counts <base counts>` ([above](#cluster-labels-into-r-decontx)) |
+| `doubletfinder.R` | `paramSweep`, `summarizeSweep`, `find.pK`, `doubletFinder` on the input object (clustered by the step before), `subset` to the singlets, then the chain again on them, `saveRDS` | `scrust doubletfinder --counts <dir> --recluster --recluster-export` (clustering its input on the fly, as the workflow clustered it, or `--clusters` with the previous step's labels); `singlets/` for the next tool; `scrustio::save_rds("<out>/singlets_clusters", ...)` for the object the workflow saves |
+| `scdblfinder.R`, `emptydrops.R`'s cell calling, SoupX, decontX, CellBender themselves | the tools | not yet ported: they stay R or Python steps, reading the 10x directories scrust writes, or the objects the loaders build |
+
+`percent.mt` is always the RNA counts' share in scrust, by the workflow's pattern or an id list. As they ran, `doubletfinder.R` and `scdblfinder.R` computed it on the SCT assay of the singlets' object; the user decided on 2026-11-19 that the workflow computes it on the RNA assay everywhere, so only the objects saved before that hold the SCT assay's share ([cluster.md](cluster.md#percentmt-and-varstoregress); docs/PLAN.md C3j).

@@ -1,0 +1,89 @@
+#!/bin/bash
+# Milestone M14b: the user guide's runs (docs/guide/), every scrust command line it shows, run as
+# written (validation/docs/runs.sh) on tier-T inputs, in one profile (portable: OPENBLAS_CORETYPE=
+# Haswell; production: OpenBLAS's own kernel on Sapphire Rapids). validation/python/check_docs.py
+# then checks the guide's files, columns, options and commands against them, and
+# validation/slurm/m14b_examples.sbatch runs the guide's R and Python examples in them.
+#   SCRUST_BIN=<copy> sbatch validation/slurm/m14b_runs.sbatch <label> portable|production
+# Output, never overwritten: data/m14b/runs/<label>/<profile>/: the working directory (inputs and
+# every run's output), bin/scrust (a link to the binary), help/<command>.txt (each command's
+# --help), fingerprint.json, runs.log, binary.txt.
+#
+#SBATCH --job-name=scrust-m14b-runs
+#SBATCH -A informatics
+#SBATCH --partition=sapphire
+#SBATCH --exclude=holy8a32608,holy8a24102
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
+#SBATCH --time=0-01:00:00
+#SBATCH --output=%x-%j.sbatch.log
+
+set -euo pipefail
+
+source /n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq-preprocessing-analysis/results/_regen_mt/node_guard.sh
+
+cd "${SCRUST_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}"
+root=$PWD
+[ $# -eq 2 ] || { echo "usage: m14b_runs.sbatch <label> portable|production" >&2; exit 2; }
+label=$1 profile=$2
+case $profile in
+    portable) ;;                              # env.sh's default kernel, Haswell
+    production) export OPENBLAS_CORETYPE=auto ;;
+    *) echo "profile: portable or production, not '$profile'" >&2; exit 2 ;;
+esac
+source ./env.sh
+
+echo "host=$(hostname) cpu='$(lscpu | sed -n 's/^Model name: *//p')' $(ldd --version | head -n 1)"
+echo "OPENBLAS_CORETYPE=${OPENBLAS_CORETYPE:-auto} OPENBLAS_NUM_THREADS=$OPENBLAS_NUM_THREADS" \
+     "$(rustc --version) commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+bin=$(realpath "${SCRUST_BIN:-target/release/scrust}")
+[ -x "$bin" ] || { echo "no $bin" >&2; exit 1; }
+core=$("$bin" fingerprint | sed -n 's/.*"openblas_corename": *"\([^"]*\)".*/\1/p' | head -n 1)
+want=$([ "$profile" = production ] && echo SapphireRapids || echo Haswell)
+[ "$core" = "$want" ] || { echo "the $profile profile needs the $want kernel; this node gives '$core'" >&2; exit 1; }
+
+out=$root/data/m14b/runs/$label/$profile
+[ -e "$out" ] && { echo "skip $out: exists"; exit 0; }
+tmp=$out.partial.${SLURM_JOB_ID:-local}
+rm -rf "$tmp"
+mkdir -p "$tmp"/{bin,help,input}
+ln -s "$bin" "$tmp/bin/scrust"
+echo "binary=$bin sha256=$(sha256sum "$bin" | cut -d' ' -f1) $("$bin" --version)" | tee "$tmp/binary.txt"
+"$bin" fingerprint > "$tmp/fingerprint.json"
+for c in "" doubletfinder sctransform pca neighbors cluster knn validate; do
+    "$bin" $c --help > "$tmp/help/${c:-scrust}.txt"
+done
+
+# the inputs (validation/docs/runs.sh)
+src=$root/data/doubletfinder/soupx_tenx_test/input
+given=$root/data/clustering/m15b/inputs/soupx_tenx_test
+cp "$src"/{matrix.mtx.gz,barcodes.tsv.gz,features.tsv.gz} "$tmp/input/"
+cp "$given/mt_genes.txt" "$given/metadata.tsv" "$tmp/"
+printf '[sctransform]\nvars_to_regress = ["percent.mt", "nCount_RNA"]\nmt_genes = "mt_genes.txt"\n' > "$tmp/hook.toml"
+printf '[sctransform]\nvars_to_regress = ["percent.mt", "score"]\nmt_genes = "mt_genes.txt"\n' > "$tmp/re.toml"
+
+cd "$tmp"
+export PATH="$tmp/bin:$PATH"
+if ! bash -x "$root/validation/docs/runs.sh" > runs.log 2>&1; then
+    tail -n 30 runs.log >&2
+    echo "a run failed; partial output left in $tmp" >&2
+    exit 1
+fi
+grep -c '^+ scrust' runs.log | sed 's/^/scrust commands run: /'
+# the in-process route against the commands run one after the other (docs/guide/chaining.md),
+# byte for byte; summary.json as JSON without the timings, the command line and run.outdir (the
+# two routes write to directories of different names)
+export PYTHONNOUSERSITE=1
+py="$root/.envs/loaders-py/bin/python -I"
+mkdir -p checks
+$py "$root/validation/python/compare_runs.py" df_fly_hook df_fly/clusters --only-left pca --only-left neighbors --ignore summary.json:run.outdir \
+    --json checks/inprocess_clusters.json > checks/inprocess_clusters.txt 2>&1 \
+    || { cat checks/inprocess_clusters.txt >&2; echo "clusters/ differs from scrust cluster's" >&2; exit 1; }
+$py "$root/validation/python/compare_runs.py" df_fly_recl df_fly/singlets_clusters --ignore summary.json:run.outdir \
+    --json checks/inprocess_recluster.json > checks/inprocess_recluster.txt 2>&1 \
+    || { cat checks/inprocess_recluster.txt >&2; echo "singlets_clusters/ differs from scrust cluster's" >&2; exit 1; }
+tail -n 1 checks/inprocess_*.txt
+cd "$root"
+mv "$tmp" "$out"
+echo "done: $out"
