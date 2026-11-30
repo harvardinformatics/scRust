@@ -612,9 +612,9 @@ pub fn compare(reference: &Path, candidate: &Path, opts: &CompareOptions) -> Res
     }
     let names = SeuratNames::find(candidate, &c_summary, opts.counts.as_deref(), r_summary.as_ref());
     compare_files(&mut g, reference, candidate, &r_summary, &c_result, &c_run, &r_meta, &c_meta, &names)?;
-    compare_k10(&mut g, reference, candidate, &r_summary, &c_result, &r_meta, &c_meta)?;
+    compare_k10(&mut g, reference, candidate, &r_summary, &c_result, &r_meta, &c_meta, &names)?;
     let saved_mode = match &opts.saved {
-        Some(s) => Some(compare_saved(&mut g, s, opts.saved_kernel.as_deref().unwrap_or(SAVED_KERNEL), &c_summary, &c_meta, candidate)?),
+        Some(s) => Some(compare_saved(&mut g, s, opts.saved_kernel.as_deref().unwrap_or(SAVED_KERNEL), &c_summary, &c_meta, candidate, &names)?),
         None => None,
     };
     teacher_forced_silhouette(&mut g, reference, &r_meta, r_scalars.as_ref())?;
@@ -1580,7 +1580,7 @@ fn compare_scale_data(g: &mut Grader, reference: &Path, candidate: &Path, names:
 
 /// The labels, levels and silhouette widths against the saved object's export; graded under the
 /// saved object's kernel.
-fn compare_saved(g: &mut Grader, saved: &Path, saved_kernel: &str, c_summary: &Json, c_meta: &Table, candidate: &Path) -> Result<Mode, String> {
+fn compare_saved(g: &mut Grader, saved: &Path, saved_kernel: &str, c_summary: &Json, c_meta: &Table, candidate: &Path, names: &SeuratNames) -> Result<Mode, String> {
     let s_meta = read_table(&saved.join("metadata.tsv"))?;
     let n = s_meta.rows.len();
     let mode = grade::mode(Some(saved_kernel), grade::recorded_kernel(Some(c_summary)).as_deref());
@@ -1636,7 +1636,7 @@ fn compare_saved(g: &mut Grader, saved: &Path, saved_kernel: &str, c_summary: &J
         let saved_result = if exists_any(&saved.join("object.json")) { Some(read_json(&saved.join("object.json"))?) } else { None };
         let c_result = c_summary.get("result").cloned().unwrap_or(Json::Null);
         k10_columns(g, "saved", &s_meta, c_meta, &format!("saved under {saved_kernel}"));
-        k10_layers(g, "saved", saved, candidate, saved_result.as_ref(), &c_result, true)
+        k10_layers(g, "saved", saved, candidate, saved_result.as_ref(), &c_result, true, names)
     })();
     g.mode = keep;
     res?;
@@ -1660,12 +1660,34 @@ fn k10_columns(g: &mut Grader, stage: &'static str, r_meta: &Table, c_meta: &Tab
     }
 }
 
+/// The candidate's `sct_features.tsv.gz` (the model genes, one name per line, as written) with
+/// each line renamed as Seurat names it (M14b, [`SeuratNames`]): the ids are `gene_attr.tsv`'s,
+/// whose rows are the same model genes in the same (the counts') order; used only when its names
+/// are the file's lines, line for line. Otherwise, or without the counts' names, the file as it is.
+fn sct_features_as_seurat(sct: &Path, bytes: Vec<u8>, names: &SeuratNames) -> Vec<u8> {
+    let Ok(text) = String::from_utf8(bytes.clone()) else { return bytes };
+    let lines: Vec<&str> = text.split('\n').collect();
+    let body = if lines.last() == Some(&"") { &lines[..lines.len() - 1] } else { &lines[..] };
+    let Ok(ga) = read_table(&sct.join("gene_attr.tsv")) else { return bytes };
+    let (ic, nc) = (ga.col("id").unwrap_or(0), ga.col("name").unwrap_or(1));
+    if ga.rows.len() != body.len() || ga.rows.iter().zip(body).any(|(r, l)| r.get(nc).map(String::as_str) != Some(*l)) {
+        return bytes;
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    for r in &ga.rows {
+        out.push_str(&names.name(r.get(ic).map(String::as_str), r.get(nc).map(String::as_str)));
+        out.push('\n');
+    }
+    out.into_bytes()
+}
+
 /// K10's layers: the reference's `sct/` (an R run's, or the saved object's export) against the
 /// candidate's: the corrected counts on their data lines, the log1p data on its data lines or,
 /// where the reference kept only a digest, by R's digest of its values; R's digest of the
 /// counts' values and the counts' summary (`facts`: R's `result` section or the saved object's
 /// `object.json`); the rows and columns (`sct_features.tsv.gz`, `sct_cells.tsv.gz`).
-fn k10_layers(g: &mut Grader, stage: &'static str, reference: &Path, candidate: &Path, facts: Option<&Json>, c_result: &Json, compare_files_too: bool) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn k10_layers(g: &mut Grader, stage: &'static str, reference: &Path, candidate: &Path, facts: Option<&Json>, c_result: &Json, compare_files_too: bool, names: &SeuratNames) -> Result<(), String> {
     let rs = reference.join("sct");
     let cs = candidate.join("sct");
     let r_has = exists_any(&rs.join("corrected_counts.mtx.gz"));
@@ -1699,6 +1721,9 @@ fn k10_layers(g: &mut Grader, stage: &'static str, reference: &Path, candidate: 
         for file in ["sct_features.tsv.gz", "sct_cells.tsv.gz"] {
             match (read_any(&rs.join(file)), read_any(&cs.join(file))) {
                 (Ok(a), Ok(b)) => {
+                    // the model genes by Seurat's names (M14b): R's lines are Seurat's, the
+                    // candidate's the features file's column 2 as written
+                    let b = if file == "sct_features.tsv.gz" { sct_features_as_seurat(&cs, b, names) } else { b };
                     let (la, lb): (Vec<&[u8]>, Vec<&[u8]>) = (a.split(|&c| c == b'\n').collect(), b.split(|&c| c == b'\n').collect());
                     let nd = if la.len() != lb.len() { la.len().max(lb.len()) } else { la.iter().zip(&lb).filter(|(x, y)| x != y).count() };
                     g.exact(stage, &format!("sct/{file}"), Inputs::Free, la.len().saturating_sub(1), nd, "decompressed, line by line".into());
@@ -1731,10 +1756,11 @@ fn k10_layers(g: &mut Grader, stage: &'static str, reference: &Path, candidate: 
 
 /// K10 (M13), against R's final files and `result` section: the layers ([`k10_layers`]) and the
 /// metadata's `nCount_SCT` and `nFeature_SCT`.
-fn compare_k10(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: &Option<Json>, c_result: &Json, r_meta: &Table, c_meta: &Table) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn compare_k10(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: &Option<Json>, c_result: &Json, r_meta: &Table, c_meta: &Table, names: &SeuratNames) -> Result<(), String> {
     k10_columns(g, "K10", r_meta, c_meta, "against R's metadata.tsv");
     let facts = r_summary.as_ref().and_then(|s| s.get("result"));
-    k10_layers(g, "K10", reference, candidate, facts, c_result, true)
+    k10_layers(g, "K10", reference, candidate, facts, c_result, true, names)
 }
 
 /// The candidate's manifest (M13): its `summary.json` `files` section describes its directory
@@ -1790,7 +1816,9 @@ fn teacher_forced_correct(g: &mut Grader, reference: &Path, candidate: &Path, co
     let genes: Vec<usize> = (0..gi.nrow()).map(|i| gi.get_i32(i, 0) as usize).collect();
     let mp = read_table(&vst.join("model_pars_fit.tsv"))?;
     let (nc_, tc, ic, lc) = (mp.col("name").ok_or("model_pars_fit.tsv: no name")?, mp.col("theta").ok_or("no theta")?, mp.col("(Intercept)").ok_or("no (Intercept)")?, mp.col("log_umi").ok_or("no log_umi")?);
-    if mp.rows.len() != genes.len() || genes.iter().zip(&mp.rows).any(|(&k, r)| features.get(k).map(|f| &f.name) != r.get(nc_)) {
+    // R's names are Seurat's (M14b): a gene matches by its name as written or as Seurat names it
+    let seurat = scio::features::seurat_names(&features.iter().map(|f| f.name.clone()).collect::<Vec<_>>());
+    if mp.rows.len() != genes.len() || genes.iter().zip(&mp.rows).any(|(&k, r)| features.get(k).map(|f| &f.name) != r.get(nc_) && seurat.get(k) != r.get(nc_)) {
         return Err(format!("{}: its genes are not K10_genes' rows of {}", vst.join("model_pars_fit.tsv").display(), dir.display()));
     }
     let num = |v: &str| scio::parse17(v).ok_or_else(|| format!("model_pars_fit.tsv: bad value {v}"));
@@ -2202,6 +2230,22 @@ mod tests {
         let mut g = grader();
         compare_scale_data(&mut g, &reference, &candidate, &SeuratNames::find(&candidate, &Json::Null, None, None)).unwrap();
         assert_eq!(g.checks[0].status, Status::Identical, "{:?}", g.checks[0]);
+    }
+
+    #[test]
+    fn sct_features_lines_are_renamed_as_seurat_names_them() {
+        // K10: the candidate's sct_features.tsv.gz holds the model genes as written; R's, Seurat's
+        let (counts, _, candidate) = dirs("sctfeat");
+        let names = SeuratNames::find(&candidate, &Json::Null, Some(&counts), None);
+        let sct = candidate.join("sct");
+        std::fs::write(sct.join("gene_attr.tsv"), "id\tname\tdetection_rate\nG1\tA\t1\nG2\tPakap\t1\nG4\tPakap\t1\nG5\tC_x\t1\n").unwrap();
+        let lines = b"A\nPakap\nPakap\nC_x\n".to_vec();
+        assert_eq!(sct_features_as_seurat(&sct, lines.clone(), &names), b"A\nPakap\nPakap.1\nC-x\n".to_vec());
+        // without the counts' names: as written
+        assert_eq!(sct_features_as_seurat(&sct, lines.clone(), &SeuratNames::default()), lines);
+        // gene_attr.tsv's rows not the file's lines: the file as it is
+        let other = b"A\nPakap\nC_x\n".to_vec();
+        assert_eq!(sct_features_as_seurat(&sct, other.clone(), &names), other);
     }
 
     #[test]
