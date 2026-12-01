@@ -93,7 +93,7 @@ Each tool's real inputs and outputs are sparse matrices and small per-cell table
 | decontX | filtered matrix, cluster labels, raw matrix (background) | contamination per cell, **decontaminated matrix** |
 | DoubletFinder | counts matrix, cluster labels (for the homotypic adjustment), or none: it then clusters its input in process (C3h) | pANN, classification, pK, nExp, sweep table, **the singlets' matrix**; the labels it computed when given none (`clusters/`); with `--recluster`, the singlets' re-clustering, as `scrust cluster` writes it (`singlets_clusters/`); each a nested output (C3f, C3h) |
 | Clustering (Seurat chain) | counts matrix, parameters; for SCTransform's `vars.to.regress` (M15b), a list of mitochondrial feature ids and a per-cell table, when the covariates need them (C3j) | cluster labels, silhouette width and neighbourhood purity per cell; `percent.mt` when asked for (C3j); optionally the intermediates (SCTransform, PCA, neighbour graph) for reuse, and an export of SCTransform's normalised data with the counts and metadata (C3f) |
-| scDblFinder | counts matrix | score and class per cell, **the singlets' matrix** |
+| scDblFinder | counts matrix: the RNA counts, or (as the workflow calls it today) SCTransform's corrected counts computed from them in process (D3) | class, score and the other columns per cell, the whole table with the artificial doublets, the selected features, the threshold, **the singlets' matrix**; with `--recluster`, the singlets' re-clustering (`singlets_clusters/`, C3h) |
 
 - **Every output of the original, and more.** A port keeps all of the original tool's outputs, such as DoubletFinder's per-barcode pANN and classification table and its sweep tables. The 10x count data below is written in addition to them, never instead. Ports expand the original tools' functionality and remove none of it.
 - **Count data out (the matrices in bold):** every tool that processes the counts writes its result as new 10x-style count data, whether it keeps cells (the filters: emptyDrops, DoubletFinder, scDblFinder) or changes values (the ambient correctors: SoupX, CellBender, decontX). Their results stay on the raw count scale. The tools then chain on plain files, each reading the last one's directory, with no Seurat object between them. The directory is gzipped 10x Matrix Market (Cell Ranger v3 layout, which Seurat's `Read10X`, `DropletUtils` and scanpy read). It holds the entries exactly as stored, explicit zeros included, with values as `%.17g` writes them, so a correctly rounded reader recovers every double. The input's feature lines are carried over unchanged. DoubletFinder writes `singlets/` from M6b on (B3).
@@ -218,7 +218,7 @@ Exact matching depends on copying R's behaviour in these places. Each is unit-te
 |---|---|---|---|
 | 1 | DoubletFinder | R, DoubletFinder 2.0.6 | Part B. Brings `rcompat`, `sctransform`, `pca`, `knn`, `kde` |
 | 2 | Clustering | R, Seurat 5.5.1 (SCTransform → PCA → FindNeighbors → FindClusters); bluster 1.20.0 (silhouette, purity) | A7b. Reuses `sctransform`, `pca` and `knn`; adds `neighbors` and `cluster`. Gives SoupX, decontX and DoubletFinder a Seurat-free source of clusters, supports cluster-parameter optimisation, and exports normalised data with loaders for Seurat, SingleCellExperiment and AnnData |
-| 3 | scDblFinder | R, scDblFinder 1.24.10 | Reuses PCA and kNN. Adds xgboost (its C++ library through FFI; R's xgboost draws from R's RNG) |
+| 3 | scDblFinder | R, scDblFinder 1.24.10 with xgboost 3.2.0.1 | Part D. Reuses `pca` (irlba), `neighbors` (Annoy) and the chain (C3h). Adds the path of xgboost it reaches (exact trees, logistic loss, cross-validation), which D3 recommends porting, with FFI to the same C++ as the oracle and the fallback (for the user's approval). xgboost 3.2 draws from its own `std::mt19937` (seed 0); R's RNG only shuffles its cross-validation folds (D2) |
 | 4 | emptyDrops | R, DropletUtils 1.30.0 | Ambient profile, multinomial log-probabilities, Monte Carlo p-values (RNG to be mapped), knee detection |
 | 5 | decontX | R, decontX 1.8.0 | Variational EM. The workflow passes the base object's clusters as `z`, which avoids decontX's own clustering (UMAP, then DBSCAN), and falls back to that clustering when the base object has fewer than two clusters. The port takes clusters from a file, from clustering on the fly (C3h), or from decontX's own clustering (A7b) |
 | 6 | SoupX | R, SoupX 1.6.2 | Separate GPL-2 binary. `autoEstCont`, `adjustCounts` with random rounding (`rbinom`) |
@@ -1143,6 +1143,191 @@ M9 and M10 come before M11 for the reason M3 came first in Step 1: the new code 
 
 ---
 
+## Part D: Step 3, scDblFinder
+
+Step 3 ports scDblFinder 1.24.10, with the parts of xgboost 3.2.0.1 it reaches, as the workflow's `scdblfinder.R` calls it. Part D was researched on 2026-12-01 (the user's words: "start the scDblFinder port"), as Part C was before Step 2: the code path below was read in the source tarballs (`third_party/fetch_sources.sh` now fetches scDblFinder 1.24.10, xgboost 3.2.0.1, scuttle 1.20.0, scater 1.38.1, scran 1.38.1 and BiocSingular 1.26.1), and two probes on the five tier-T inputs (`validation/R/probe_scdblfinder.R`, `validation/slurm/scdblfinder_probes.sbatch`; outputs in `data/scdblfinder/probes/`) checked what reading could not settle. D1 and D2 record the code path, the first step of A7's cycle; milestones M18–M26 (D6) carry out the rest.
+
+**What "the original" is** (the user's decision of 2026-12-01, option C). The workflow's call is the same at every commit since the production run (`ea053fa`) and on `version_harmonize_dev` today (`917f774`): `as.SingleCellExperiment(seurat)`, then `set.seed(12345)` and `scDblFinder(sce, BPPARAM = SerialParam())`. Every object the workflow saves has SCT as its default assay, so that call gives scDblFinder **SCTransform's corrected counts**, not the RNA counts (D1, step 0). A pipeline change has been proposed, not yet made, that would give it the RNA counts (`as.SingleCellExperiment(seurat, assay = "RNA")`) and would need a full rerun of the workflow. The algorithm is the same either way; only its input differs. So:
+- **The primary references are the RNA route:** direct R runs of the same call on the RNA counts, on T and P (new R runs, approved for M18).
+- **The full-panel check is the SCT route:** the 150 saved scDblFinder outputs, made from the corrected counts, need no new R runs.
+- `scrust scdblfinder` takes either (D3), and the guide says which one the workflow uses.
+
+### D1. Reference behaviour
+
+The reference is scDblFinder 1.24.10 with xgboost 3.2.0.1 (the R package, which bundles xgboost's C++ library), BiocSingular 1.26.1, scater 1.38.1, scuttle 1.20.0, irlba 2.4.1, BiocNeighbors 2.4.0 (Annoy from assorthead 1.4.0) and BiocParallel 1.44.0, in the pinned env. Probe P1 found every function the six tarballs define `identical()` to the installed one (formals and body) on all five tier-T runs. The seed is 12345 (`set_workflow_seed()`). With no `clusters` and no `samples`, `scDblFinder()` takes its single-sample, cluster-free path; every other argument is its default:
+
+`clusters = NULL, samples = NULL, artificialDoublets = NULL, dbr = NULL, dbr.sd = NULL, dbr.per1k = 0.008, nfeatures = 1352, dims = 20, k = NULL, removeUnidentifiable = TRUE, includePCs = 19, propRandom = 0, propMarkers = 0, aggregateFeatures = FALSE, score = "xgb", processing = "default", metric = "logloss", nrounds = 0.25, max_depth = 4, iter = 3, unident.th = NULL (0.2 without clusters), threshold = TRUE`.
+
+0. **The input.** `as.SingleCellExperiment(seurat)` makes the default assay the main experiment (P1: on all five tier-T inputs `counts(sce)` is the SCT assay's `counts` layer, identical to it, and the RNA assay is an alternative experiment that scDblFinder never reads). Its rows are SCTransform's model genes (those detected in at least 5 cells: 782–821 of the 2,000 on tier T), its values `correct()`'s integers (C3f). P2's SCT-route runs reproduce the saved test references' singlets exactly on all five; the RNA route calls 10–19 doublets where the SCT route calls 0–8, so the two routes' results differ, as expected. The RNA route takes the RNA `counts` layer as stored. `.checkSCE` makes the counts a `dgCMatrix`, stops on negative values and warns when a cell has fewer than 200 counts.
+1. **Features.** `k = c(3, 10, 15, 20, 25, 50, kmax)` with `kmax = max(ceiling(sqrt(n/2)), 25)`, keeping those ≤ `kmax` (n is the number of real cells). With more than 1,352 rows, `selFeatures` keeps the 1,352 with the largest `Matrix::rowMeans`, by R's `order(decreasing = TRUE)`, in that order; the rows are reordered to it.
+2. **Artificial doublets** (`getArtificialDoublets`, random path, `propRandom = 0` given but `clusters = NULL` takes the random branch):
+   - `n_ad = min(25000, max(1500, ceiling(0.8·n)))`;
+   - the parent cells: library size > 0 and within `quantile(ls, c(0.05, 0.95))` (type 7);
+   - pairs: all ordered pairs (`expand.grid`) when the parents number at most `sqrt(n_ad)`; otherwise `matrix(sample.int(m, 2·n_ad, replace = 2·n_ad >= m), ncol = 2)`, so without replacement (`sample2` or the swap-remove algorithm) only when there are more than 50,000 parents (n above about 55,600: sscovelli and ghirsutum2); pairs of a cell with itself are dropped;
+   - `createDoublets(adjustSize = FALSE, halfSize = 0.25, resamp = 0.25)`: the sum of the two cells' counts; a draw of `ceiling(0.25·N)` doublets halved; because `resamp == halfSize`, the same doublets are then resampled, each value replaced by `rpois(1, value)` (column-major, R's Poisson algorithm, `as.integer`); the result as a sparse matrix, columns `rDbl.1…`. Their origins are all `NA`, so no origin-based feature, difficulty or statistic is computed later.
+3. **The matrix `e`** = the real cells, then the artificial doublets, on the selected rows. `lsizes = colSums(e)`, `nfeatures = colSums(e > 0)`, `nAbove2 = colSums(e > 2)`.
+4. **cxds** (`cxds2`, whichDbls = the artificial columns): if more than half of `e`'s entries are stored, the 500 rows with the fewest non-zeros and a raised binarisation threshold; otherwise threshold 1. The 500 rows with the largest `p(1−p)`; co-expression counts `Bp %*% (1 − t(Bp))` over the real cells; `pbinom(obs − 1, size, prb, lower.tail = FALSE, log.p = TRUE)` (R's `pbinom`, TOMS 708's `bratio`), infinite values floored; scores `−colSums(x * (S %*% x))`, shifted to 0 and scaled to 1. The density test counts stored entries, so explicit zeros in `e` matter.
+5. **Reduction** (`.defaultProcessing`): when `ncol(e) ≤ 50,000`, scuttle's `normalizeCounts` (library-size factors centred to mean 1, `log1p(x/sf)/log(2)` on the stored values); above, the raw counts (on P: sscovelli and ghirsutum2, whose `e` has about 104,000 and 84,000 columns). Then `scater::calculatePCA(ncomponents = 20, ntop = all rows, BSPARAM = IrlbaParam())` on `t(e)`: BiocSingular's `runIrlbaSVD` with one worker centres by `compute_center` (its C++ column means) and calls `irlba(A = the sparse matrix, nv = 20, nu = 20, work = 27, center = those means)`. irlba 2.4.1 runs its R loop (B3b's), here with implicit centring and Matrix's sparse products; its start vector is `rnorm(ncol)`. The embeddings are `u · d`.
+6. **kNN** (`.evaluateKNN`): `BiocNeighbors::findKNN(pca, max(k), BNPARAM = AnnoyParam())`: Annoy 1.17.3 (assorthead's copy differs from RcppAnnoy's only in Windows file handling and printf formats), 50 trees, float items, `Kiss64Random` with its fixed seed, `get_nns_by_item(i, k+1, search_k = 50·(k+1))` with the cell itself removed (knncolle_annoy), distances as float. Zero distances are replaced by the smallest non-zero first distance. Per cell: `weighted` (neighbours' types weighted by `sqrt(kmax − rank)/distance`, normalised), `distanceToNearest`, `distanceToNearestDoublet`, `distanceToNearestReal` (2× the largest first distance when there is none), `nearestClass`, and `ratio.k<k>` for each k.
+7. **The classifier** (`.scDblscore`, `iter = 3`):
+   - doublet rate `gdbr = 0.008·n/1000`, `dbr.sd = 0.3·gdbr + 0.025`;
+   - training features: `weighted`, `distanceToNearestReal`, the `ratio.k` columns, `lsizes`, `nfeatures`, `nAbove2`, `cxds_score`, then PCs 1–19;
+   - the starting score: `(cxds_score + ratio.k<kmax>/max(ratio.k<kmax>))/2`;
+   - each round excludes from training the real cells that `doubletThresholding(stringency = 0.7, returnType = "call")` calls doublets (score `>` its threshold; at most a third, else the top `floor(0.2·n)` by score) and the artificial doublets scoring below 0.2 (at most a quarter, else the bottom `floor(0.1·n_ad)`);
+   - **an empty exclusion set trains on no rows** (`preds[-integer(0), ]` selects none), xgboost stops, and `tryCatch` keeps the previous score. The workflow's script tolerates exactly this, and the port copies it. P2: on cellbender_fromraw_test (SCT route) rounds 2 and 3 train on no rows, and no doublets are called, as saved;
+   - `.xgbtrain`: `xgb.cv(objective = "binary:logistic", eval_metric = "logloss", max_depth = 4, learning_rate = 0.3, subsample = 0.75, tree_method = "exact", nrounds = 200, nfold = 5, early_stopping_rounds = 2)` on a dense `xgb.DMatrix`; folds stratified by label (`generate.cv.folds`: `sample.int(n)`, then caret's `createFolds` draws); each evaluation is the C++ string `fixed` with 17 decimals, parsed back by R; the mean and sd over folds; `best = which.min(test mean)`; `nrounds = min(which(mean ≤ mean[best] + 0.25·sd[best]))`. Then `xgboost(x, y, nrounds, ..., seed = 0, nthreads = parallel::detectCores())` (`early_stopping_rounds` is accepted and not passed on in 3.2.0.1) and `predict()` on every row; the probabilities are the new score;
+   - xgboost's own settings (P2): updaters `grow_colmaker,prune`; `base_score` estimated from the labels (the share of artificial doublets in the training set); subsampling by `std::bernoulli_distribution(0.75)` on xgboost's global `std::mt19937`, seeded from `seed` (0 in every booster, the CV folds' included); `nthread` 112 on a Sapphire Rapids node, capped at run time by the CPUs the job may use (D2);
+   - after the last round, `include.in.training` is FALSE for that round's excluded cells.
+8. **Threshold** (`doubletThresholding`, method `optim`, stringency 0.5): the heterotypic rate `gdbr·(1 − p)`, where p is the share of artificial doublets scoring below the artificial doublets' share of all rows; `optimize()` over (0, 1) of the squared deviation from the expected doublet count (the range `rate ± dbr.sd`), plus the false-negative rate of the artificial doublets and the false-positive rate of the real cells among `include.in.training`. Cells with score `≥` the threshold are `doublet`. Verbose messages give the artificial doublets' number, each round's exclusions, the threshold (3 decimals) and the doublets called; the production logs hold them.
+9. **What the call returns** (`.scDblAddCD`): `scDblFinder.class` (a factor, `singlet` first), `scDblFinder.score`, `scDblFinder.weighted`, `scDblFinder.cxds_score` per cell; `rowData(sce)$scDblFinder.selected`; `metadata(sce)$scDblFinder.threshold`. `returnType = "table"` gives the whole table, artificial doublets included.
+
+**What the workflow keeps.** `scdblfinder.R` copies `scDblFinder.class` alone into the Seurat object, keeps the singlets with `subset()`, adds `percent.mt` and re-clusters them with the chain (C1; `RunUMAP` included, which changes nothing downstream), then saves the object. The saved objects therefore hold only the singlets and their class; every score, the doublets and the threshold are gone, apart from the logged numbers. The re-clustering is the same as `doubletfinder.R`'s, with `context = "scdblfinder"` in the PCA guard.
+
+### D2. Map of random-number use
+
+| Point | R's stream | Notes |
+|---|---|---|
+| `set.seed(12345)` in the script | reset | |
+| `bpstart(SerialParam())` | no draws (P2) | BiocParallel is otherwise not reached: one sample, one worker |
+| `getArtificialDoublets` | `sample.int(m, 2·n_ad, replace)`; `sample.int(N, 0)` (no draws); `sample.int(N, ceiling(0.25·N))` without replacement; `rpois` for every value of the halved doublets | R's `rpois` draws a variable number of uniforms (and normals and exponentials) per value, none for a mean of 0. P2 counts them on T |
+| `cxds2`, normalisation, kNN, thresholding (`optimize`) | none | Annoy draws from its own `Kiss64Random`, seeded by a constant |
+| irlba (PCA) | `rnorm(n_features)`: 2 uniforms each; more only in its restart branch | as B2 |
+| each `.xgbtrain` (three rounds) | `generate.cv.folds`: `sample.int(n_train)`, then per class `sample.int(5, r)` and `sample.int(len)` | none when training has no rows. `xgboost()` passes `seed = 0`, so `xgb.train` draws no seed |
+| inside xgboost | none from R | each booster seeds xgboost's global `std::mt19937` with 0; `subsample` takes one Bernoulli per training row per tree (libstdc++'s `generate_canonical`: two 32-bit outputs per draw); the five CV boosters share that engine, in fold order |
+
+**Counted by P2** (soupx_tenx_test, SCT route; uniforms between checkpoints): 5,647 for the pairs; 123,920 in `createDoublets` (the halved set and `rpois`); 1,630 in irlba, exactly `rnorm(815)` (no restart); 5,145, 5,208 and 5,095 in the three rounds' folds. The RNA route draws 2,704 in irlba (`rnorm(1352)`).
+
+**Threads.** xgboost's thread count is `min(nthread, omp_get_num_procs(), omp_get_max_threads(), the thread limit, the cgroup CPU quota)`. R passes `detectCores()` (112) to the final fit and nothing to `xgb.cv` (so all it may use), but all 150 production jobs ran with one CPU (sacct's `AllocCPUS`; the rule asks for none), so every fit ran on one thread. ColMaker's node statistics are summed per thread over a static split of the rows, then across threads, so the trees can depend on the thread count. P2's runs at 1 and 8 CPUs gave byte-identical tables, calls and RNG checkpoints on all five tier-T objects in both routes (about 1,800 training rows); the floor (M18) measures it on P.
+
+### D3. Rust design
+
+**Crate:** `crates/scdblfinder` (library), with `xgb` as a module or a crate of its own (`crates/xgboost`), and the command `scrust scdblfinder`.
+
+**Reused:**
+- `rcompat`: the RNG, `sample.int` (both algorithms), `order`, `quantile` (type 7), `optimize`, `rnorm`, R's sums. **New:** `rpois` (R's algorithm, with `exp_rand`), `pbinom` (TOMS 708's `bratio`, log scale), libstdc++'s `std::mt19937` and `bernoulli_distribution`, C++ `fixed` formatting with 17 decimals (parsed back by `rcompat::as_numeric`);
+- `pca`: irlba's R loop (B3b), extended to a sparse matrix with implicit centring (Matrix's `dgCMatrix` products and BiocSingular's column means);
+- `neighbors`: the Annoy port (C3a), with `get_nns_by_item` and knncolle's removal of the cell itself;
+- `scio`: `Counts` in, `Counts` (the singlets) out, the 10x writer, the manifest, kernel-gated grading;
+- `cluster`: the chain's entry point (C3h), for the SCT route and for the re-clustering.
+
+**xgboost: a port of the path it reaches, with FFI only as the oracle and the fallback** (the recommendation, for the user's approval: A7 says "its C++ library through FFI").
+- **Why a port:**
+  - exactness needs control of every operation that the result depends on: the per-thread sums above, the float gradients, the logistic transform in float, the order of the split enumeration and the subsample's draws. A port can reproduce R's run at R's effective thread count (1 in production) on any number of threads of its own;
+  - the path is small: the dense DMatrix and its sorted columns, `binary:logistic` with the estimated base score, ColMaker's exact split search, `prune`, the CPU predictor, `logloss`, the `mt19937` sampling: about 2,000 lines of C++. The R side (folds, cross-validation, early stopping, the parsed evaluation strings, the choice of rounds) has to be ported in either design;
+  - one binary and one conda package, without a C++17/OpenMP build of xgboost inside scrust's;
+  - licensing is the same either way: Apache-2.0 code may be used in a GPL-3 work (A6); `NOTICE` carries xgboost's notice.
+- **The oracle:** an instrumented harness built from the R package's own sources with the env's compiler and flags (as C4's instrumented optimizer), which dumps each tree (split, threshold, gains and leaf values as `%.17g`), the gradients and the predictions. It runs the reference's training calls on R's own feature matrices.
+- **Fallback:** if M22 cannot make the port exact, FFI to that same build, decided with the user (as M4b's decision point).
+
+**Command:**
+```
+scrust scdblfinder --counts <10x dir> --out <dir> [--input-assay rna|sct] [--sct-params <file.toml>]
+                   [--seed 12345] [--xgb-threads 1] [--threads N]
+                   [--recluster] [--recluster-preset workflow] [--recluster-params <file.toml>] [--recluster-export]
+```
+- `--input-assay rna` (the default, the RNA route) runs scDblFinder on the counts given. `--input-assay sct` runs the workflow's call as it is today: SCTransform's corrected counts are computed in process from those counts through C3h's entry point (`correct()`: K10, identical to the saved SCT layers on T and P; M17 compares all 840), then handed on in memory. The corrected counts are never written as 10x data (A3).
+- `--xgb-threads` is the thread count whose sums the port reproduces (R's effective `nthread`: 1, as production ran); `--threads` parallelises the port's own work (kNN, distances, columns) without changing any output.
+- The scDblFinder arguments the workflow does not change (`nfeatures`, `dims`, `k`, `dbr`, `dbr.per1k`, `iter`, ...) are parameters with scDblFinder's defaults, set in a TOML file; `clusters` and `samples` (scDblFinder's other paths) are out of Step 3 (D6, "Can follow").
+
+**Library entry point** (A3): `scdblfinder::run(counts: Cow<scio::Counts>, &Params, threads, observer) -> Called`. `Called` holds every output the files hold: each cell's class, score, `weighted`, `cxds_score` and the other table columns; the artificial doublets' rows; the selected features; the threshold; each round's exclusions and nrounds; the RNG digests; and the singlets as `scio::Counts` (kept in memory by `Counts::keep_cells`). No file I/O; the observer sees each stage (the instrumented dumps, timings). The command reads, calls, writes; `--recluster` hands the singlets to `cluster::chain::cluster_counts` from memory, as `scrust doubletfinder --recluster` does.
+
+**Outputs** (every output of the original, and the counts):
+- `cells.tsv`: per real cell, in input order, `scDblFinder.class`, `scDblFinder.score`, `scDblFinder.weighted`, `scDblFinder.cxds_score` (the columns the call adds), with doubles as `%.17g`;
+- `table.tsv`: `returnType = "table"`'s whole table, the artificial doublets included;
+- `selected_features.tsv`: `rowData`'s `scDblFinder.selected`;
+- `summary.json`: the threshold, the number of artificial doublets, each round's exclusions, training rows and nrounds, the doublets called, the messages R prints, the parameters, the route, versions, seed, timings, peak RSS and the manifest (C3f; no schema change: new roles are new values);
+- `singlets/` (A3): the singlets' counts as a new 10x directory, from the input counts (the RNA counts in both routes, since the workflow subsets the whole object), exactly as stored;
+- with `--recluster`, `singlets_clusters/`: what `scrust cluster --counts <out>/singlets` writes, a nested output (C3f, C3h), as the workflow's step re-clusters the singlets before saving them. The workflow's `nclusters.txt` and `cluster_ids.txt` are its levels.
+
+**`scrust validate scdblfinder`:** the stage dumps and outputs against R's (D5), kernel-gated (A5b).
+
+### D4. Validation data
+
+**Inputs.** The 150 scDblFinder inputs are the 150 DoubletFinder inputs (`results/{soupx,decontx_raw,cellbender_fromraw}/seurat_<arm>_<sample>.rds`), whose RNA counts M2 and M7 already exported; the five tier-T inputs are B4's. No new input export is needed.
+
+**Reference scripts** (A4):
+- `export_scdblfinder.R`: from each saved scDblFinder object, its cells (the singlets), their `scDblFinder.class` and their RNA counts (as `export_doubletfinder_singlets.R`); from each job's log, the logged numbers. `validation/scdblfinder_panel.tsv` lists the 150 objects, their jobs, nodes, CPU types, time and peak RSS, as M7's table does;
+- `reference_scdblfinder.R`: the direct run, the workflow's call with `returnType = "table"` as well, for each route: the SCT route on the input object as saved, the RNA route with `assay = "RNA"`. Writes every output as plain files. Each SCT-route run must reproduce its saved singlets and the logged numbers (the cross-check of A4);
+- `instrumented_scdblfinder.R`: the same run, dumping every stage: the selected features; the pairs, the halved set and the Poisson values; `cxds`'s rows, `obs` and `S`; the normalised matrix; the centre and the PCA; the neighbours and distances; each round's thresholds, exclusions, folds, CV evaluation log, nrounds, the model (`xgb.dump(with_stats = TRUE)` and its JSON), the predictions; `.Random.seed` at each checkpoint of D2;
+- the xgboost harness (D3), on the instrumented runs' training calls.
+
+**Tier T:** the five test inputs (267–300 cells; 2,000 genes, so `selFeatures` keeps 1,352 of them and the RNA route has more rows than the SCT route). `n_ad = 1,500`, so `e` has about 1,800 columns: normalisation on, sampling with replacement, `kmax = 25`. The saved test references (`tests/reference_outputs/.../scdblfinder/`) are the SCT route's. On tier T the empty-training round occurs (D1, step 7).
+
+**Tier P** (B4's objects, each with both routes):
+
+| Role | Object | Cells | Why |
+|---|---|---|---|
+| small | soupx_tenx_SRR18256555 | 3,108 | `n_ad = 2,487` |
+| medium | soupx_tenx_10xmousebrain | 11,831 | |
+| medium 2 | soupx_emptydrops_4500871lane | 26,598 | over 25,000 cells (scDblFinder's warning); `e` about 47,900 columns, just under the normalisation limit |
+| large | soupx_emptydrops_sscovelli | 79,409 | `n_ad` capped at 25,000; pairs drawn without replacement; no normalisation; the memory benchmark |
+| many features | cellbender_fromraw_ghirsutum2 | 59,323 | the most features (B4, C4); pairs without replacement; no normalisation |
+
+**Full panel:** the 150 saved outputs, SCT route: the singlets' barcodes (so the doublet set), their RNA counts against `singlets/`, and the logged numbers. With `--recluster`, the saved objects' labels, levels, silhouette widths and purities, as K12's re-clustering check (C5) and M17 compare them. R is not re-run.
+
+**What the saved objects lack:** the doublets' and the singlets' scores, the threshold and the table; T and P's direct runs supply them.
+
+**The R-vs-R floor:** each route on T and P under the Haswell and SapphireRapids kernels (PCA and the normalisation's last bits reach Annoy's float items, the features and xgboost), and at 1 and several CPUs (D2's threads).
+
+### D5. Acceptance criteria (in `tolerances.toml`)
+
+| Stage | Check | Criterion |
+|---|---|---|
+| Q0 primitives | `rpois`, `pbinom` (log), `mt19937` and `bernoulli_distribution`, the 17-decimal formatting, against R and libstdc++ vectors | exact |
+| Q1 input and features | the corrected counts (SCT route, K10); `kmax` and the ks; the selected rows in order | exact |
+| Q2 artificial doublets | the parents, the pairs, the halved set, every Poisson value; `.Random.seed` after | exact |
+| Q3 cxds and sizes | `lsizes`, `nfeatures`, `nAbove2`, the rows used, `obs`, `S`, `cxds_score` | exact (teacher-forced on R's `e`) |
+| Q4 reduction | size factors, the normalised values, the centre; the 20 PCs; `.Random.seed` after | the first three exact; PCs identical under the reference's kernel (A5b), otherwise within `[scdblfinder.floor.kernel]`; RNG state always exact |
+| Q5 kNN features | every neighbour list and float distance, `weighted`, the distances, the ratios, given R's PCs | exact (no BLAS) |
+| Q6 xgboost | per training call, given R's feature matrix, labels and exclusions: the folds, every tree (splits, thresholds, leaf values) of every CV fold and of the final model, the evaluation log, nrounds, the predictions | exact at R's thread count; the decision point of M22 |
+| Q7 rounds | each round's thresholds, exclusions and scores; the empty-training round | exact |
+| Q8 calls | the threshold; every class and score; the table | exact under the reference's kernel (end to end); teacher-forced exact on any machine |
+| Saved outputs (T, P SCT route; full panel) | the singlets; the logged numbers (artificial doublets, exclusions per round, threshold to 3 decimals, doublets called) | identical |
+| Singlets' counts | `singlets/` against the saved objects' RNA counts | identical |
+| Re-clustering | `--recluster` against the saved objects (K12's checks) and against the two commands run one after the other | as K12 |
+| In memory | the library's output written, against the command's files; `--recluster` against the two-command route | byte-identical |
+| Threads | outputs at 1 and many `--threads` | byte-identical |
+| Performance | peak RSS and time against the direct R run of the call (and the workflow's job) | lower memory and time |
+
+Q2, Q3, Q5–Q7 are BLAS-free, so teacher-forced they are exact on any machine. Q4 is the only BLAS-dependent stage (irlba's `gemm`s); its last bits reach everything after it, so end-to-end exactness needs the reference's kernel, and the floor measures how often kernels change the calls.
+
+### D6. Milestones
+
+| ID | Content | Done when |
+|---|---|---|
+| M18 | Sources and reference data:<br>- `fetch_sources.sh` (the six packages fetched while planning; BiocParallel 1.44.0 to add);<br>- `validation/scdblfinder_panel.tsv` from the logs and sacct;<br>- `export_scdblfinder.R` for T, P and the 150;<br>- direct and instrumented runs of both routes on T and P, both profiles (new R runs, approved 2026-12-01);<br>- the xgboost harness;<br>- the floor (kernels and CPUs); R's memory and time | every SCT-route direct run reproduces its saved singlets and logged numbers; the harness reproduces R's trees and predictions on every training call; the floor and the thread dependence measured; fixtures in the manifest |
+| M19 | `rcompat` additions (Q0) and the K0-style vectors | Q0 exact |
+| M20 | The front half: features, artificial doublets, cxds, the sizes, normalisation and PCA (sparse, centred irlba) | Q1–Q4 on T and P, both routes |
+| M21 | kNN features: Annoy by item, knncolle's self-removal, `.evaluateKNN` | Q5 exact on T and P from R's PCs |
+| M22 | xgboost port: DMatrix, `binary:logistic` and its base score, ColMaker (exact) with `prune`, the predictor, `logloss`, `mt19937` subsampling, the reduction at a given thread count; `xgb.cv` and its folds, early stopping, the parsed log, nrounds | Q6 exact on every training call of T and P, teacher-forced. **Decision point:** if a part cannot be made exact, report its effect on Q8 and agree FFI or a tolerance with the user |
+| M23 | `scrust scdblfinder`: the rounds, thresholding, outputs, `singlets/`, the library entry point (A3), both routes, `scrust validate scdblfinder` (kernel-gated) | Q7, Q8, the saved-output and singlets checks on T and P in both profiles; the in-memory test in cargo test; independent of `--threads` |
+| M24 | `--recluster` (and `--recluster-export`) through C3h | the re-clustering's checks on T and P; the memory peak the larger of the two steps' |
+| M25 | Full panel: the 150 SCT-route runs on each job's CPU type (sbatch arrays), with `--recluster` | all 150: singlets, logged numbers and singlets' counts identical; the re-clustering as K12; a summary table and TSV |
+| M26 | Benchmark (A7 step 6) and the guide (A7 step 7): `docs/benchmarks.md`'s rows; `docs/guide/scdblfinder.md`, the chaining page and the schematics; `check_docs.py` on fresh runs | the rows and findings in `docs/benchmarks.md`; every file, column, option and example the guide names checked |
+
+M19 and M21 need only M18; M20 needs M19; M22 needs M18 and M19; M23 needs M20–M22; M24 needs M23; M25 needs M24; M26 needs M23 (and M25 for the panel's numbers). As in Steps 1 and 2, the parts that use no BLAS (M21, M22) are checked first on R's own inputs, on any machine.
+
+**What belongs in Step 3, and what can follow:**
+- **In Step 3:** M18–M26. Step 3 is complete when M23, M24 and M26 are met, with M25 as the full-panel confirmation.
+- **Can follow:** scDblFinder's other paths (`clusters` given or computed, with its cluster-based doublets, origins and statistics; `samples` and `multiSampleMode`; `knownDoublets`; `aggregateFeatures`); xgboost's other tree methods; the RNA route's full panel, once the workflow runs it and its outputs exist.
+
+### D7. Risks and mitigations
+
+- **xgboost's exactness.** Float gradients, the logistic transform in float, the split enumeration's order and ties, `prune`, the base score, the subsample's draws and the per-thread sums all have to be copied; one last-bit difference changes a split and every tree after it.
+  - Mitigation: the harness's per-tree dumps under teacher forcing (Q6), statement-by-statement port of ColMaker and the predictor, M22's decision point, FFI as the fallback.
+- **Threads:** ColMaker's sums depend on the thread count, and R's thread count depends on the job's CPUs.
+  - Mitigation: the production jobs had one CPU; `--xgb-threads` reproduces a given count; P2 and the floor measure the dependence; the panel table records each job's CPUs.
+- **R's `rpois`** draws a variable number of uniforms; one wrong count shifts every later draw (irlba's start, the folds).
+  - Mitigation: Q0 vectors over the means that occur (halves and integers up to the counts' maximum), and `.Random.seed` after Q2.
+- **The PCA's last bits** (A5b) reach Annoy's float items, then the features and xgboost.
+  - Mitigation: end-to-end exactness under the reference's kernel; the floor measures how often kernels change the calls.
+- **Matrix's sparse products** (irlba's `A %*% v` on a `dgCMatrix`, cxds's products): their summation order, and whether any of them reaches BLAS, is checked in M20 against Matrix 1.7-6's source.
+- **Only at scale:** pairs drawn without replacement (over 50,000 parents), the 25,000 cap, no normalisation over 50,000 columns, the dense matrices R builds (the Poisson block, `cxds`'s `1 − t(Bp)`, the features), and over 25,000 cells. Mitigation: the tier-P objects above cover each.
+- **Explicit zeros** in `e` decide `cxds`'s density test; the stored entries of the input and of the doublets are copied exactly.
+- **The SCT route's input** is the corrected counts, which `cluster` already reproduces (K10 on T and P; M17 on all 840), so it adds no new numerics; until M17, M25 also checks them against the saved inputs' SCT layers.
+
+---
+
 ## Verification
 
 - **This document:** check it against the source facts: DoubletFinder 2.0.6 function bodies, `doubletfinder.R`, and the production logs and sacct numbers.
@@ -1150,3 +1335,5 @@ M9 and M10 come before M11 for the reason M3 came first in Step 1: the new code 
 - **Step 1 complete:** M6 met (with M7 as the full-panel confirmation), and the benchmark table shows the memory and time gains over the direct R run.
 - **Part C:** check it against the sources (Seurat 5.5.1, SeuratObject 5.4.0, sctransform 0.4.3, RcppAnnoy 0.0.23, bluster 1.20.0, BiocNeighbors 2.4.0 and assorthead 1.4.0's knncolle), the workflow's scripts, and the production logs.
 - **Step 2 complete:** M11–M15 and M15b met, with M16 (the parameter grid) and M17 (the full panel) as confirmation, and the benchmark showing the memory and time gains over the direct R run of the chain.
+- **Part D:** check it against the sources (scDblFinder 1.24.10, xgboost 3.2.0.1, BiocSingular 1.26.1, scater 1.38.1, scuttle 1.20.0, irlba 2.4.1, BiocNeighbors 2.4.0 and assorthead 1.4.0), the workflow's `scdblfinder.R`, the probes of 2026-12-01 (`data/scdblfinder/probes/`) and the production logs.
+- **Step 3 complete:** M23, M24 and M26 met, with M25 (the full panel) as confirmation, and the benchmark showing the memory and time gains over the direct R run.

@@ -340308,3 +340308,1441 @@ tool = "docs"
 role = "binary"
 milestone = "M14b"
 note = "a pinned scrust binary of M14b's runs"
+
+# scDblFinder planning probes (docs/PLAN.md Part D, 2026-12-01) ----------------------------------
+#
+# validation/R/probe_scdblfinder.R through validation/slurm/scdblfinder_probes.sbatch on the five tier-T
+# inputs, production profile (OPENBLAS_CORETYPE=auto, Sapphire Rapids, partition test), commit 32ae240,
+# at 1 CPU (c1/) and 8 CPUs (c8/). Not reference runs: they inform D1 and D2. P1: installed functions
+# against the tarballs, and the assay as.SingleCellExperiment() gives scDblFinder; P2: RNG checkpoints,
+# xgboost settings and the outputs of the SCT and RNA routes.
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p2_cells_rna.tsv"
+sha256 = "212e068832a6b8144393facfddf7e38e82211a6b263485fff336fb948ddccd0a"
+bytes = 23917
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p2_cells_sct.tsv"
+sha256 = "9d2c4fb7ae3113a5c879ca8c3bf08941edcb29c1c9b5b00fad76b7e53e5dae1e"
+bytes = 24113
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p2_rng_rna.tsv"
+sha256 = "3ac3d763059eb3ca623b602a2b0ede8d026ef29b6ec49a19dd9d294d54c9fb78"
+bytes = 2274
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p2_rng_sct.tsv"
+sha256 = "543ee9008771c5f2bffc20b8119bec59087b42a59f4c1fb0f70e6f811359b7df"
+bytes = 1902
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p2_table_rna.tsv"
+sha256 = "638958b1a078a1daeaad3c000b1aec5808131935fc2a442e16a47f14d92ec01b"
+bytes = 466947
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p2_table_sct.tsv"
+sha256 = "2a33a67236852835e1c1b4e3920f6fe4c086ea84fce4554eead174998450200f"
+bytes = 454443
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p2_xgb_rna.tsv"
+sha256 = "923529e828cac3b9e08e63aee45841c7cba9cdff64d5c609adf66e04cde423e5"
+bytes = 530
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/p2_xgb_sct.tsv"
+sha256 = "bfffb0738471e7f0f3ec45409826fc1a98648ba8a4674fa17dbe457cf33e8f93"
+bytes = 295
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/probe.json"
+sha256 = "ad239b5be9cca66e2922ce7d777a3c19893bdf69d0c6d2ddc0a1dd62acc3c95f"
+bytes = 9937368
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/cellbender_fromraw_test/probe_str.txt"
+sha256 = "18ab8c01dc78da84f8be3509cf463e61571eaf56f3710623330e3672ba72857c"
+bytes = 5274
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p2_cells_rna.tsv"
+sha256 = "8dd815827009797c56dff785422097ecfc5056139899c40ae90c3a34788570a5"
+bytes = 23266
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p2_cells_sct.tsv"
+sha256 = "d657aa22b3a265302315124d71e98e9f27e6eb93a50b0f6ccb9078f001934e20"
+bytes = 23267
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p2_rng_rna.tsv"
+sha256 = "786247a9c12bebb99f483f76e6b78a047c627120dcedcfee3a8bd6d671ad0195"
+bytes = 2283
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p2_rng_sct.tsv"
+sha256 = "333d36f55b1f8986ba3fe4e6f389396fd668c2e6b8af1dc84f37ae64df35f129"
+bytes = 2263
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p2_table_rna.tsv"
+sha256 = "7d963d77048ac171bfa1f7798470eb68bf8696bfa1e79989c01d491fd274656d"
+bytes = 454547
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p2_table_sct.tsv"
+sha256 = "a02214629bafacfcc9ff785547f01bfd0b25436f60cd87b15bf27c86685ba423"
+bytes = 433439
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p2_xgb_rna.tsv"
+sha256 = "604d417a2165b518a90c036e2f28a0571285063511e87ddb097c321fcd314674"
+bytes = 528
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/p2_xgb_sct.tsv"
+sha256 = "e0b44b6d12396c6995f873061d9b3a405fcda629cbc4d10de5c9dee22143caff"
+bytes = 530
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/probe.json"
+sha256 = "86b8e4295ab7fde630c776903193a70bdc085d813d31e063da70d2033fe3570b"
+bytes = 8945712
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_emptydrops_test/probe_str.txt"
+sha256 = "7b1dffe3f73c774d3f37e9f5560873cb33ab7d600ea93ffb1d0d87943c1d5826"
+bytes = 5273
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p2_cells_rna.tsv"
+sha256 = "0b5ae83c55c5edc32a7ff68e8e189a1252b62a615b217744000e032cd90690ef"
+bytes = 26139
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p2_cells_sct.tsv"
+sha256 = "5264cd1269c41b49248bc349a9ded9d92f95228efdfbe1299c9509ec0fe36452"
+bytes = 26286
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p2_rng_rna.tsv"
+sha256 = "03f6be828293e4840f88e512d18274b51d236fad12c8b541a15a138845b9f7ca"
+bytes = 2283
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p2_rng_sct.tsv"
+sha256 = "3b008bc80e8670e3d2b2a727ddd3304ff81378af8f8db8860645204c95f5716c"
+bytes = 2284
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p2_table_rna.tsv"
+sha256 = "d0114af3518cc875766922536694135110280fddaa0b07f1b83f52aad2e72efb"
+bytes = 467169
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p2_table_sct.tsv"
+sha256 = "7c15debd1db6586d7a9e173fa20bfa32e427fe60b190de128981d081dc4c775a"
+bytes = 453782
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p2_xgb_rna.tsv"
+sha256 = "f6b224ed19ae38e7cc4a98cd977cf2c7db33612b66cf2bb64676655d23e65860"
+bytes = 529
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/p2_xgb_sct.tsv"
+sha256 = "512dc662ddccc55599e6d3a785e81d19307e9910df6c83a30da246e37fbeb424"
+bytes = 529
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/probe.json"
+sha256 = "d41fce050c61d4f8f75e90300faeadcc846ef7010379581e4417e86d07a71b3e"
+bytes = 9889077
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/decontx_raw_tenx_test/probe_str.txt"
+sha256 = "f6256f806199f180136d0578da43f0fb57ce264c037b6456c511c03b971224dd"
+bytes = 5273
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p2_cells_rna.tsv"
+sha256 = "fa06766a8d1c6548207229e27fd627fe6858c0c0c65d0d30117c5fe1836ba165"
+bytes = 23238
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p2_cells_sct.tsv"
+sha256 = "c2ca451f14a8d7c5f130e84d12acb62b397d2a78a3f42f78e218002b72a9c6a8"
+bytes = 23266
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p2_rng_rna.tsv"
+sha256 = "d90d51bb82f23bc41d9dfbffe72ad4235e0a8312a11a6084d7366ff7c350a8a9"
+bytes = 2265
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p2_rng_sct.tsv"
+sha256 = "98f1c372769c374a95aef0c116ecbd61fe9ddee92794d86073305adcb68ea7be"
+bytes = 2273
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p2_table_rna.tsv"
+sha256 = "558e74148813d18cf98e8f85356f24e6eaa52fd43cf65ceb0f66995b707be4ff"
+bytes = 460869
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p2_table_sct.tsv"
+sha256 = "7313ca30115ce0013223e730d134de8d94699f0bccec77f7699e1b20ea1714b2"
+bytes = 449173
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p2_xgb_rna.tsv"
+sha256 = "33e913ed6a88081a0609b814e5c24d6354b91667cfc1743cfe947ccb5f908ed9"
+bytes = 530
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/p2_xgb_sct.tsv"
+sha256 = "6c36c1278f7e63eb0418146ef956c9bfb994b2b96be8a57f3f66370beca660d5"
+bytes = 528
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/probe.json"
+sha256 = "89bdddb723ab034104da2f008228811952de23e196775217054ede58714d38ab"
+bytes = 9503238
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_emptydrops_test/probe_str.txt"
+sha256 = "71d99e94c345cdd2d0b644d8465cb0005b70b0d12c24a33d1212ac42c85ba8cf"
+bytes = 5274
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p2_cells_rna.tsv"
+sha256 = "a183ef41d165871a2be6ac1d6eeeae8b2e263194565fedf139d91d3ac18c6724"
+bytes = 26133
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p2_cells_sct.tsv"
+sha256 = "be7fa79b06e4cbd3124d0ab7073ec236d94aa1f9daa32956df55b1c0ce728d7d"
+bytes = 26134
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p2_rng_rna.tsv"
+sha256 = "007d9460074cc220c8322f878ecd9b777b94c15fa505f7a068a26aded704f1b9"
+bytes = 2263
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p2_rng_sct.tsv"
+sha256 = "67318875063ade59ff93cfdb75f33633ed5c643fd19dbf319082bd0a4ee6751c"
+bytes = 2267
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p2_table_rna.tsv"
+sha256 = "53047760d1a1bb853691443a9357e025446ac9c9d78a3979aacb01a5aab015db"
+bytes = 470770
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p2_table_sct.tsv"
+sha256 = "f72029a1b55f4b484a2d5bfe3736928dbfe692049a12fa4fe30a1387746deabc"
+bytes = 463752
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p2_xgb_rna.tsv"
+sha256 = "da690a987161f656a40cd503e2d71407b549f979b0c124aa1e33fbf9135d2f75"
+bytes = 530
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/p2_xgb_sct.tsv"
+sha256 = "9c6b9fe6bcbf5141403a3340077392cb177c493d020154b78ab8e7fd3482ae15"
+bytes = 530
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/probe.json"
+sha256 = "af1f1834c45406694e7c90a4adb40b673713590f04339a7da2d675b6bede4cbb"
+bytes = 10771978
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c1/soupx_tenx_test/probe_str.txt"
+sha256 = "9056e3ecc8492c78efc119a3338176c00fd26aa11ac8f7d1c8e50700ffa457cb"
+bytes = 5274
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c1: 1 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p2_cells_rna.tsv"
+sha256 = "212e068832a6b8144393facfddf7e38e82211a6b263485fff336fb948ddccd0a"
+bytes = 23917
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p2_cells_sct.tsv"
+sha256 = "9d2c4fb7ae3113a5c879ca8c3bf08941edcb29c1c9b5b00fad76b7e53e5dae1e"
+bytes = 24113
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p2_rng_rna.tsv"
+sha256 = "3ac3d763059eb3ca623b602a2b0ede8d026ef29b6ec49a19dd9d294d54c9fb78"
+bytes = 2274
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p2_rng_sct.tsv"
+sha256 = "543ee9008771c5f2bffc20b8119bec59087b42a59f4c1fb0f70e6f811359b7df"
+bytes = 1902
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p2_table_rna.tsv"
+sha256 = "638958b1a078a1daeaad3c000b1aec5808131935fc2a442e16a47f14d92ec01b"
+bytes = 466947
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p2_table_sct.tsv"
+sha256 = "2a33a67236852835e1c1b4e3920f6fe4c086ea84fce4554eead174998450200f"
+bytes = 454443
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p2_xgb_rna.tsv"
+sha256 = "923529e828cac3b9e08e63aee45841c7cba9cdff64d5c609adf66e04cde423e5"
+bytes = 530
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/p2_xgb_sct.tsv"
+sha256 = "bfffb0738471e7f0f3ec45409826fc1a98648ba8a4674fa17dbe457cf33e8f93"
+bytes = 295
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/probe.json"
+sha256 = "7a097a6e88fdee30b4c1b55d999a531ddf2db3561fc098d527db908209ee4f4e"
+bytes = 9937369
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/cellbender_fromraw_test/probe_str.txt"
+sha256 = "e7177270e3016204f74d37061deebb4b8bdbb89008498bb8e6cd4a8e1f9472ff"
+bytes = 5274
+tool = "scdblfinder"
+dataset = "cellbender_fromraw_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p2_cells_rna.tsv"
+sha256 = "8dd815827009797c56dff785422097ecfc5056139899c40ae90c3a34788570a5"
+bytes = 23266
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p2_cells_sct.tsv"
+sha256 = "d657aa22b3a265302315124d71e98e9f27e6eb93a50b0f6ccb9078f001934e20"
+bytes = 23267
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p2_rng_rna.tsv"
+sha256 = "786247a9c12bebb99f483f76e6b78a047c627120dcedcfee3a8bd6d671ad0195"
+bytes = 2283
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p2_rng_sct.tsv"
+sha256 = "333d36f55b1f8986ba3fe4e6f389396fd668c2e6b8af1dc84f37ae64df35f129"
+bytes = 2263
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p2_table_rna.tsv"
+sha256 = "7d963d77048ac171bfa1f7798470eb68bf8696bfa1e79989c01d491fd274656d"
+bytes = 454547
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p2_table_sct.tsv"
+sha256 = "a02214629bafacfcc9ff785547f01bfd0b25436f60cd87b15bf27c86685ba423"
+bytes = 433439
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p2_xgb_rna.tsv"
+sha256 = "604d417a2165b518a90c036e2f28a0571285063511e87ddb097c321fcd314674"
+bytes = 528
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/p2_xgb_sct.tsv"
+sha256 = "e0b44b6d12396c6995f873061d9b3a405fcda629cbc4d10de5c9dee22143caff"
+bytes = 530
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/probe.json"
+sha256 = "f211cee6127828076993b4c89f45cc1fccccad1795877803580b4fe708d06dd1"
+bytes = 8945713
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_emptydrops_test/probe_str.txt"
+sha256 = "5b80820fc25d4fc1818f493928d9014fdefef9102f6b356cb2712eb821356934"
+bytes = 5273
+tool = "scdblfinder"
+dataset = "decontx_raw_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p2_cells_rna.tsv"
+sha256 = "0b5ae83c55c5edc32a7ff68e8e189a1252b62a615b217744000e032cd90690ef"
+bytes = 26139
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p2_cells_sct.tsv"
+sha256 = "5264cd1269c41b49248bc349a9ded9d92f95228efdfbe1299c9509ec0fe36452"
+bytes = 26286
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p2_rng_rna.tsv"
+sha256 = "03f6be828293e4840f88e512d18274b51d236fad12c8b541a15a138845b9f7ca"
+bytes = 2283
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p2_rng_sct.tsv"
+sha256 = "3b008bc80e8670e3d2b2a727ddd3304ff81378af8f8db8860645204c95f5716c"
+bytes = 2284
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p2_table_rna.tsv"
+sha256 = "d0114af3518cc875766922536694135110280fddaa0b07f1b83f52aad2e72efb"
+bytes = 467169
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p2_table_sct.tsv"
+sha256 = "7c15debd1db6586d7a9e173fa20bfa32e427fe60b190de128981d081dc4c775a"
+bytes = 453782
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p2_xgb_rna.tsv"
+sha256 = "f6b224ed19ae38e7cc4a98cd977cf2c7db33612b66cf2bb64676655d23e65860"
+bytes = 529
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/p2_xgb_sct.tsv"
+sha256 = "512dc662ddccc55599e6d3a785e81d19307e9910df6c83a30da246e37fbeb424"
+bytes = 529
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/probe.json"
+sha256 = "7d51e64b3313d60a009b6fc949ee1c7134ce951f88461827aed28b77e5af3037"
+bytes = 9889078
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/decontx_raw_tenx_test/probe_str.txt"
+sha256 = "b4adafc69d0c038b473eecb561ec096a24287d0eac95d532300eb72a62301d55"
+bytes = 5272
+tool = "scdblfinder"
+dataset = "decontx_raw_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p2_cells_rna.tsv"
+sha256 = "fa06766a8d1c6548207229e27fd627fe6858c0c0c65d0d30117c5fe1836ba165"
+bytes = 23238
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p2_cells_sct.tsv"
+sha256 = "c2ca451f14a8d7c5f130e84d12acb62b397d2a78a3f42f78e218002b72a9c6a8"
+bytes = 23266
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p2_rng_rna.tsv"
+sha256 = "d90d51bb82f23bc41d9dfbffe72ad4235e0a8312a11a6084d7366ff7c350a8a9"
+bytes = 2265
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p2_rng_sct.tsv"
+sha256 = "98f1c372769c374a95aef0c116ecbd61fe9ddee92794d86073305adcb68ea7be"
+bytes = 2273
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p2_table_rna.tsv"
+sha256 = "558e74148813d18cf98e8f85356f24e6eaa52fd43cf65ceb0f66995b707be4ff"
+bytes = 460869
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p2_table_sct.tsv"
+sha256 = "7313ca30115ce0013223e730d134de8d94699f0bccec77f7699e1b20ea1714b2"
+bytes = 449173
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p2_xgb_rna.tsv"
+sha256 = "33e913ed6a88081a0609b814e5c24d6354b91667cfc1743cfe947ccb5f908ed9"
+bytes = 530
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/p2_xgb_sct.tsv"
+sha256 = "6c36c1278f7e63eb0418146ef956c9bfb994b2b96be8a57f3f66370beca660d5"
+bytes = 528
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/probe.json"
+sha256 = "aeafadbe68b624723ffd86959e03ff12fe052c918addeec88ea6ed62488c9ef3"
+bytes = 9503238
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_emptydrops_test/probe_str.txt"
+sha256 = "28a57fd7a9f050a0fdabd833411422e0eb14a666ee08dea7db1e1af3ba319e3a"
+bytes = 5274
+tool = "scdblfinder"
+dataset = "soupx_emptydrops_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe_str.txt"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p1_functions.tsv"
+sha256 = "0fe4816152aeddbeb6e21799b57548ae0032596788001ab5e2094d43a2ea0367"
+bytes = 22059
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p1_functions.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p2_cells_rna.tsv"
+sha256 = "a183ef41d165871a2be6ac1d6eeeae8b2e263194565fedf139d91d3ac18c6724"
+bytes = 26133
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p2_cells_sct.tsv"
+sha256 = "be7fa79b06e4cbd3124d0ab7073ec236d94aa1f9daa32956df55b1c0ce728d7d"
+bytes = 26134
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_cells_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p2_rng_rna.tsv"
+sha256 = "007d9460074cc220c8322f878ecd9b777b94c15fa505f7a068a26aded704f1b9"
+bytes = 2263
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p2_rng_sct.tsv"
+sha256 = "67318875063ade59ff93cfdb75f33633ed5c643fd19dbf319082bd0a4ee6751c"
+bytes = 2267
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_rng_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p2_table_rna.tsv"
+sha256 = "53047760d1a1bb853691443a9357e025446ac9c9d78a3979aacb01a5aab015db"
+bytes = 470770
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p2_table_sct.tsv"
+sha256 = "f72029a1b55f4b484a2d5bfe3736928dbfe692049a12fa4fe30a1387746deabc"
+bytes = 463752
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_table_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p2_xgb_rna.tsv"
+sha256 = "da690a987161f656a40cd503e2d71407b549f979b0c124aa1e33fbf9135d2f75"
+bytes = 530
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_rna.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/p2_xgb_sct.tsv"
+sha256 = "9c6b9fe6bcbf5141403a3340077392cb177c493d020154b78ab8e7fd3482ae15"
+bytes = 530
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): p2_xgb_sct.tsv"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/probe.json"
+sha256 = "614e263dceacad3349884f5464ef8be20ff6fa643e24f67dae3e3ba2d2adee8d"
+bytes = 10771978
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe.json"
+
+[[file]]
+path = "data/scdblfinder/probes/c8/soupx_tenx_test/probe_str.txt"
+sha256 = "a586dfd359253642152851598fca068e7d3e8f02a3d53dd1968bd516b89d7130"
+bytes = 5274
+tool = "scdblfinder"
+dataset = "soupx_tenx_test"
+tier = "T"
+role = "check"
+profile = "production"
+recipe = "validation/R/probe_scdblfinder.R"
+env = "envs/r-reference"
+note = "planning probe (c8: 8 CPU): probe_str.txt"

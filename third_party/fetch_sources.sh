@@ -46,6 +46,10 @@ BIOC=https://bioconductor.org/packages/3.22/bioc
 # 1.20.0 (approxSilhouette, neighborPurity), BiocNeighbors 2.4.0 and assorthead 1.4.0 (knncolle's
 # headers, which BiocNeighbors and bluster were compiled against). Milestone M14 (the loaders):
 # SingleCellExperiment 1.32.0, whose classes the R loader builds (altExps, reducedDims, colPairs).
+# Step 3, scDblFinder (planning, docs/PLAN.md Part D): scDblFinder 1.24.10 and xgboost 3.2.0.1 (the R
+# package, which bundles xgboost's C++), and the packages on its code path: scuttle 1.20.0
+# (normalizeCounts), scater 1.38.1 (calculatePCA), BiocSingular 1.26.1 (runPCA through irlba) and
+# scran 1.38.1 (findMarkers, on scDblFinder's cluster paths only).
 SOURCES='
 R              4.5.3       R-4.5.3.tar.gz                  https://cran.r-project.org/src/base/R-4/R-4.5.3.tar.gz
 sctransform    0.4.3       sctransform_0.4.3.tar.gz        cran
@@ -72,6 +76,12 @@ bluster        1.20.0      bluster_1.20.0.tar.gz           bioc
 BiocNeighbors  2.4.0       BiocNeighbors_2.4.0.tar.gz      bioc
 assorthead     1.4.0       assorthead_1.4.0.tar.gz         bioc
 SingleCellExperiment 1.32.0  SingleCellExperiment_1.32.0.tar.gz  bioc
+scDblFinder    1.24.10     scDblFinder_1.24.10.tar.gz      bioc
+xgboost        3.2.0.1     xgboost_3.2.0.1.tar.gz          cran
+scuttle        1.20.0      scuttle_1.20.0.tar.gz           bioc
+scater         1.38.1      scater_1.38.1.tar.gz            bioc
+scran          1.38.1      scran_1.38.1.tar.gz             bioc
+BiocSingular   1.26.1      BiocSingular_1.26.1.tar.gz      bioc
 '
 
 die() { echo "fetch_sources.sh: $*" >&2; exit 1; }
