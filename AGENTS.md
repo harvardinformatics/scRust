@@ -37,7 +37,7 @@ Instructions for AI coding agents working in scRust; a summary for human contrib
    4. Validate stage by stage.
    5. Validate on T, P and the full panel.
    6. Benchmark, adding the rows to [docs/benchmarks.md](docs/benchmarks.md).
-   7. Update the user documentation (M14b).
+   7. Update the user documentation (M14b): the tool's page in [docs/guide/](docs/guide/README.md), the chaining page and the schematics; then re-run `validation/python/check_docs.py` on fresh runs (`validation/slurm/m14b_runs.sbatch`, `m14b_examples.sbatch`, `validation/docs/render_mermaid.sh`).
 6. **Records go with the work:**
    - every reference dataset and validation output in `validation/manifest.toml` (sizes, SHA-256);
    - every settled criterion in `validation/tolerances.toml`;

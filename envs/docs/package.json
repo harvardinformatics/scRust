@@ -1,0 +1,8 @@
+{
+  "name": "scrust-docs-render",
+  "private": true,
+  "description": "Renders docs/guide/'s Mermaid diagrams (milestone M14b); installed into .envs/docs/node by validation/docs/setup_mermaid.sh",
+  "dependencies": {
+    "@mermaid-js/mermaid-cli": "11.4.2"
+  }
+}

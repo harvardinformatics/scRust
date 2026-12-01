@@ -1,0 +1,1040 @@
+check	page	item	status	detail
+tables	README.md	table at line 5 (9 rows)	ok	
+tables	README.md	table at line 106 (4 rows)	ok	
+links	README.md	18 links	ok	
+paths	README.md	1 repository paths	ok	
+commands	README.md	line 94: scrust --help	note	a template or --help: options checked only
+tables	chaining.md	table at line 7 (9 rows)	ok	
+tables	chaining.md	table at line 91 (5 rows)	ok	
+tables	chaining.md	table at line 123 (4 rows)	ok	
+links	chaining.md	9 links	ok	
+paths	chaining.md	0 repository paths	ok	
+commands	chaining.md	line 20: scrust cluster --counts input --preset workflow --out cl --threads 4	ok	
+commands	chaining.md	line 21: scrust doubletfinder --counts input --clusters cl/seurat_clusters.tsv --out df --threads 4	ok	
+commands	chaining.md	line 22: scrust cluster --counts df/singlets --preset workflow --out df_singlets_cl --threads 4	ok	
+commands	chaining.md	line 32: scrust sctransform --counts input --seed 12345 --percent-mt --out sct --threads 4	ok	
+commands	chaining.md	line 33: scrust pca --sct sct --npcs 50 --seed 12345 --out pca --threads 4	ok	
+commands	chaining.md	line 34: scrust neighbors --pca pca --dims 1:30 --annoy yes --out nn --threads 4	ok	
+commands	chaining.md	line 35: scrust cluster --snn nn --pca pca --preset workflow --out cl_snn --threads 4	ok	
+commands	chaining.md	line 80: scrust doubletfinder --counts input --out df_fly --cluster-params hook.toml --cluster-metadata metad	ok	
+commands	chaining.md	line 81: scrust cluster --counts input --preset workflow --params hook.toml --metadata metadata.tsv --stats s	ok	
+commands	chaining.md	line 82: scrust cluster --counts df_fly/singlets --preset workflow --params re.toml --metadata metadata.tsv -	ok	
+tables	cluster.md	table at line 12 (4 rows)	ok	
+tables	cluster.md	table at line 40 (33 rows)	ok	
+tables	cluster.md	table at line 78 (8 rows)	ok	
+tables	cluster.md	table at line 93 (3 rows)	ok	
+tables	cluster.md	table at line 119 (5 rows)	ok	
+tables	cluster.md	table at line 129 (5 rows)	ok	
+tables	cluster.md	table at line 210 (8 rows)	ok	
+links	cluster.md	16 links	ok	
+paths	cluster.md	0 repository paths	ok	
+outputs	cluster.md	portable/cl/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/cl/cluster_ids.txt	ok	
+outputs	cluster.md	portable/cl/clusters.tsv	ok	
+outputs	cluster.md	portable/cl/metadata.tsv	ok	
+outputs	cluster.md	portable/cl/nclusters.txt	ok	
+outputs	cluster.md	portable/cl/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/cl/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/cl/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/cl/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/cl/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/cl/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/cl/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/cl/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/cl/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/cl/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/cl/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/cl/summary.json	ok	
+outputs	cluster.md	portable/export/README.txt	ok	
+outputs	cluster.md	portable/export/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/export/cluster_ids.txt	ok	
+outputs	cluster.md	portable/export/clusters.tsv	ok	
+outputs	cluster.md	portable/export/counts/barcodes.tsv.gz	ok	
+outputs	cluster.md	portable/export/counts/features.tsv.gz	ok	
+outputs	cluster.md	portable/export/counts/matrix.mtx.gz	ok	
+outputs	cluster.md	portable/export/metadata.tsv	ok	
+outputs	cluster.md	portable/export/nclusters.txt	ok	
+outputs	cluster.md	portable/export/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/export/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/export/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/export/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/export/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/export/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/export/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/export/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/export/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/export/sct/cell_attr.tsv	ok	
+outputs	cluster.md	portable/export/sct/corrected_counts.mtx.gz	ok	
+outputs	cluster.md	portable/export/sct/gene_attr.tsv	ok	
+outputs	cluster.md	portable/export/sct/log1p_corrected_counts.mtx.gz	ok	
+outputs	cluster.md	portable/export/sct/model_pars.tsv	ok	
+outputs	cluster.md	portable/export/sct/model_pars_fit.tsv	ok	
+outputs	cluster.md	portable/export/sct/scale_data.npy	ok	
+outputs	cluster.md	portable/export/sct/sct_cells.tsv.gz	ok	
+outputs	cluster.md	portable/export/sct/sct_features.tsv.gz	ok	
+outputs	cluster.md	portable/export/sct/variable_features.tsv	ok	
+outputs	cluster.md	portable/export/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/export/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/export/summary.json	ok	
+outputs	cluster.md	portable/cl_regress/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/cl_regress/cluster_ids.txt	ok	
+outputs	cluster.md	portable/cl_regress/clusters.tsv	ok	
+outputs	cluster.md	portable/cl_regress/metadata.tsv	ok	
+outputs	cluster.md	portable/cl_regress/nclusters.txt	ok	
+outputs	cluster.md	portable/cl_regress/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/cl_regress/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/cl_regress/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_regress/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_regress/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/cl_regress/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/cl_regress/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/cl_regress/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/cl_regress/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/cl_regress/sct/cell_attr.tsv	ok	
+outputs	cluster.md	portable/cl_regress/sct/gene_attr.tsv	ok	
+outputs	cluster.md	portable/cl_regress/sct/model_pars.tsv	ok	
+outputs	cluster.md	portable/cl_regress/sct/model_pars_fit.tsv	ok	
+outputs	cluster.md	portable/cl_regress/sct/scale_data.npy	ok	
+outputs	cluster.md	portable/cl_regress/sct/variable_features.tsv	ok	
+outputs	cluster.md	portable/cl_regress/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/cl_regress/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/cl_regress/stages/SCT_snn_res.0.8_partitions.npy	ok	
+outputs	cluster.md	portable/cl_regress/summary.json	ok	
+outputs	cluster.md	portable/cl_sct/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/cl_sct/cluster_ids.txt	ok	
+outputs	cluster.md	portable/cl_sct/clusters.tsv	ok	
+outputs	cluster.md	portable/cl_sct/metadata.tsv	ok	
+outputs	cluster.md	portable/cl_sct/nclusters.txt	ok	
+outputs	cluster.md	portable/cl_sct/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/cl_sct/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/cl_sct/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_sct/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_sct/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/cl_sct/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/cl_sct/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/cl_sct/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/cl_sct/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/cl_sct/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/cl_sct/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/cl_sct/summary.json	ok	
+outputs	cluster.md	portable/cl_pca/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/cl_pca/cluster_ids.txt	ok	
+outputs	cluster.md	portable/cl_pca/clusters.tsv	ok	
+outputs	cluster.md	portable/cl_pca/metadata.tsv	ok	
+outputs	cluster.md	portable/cl_pca/nclusters.txt	ok	
+outputs	cluster.md	portable/cl_pca/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/cl_pca/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/cl_pca/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_pca/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_pca/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/cl_pca/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/cl_pca/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/cl_pca/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/cl_pca/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/cl_pca/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/cl_pca/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/cl_pca/summary.json	ok	
+outputs	cluster.md	portable/cl_snn/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/cl_snn/cluster_ids.txt	ok	
+outputs	cluster.md	portable/cl_snn/clusters.tsv	ok	
+outputs	cluster.md	portable/cl_snn/metadata.tsv	ok	
+outputs	cluster.md	portable/cl_snn/nclusters.txt	ok	
+outputs	cluster.md	portable/cl_snn/neighbors/annoy.ann	ok	
+outputs	cluster.md	portable/cl_snn/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/cl_snn/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/cl_snn/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_snn/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_snn/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/cl_snn/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/cl_snn/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/cl_snn/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/cl_snn/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/cl_snn/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/cl_snn/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/cl_snn/summary.json	ok	
+outputs	cluster.md	portable/cl_snn_only/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/cl_snn_only/cluster_ids.txt	ok	
+outputs	cluster.md	portable/cl_snn_only/clusters.tsv	ok	
+outputs	cluster.md	portable/cl_snn_only/metadata.tsv	ok	
+outputs	cluster.md	portable/cl_snn_only/nclusters.txt	ok	
+outputs	cluster.md	portable/cl_snn_only/neighbors/annoy.ann	ok	
+outputs	cluster.md	portable/cl_snn_only/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/cl_snn_only/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/cl_snn_only/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_snn_only/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_snn_only/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/cl_snn_only/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/cl_snn_only/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/cl_snn_only/summary.json	ok	
+outputs	cluster.md	portable/cl_res/SCT_snn_res.0.4_levels.txt	ok	
+outputs	cluster.md	portable/cl_res/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/cl_res/cluster_ids.txt	ok	
+outputs	cluster.md	portable/cl_res/clusters.tsv	ok	
+outputs	cluster.md	portable/cl_res/metadata.tsv	ok	
+outputs	cluster.md	portable/cl_res/nclusters.txt	ok	
+outputs	cluster.md	portable/cl_res/neighbors/annoy.ann	ok	
+outputs	cluster.md	portable/cl_res/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/cl_res/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/cl_res/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_res/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_res/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/cl_res/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/cl_res/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/cl_res/summary.json	ok	
+outputs	cluster.md	portable/cl_dump/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/cl_dump/cluster_ids.txt	ok	
+outputs	cluster.md	portable/cl_dump/clusters.tsv	ok	
+outputs	cluster.md	portable/cl_dump/metadata.tsv	ok	
+outputs	cluster.md	portable/cl_dump/nclusters.txt	ok	
+outputs	cluster.md	portable/cl_dump/neighbors/annoy.ann	ok	
+outputs	cluster.md	portable/cl_dump/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/cl_dump/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/cl_dump/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_dump/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/cl_dump/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/cl_dump/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/cl_dump/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/cl_dump/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/cl_dump/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/cl_dump/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/cl_dump/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/cl_dump/stages/K3_items.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K5_nn_dist.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K5_nn_index.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K7_final_ids.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K7_optimizer_ids.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K8_centroids.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K8_cluster_var.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K8_silhouette_other.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K8_silhouette_width.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K9_dist50.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K9_maximum.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K9_neighbor_count.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K9_purity.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K9_sums.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K9_totals.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/K9_weights.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2a_cells.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2a_cells_step1.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2a_gene_stats.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2a_genes.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2a_genes_step1.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2a_genes_step1_pool.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2a_log_gmean_step1.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2b_glm.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2b_model_pars.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2b_model_pars_raw.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2c_model_pars_fit.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2c_outliers.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2c_poisson_genes.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2c_smoothing_genes.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2d_pca_features.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2d_residual_stats.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2d_top_features.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S2d_variable_features.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S3_embeddings.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S3_irlba_d.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S3_loadings.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/S3_sdev.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/annoy.ann	ok	
+outputs	cluster.md	portable/cl_dump/stages/index.tsv	ok	
+outputs	cluster.md	portable/cl_dump/stages/rng.npy	ok	
+outputs	cluster.md	portable/cl_dump/stages/rng.tsv	ok	
+outputs	cluster.md	portable/cl_dump/stages/stages.json	ok	
+outputs	cluster.md	portable/cl_dump/summary.json	ok	
+outputs	cluster.md	portable/df_singlets_cl/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/df_singlets_cl/cluster_ids.txt	ok	
+outputs	cluster.md	portable/df_singlets_cl/clusters.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/metadata.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/nclusters.txt	ok	
+outputs	cluster.md	portable/df_singlets_cl/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/df_singlets_cl/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/df_singlets_cl/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/df_singlets_cl/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/df_singlets_cl/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/df_singlets_cl/summary.json	ok	
+outputs	cluster.md	portable/df_fly_hook/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/df_fly_hook/cluster_ids.txt	ok	
+outputs	cluster.md	portable/df_fly_hook/clusters.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/metadata.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/nclusters.txt	ok	
+outputs	cluster.md	portable/df_fly_hook/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly_hook/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly_hook/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/df_fly_hook/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/df_fly_hook/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/df_fly_hook/summary.json	ok	
+outputs	cluster.md	portable/df_fly_recl/README.txt	ok	
+outputs	cluster.md	portable/df_fly_recl/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/df_fly_recl/cluster_ids.txt	ok	
+outputs	cluster.md	portable/df_fly_recl/clusters.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/counts/barcodes.tsv.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/counts/features.tsv.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/counts/matrix.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/metadata.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/nclusters.txt	ok	
+outputs	cluster.md	portable/df_fly_recl/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/df_fly_recl/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/cell_attr.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/corrected_counts.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/gene_attr.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/log1p_corrected_counts.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/model_pars.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/model_pars_fit.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/scale_data.npy	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/sct_cells.tsv.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/sct_features.tsv.gz	ok	
+outputs	cluster.md	portable/df_fly_recl/sct/variable_features.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/df_fly_recl/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/df_fly_recl/summary.json	ok	
+outputs	cluster.md	portable/df_fly/clusters/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/df_fly/clusters/cluster_ids.txt	ok	
+outputs	cluster.md	portable/df_fly/clusters/clusters.tsv	ok	
+outputs	cluster.md	portable/df_fly/clusters/metadata.tsv	ok	
+outputs	cluster.md	portable/df_fly/clusters/nclusters.txt	ok	
+outputs	cluster.md	portable/df_fly/clusters/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/df_fly/clusters/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/df_fly/clusters/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/df_fly/clusters/summary.json	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/README.txt	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/cluster_ids.txt	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/clusters.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/counts/barcodes.tsv.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/counts/features.tsv.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/counts/matrix.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/metadata.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/nclusters.txt	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/optimizer_ids.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/pca/embeddings.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/pca/loadings.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/pca/random_seed.txt	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/pca/stdev.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/cell_attr.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/corrected_counts.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/gene_attr.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/log1p_corrected_counts.mtx.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/model_pars.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/model_pars_fit.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/scale_data.npy	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/sct_cells.tsv.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/sct_features.tsv.gz	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/sct/variable_features.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/seurat_clusters.tsv	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	portable/df_fly/singlets_clusters/summary.json	ok	
+outputs	cluster.md	production/cl/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/cl/cluster_ids.txt	ok	
+outputs	cluster.md	production/cl/clusters.tsv	ok	
+outputs	cluster.md	production/cl/metadata.tsv	ok	
+outputs	cluster.md	production/cl/nclusters.txt	ok	
+outputs	cluster.md	production/cl/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/cl/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/cl/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/cl/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/cl/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/cl/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/cl/pca/loadings.tsv	ok	
+outputs	cluster.md	production/cl/pca/random_seed.txt	ok	
+outputs	cluster.md	production/cl/pca/stdev.tsv	ok	
+outputs	cluster.md	production/cl/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/cl/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/cl/summary.json	ok	
+outputs	cluster.md	production/export/README.txt	ok	
+outputs	cluster.md	production/export/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/export/cluster_ids.txt	ok	
+outputs	cluster.md	production/export/clusters.tsv	ok	
+outputs	cluster.md	production/export/counts/barcodes.tsv.gz	ok	
+outputs	cluster.md	production/export/counts/features.tsv.gz	ok	
+outputs	cluster.md	production/export/counts/matrix.mtx.gz	ok	
+outputs	cluster.md	production/export/metadata.tsv	ok	
+outputs	cluster.md	production/export/nclusters.txt	ok	
+outputs	cluster.md	production/export/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/export/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/export/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/export/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/export/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/export/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/export/pca/loadings.tsv	ok	
+outputs	cluster.md	production/export/pca/random_seed.txt	ok	
+outputs	cluster.md	production/export/pca/stdev.tsv	ok	
+outputs	cluster.md	production/export/sct/cell_attr.tsv	ok	
+outputs	cluster.md	production/export/sct/corrected_counts.mtx.gz	ok	
+outputs	cluster.md	production/export/sct/gene_attr.tsv	ok	
+outputs	cluster.md	production/export/sct/log1p_corrected_counts.mtx.gz	ok	
+outputs	cluster.md	production/export/sct/model_pars.tsv	ok	
+outputs	cluster.md	production/export/sct/model_pars_fit.tsv	ok	
+outputs	cluster.md	production/export/sct/scale_data.npy	ok	
+outputs	cluster.md	production/export/sct/sct_cells.tsv.gz	ok	
+outputs	cluster.md	production/export/sct/sct_features.tsv.gz	ok	
+outputs	cluster.md	production/export/sct/variable_features.tsv	ok	
+outputs	cluster.md	production/export/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/export/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/export/summary.json	ok	
+outputs	cluster.md	production/cl_regress/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/cl_regress/cluster_ids.txt	ok	
+outputs	cluster.md	production/cl_regress/clusters.tsv	ok	
+outputs	cluster.md	production/cl_regress/metadata.tsv	ok	
+outputs	cluster.md	production/cl_regress/nclusters.txt	ok	
+outputs	cluster.md	production/cl_regress/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/cl_regress/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/cl_regress/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/cl_regress/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/cl_regress/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/cl_regress/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/cl_regress/pca/loadings.tsv	ok	
+outputs	cluster.md	production/cl_regress/pca/random_seed.txt	ok	
+outputs	cluster.md	production/cl_regress/pca/stdev.tsv	ok	
+outputs	cluster.md	production/cl_regress/sct/cell_attr.tsv	ok	
+outputs	cluster.md	production/cl_regress/sct/gene_attr.tsv	ok	
+outputs	cluster.md	production/cl_regress/sct/model_pars.tsv	ok	
+outputs	cluster.md	production/cl_regress/sct/model_pars_fit.tsv	ok	
+outputs	cluster.md	production/cl_regress/sct/scale_data.npy	ok	
+outputs	cluster.md	production/cl_regress/sct/variable_features.tsv	ok	
+outputs	cluster.md	production/cl_regress/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/cl_regress/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/cl_regress/stages/SCT_snn_res.0.8_partitions.npy	ok	
+outputs	cluster.md	production/cl_regress/summary.json	ok	
+outputs	cluster.md	production/cl_sct/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/cl_sct/cluster_ids.txt	ok	
+outputs	cluster.md	production/cl_sct/clusters.tsv	ok	
+outputs	cluster.md	production/cl_sct/metadata.tsv	ok	
+outputs	cluster.md	production/cl_sct/nclusters.txt	ok	
+outputs	cluster.md	production/cl_sct/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/cl_sct/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/cl_sct/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/cl_sct/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/cl_sct/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/cl_sct/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/cl_sct/pca/loadings.tsv	ok	
+outputs	cluster.md	production/cl_sct/pca/random_seed.txt	ok	
+outputs	cluster.md	production/cl_sct/pca/stdev.tsv	ok	
+outputs	cluster.md	production/cl_sct/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/cl_sct/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/cl_sct/summary.json	ok	
+outputs	cluster.md	production/cl_pca/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/cl_pca/cluster_ids.txt	ok	
+outputs	cluster.md	production/cl_pca/clusters.tsv	ok	
+outputs	cluster.md	production/cl_pca/metadata.tsv	ok	
+outputs	cluster.md	production/cl_pca/nclusters.txt	ok	
+outputs	cluster.md	production/cl_pca/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/cl_pca/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/cl_pca/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/cl_pca/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/cl_pca/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/cl_pca/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/cl_pca/pca/loadings.tsv	ok	
+outputs	cluster.md	production/cl_pca/pca/random_seed.txt	ok	
+outputs	cluster.md	production/cl_pca/pca/stdev.tsv	ok	
+outputs	cluster.md	production/cl_pca/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/cl_pca/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/cl_pca/summary.json	ok	
+outputs	cluster.md	production/cl_snn/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/cl_snn/cluster_ids.txt	ok	
+outputs	cluster.md	production/cl_snn/clusters.tsv	ok	
+outputs	cluster.md	production/cl_snn/metadata.tsv	ok	
+outputs	cluster.md	production/cl_snn/nclusters.txt	ok	
+outputs	cluster.md	production/cl_snn/neighbors/annoy.ann	ok	
+outputs	cluster.md	production/cl_snn/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/cl_snn/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/cl_snn/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/cl_snn/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/cl_snn/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/cl_snn/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/cl_snn/pca/loadings.tsv	ok	
+outputs	cluster.md	production/cl_snn/pca/random_seed.txt	ok	
+outputs	cluster.md	production/cl_snn/pca/stdev.tsv	ok	
+outputs	cluster.md	production/cl_snn/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/cl_snn/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/cl_snn/summary.json	ok	
+outputs	cluster.md	production/cl_snn_only/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/cl_snn_only/cluster_ids.txt	ok	
+outputs	cluster.md	production/cl_snn_only/clusters.tsv	ok	
+outputs	cluster.md	production/cl_snn_only/metadata.tsv	ok	
+outputs	cluster.md	production/cl_snn_only/nclusters.txt	ok	
+outputs	cluster.md	production/cl_snn_only/neighbors/annoy.ann	ok	
+outputs	cluster.md	production/cl_snn_only/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/cl_snn_only/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/cl_snn_only/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/cl_snn_only/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/cl_snn_only/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/cl_snn_only/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/cl_snn_only/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/cl_snn_only/summary.json	ok	
+outputs	cluster.md	production/cl_res/SCT_snn_res.0.4_levels.txt	ok	
+outputs	cluster.md	production/cl_res/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/cl_res/cluster_ids.txt	ok	
+outputs	cluster.md	production/cl_res/clusters.tsv	ok	
+outputs	cluster.md	production/cl_res/metadata.tsv	ok	
+outputs	cluster.md	production/cl_res/nclusters.txt	ok	
+outputs	cluster.md	production/cl_res/neighbors/annoy.ann	ok	
+outputs	cluster.md	production/cl_res/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/cl_res/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/cl_res/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/cl_res/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/cl_res/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/cl_res/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/cl_res/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/cl_res/summary.json	ok	
+outputs	cluster.md	production/cl_dump/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/cl_dump/cluster_ids.txt	ok	
+outputs	cluster.md	production/cl_dump/clusters.tsv	ok	
+outputs	cluster.md	production/cl_dump/metadata.tsv	ok	
+outputs	cluster.md	production/cl_dump/nclusters.txt	ok	
+outputs	cluster.md	production/cl_dump/neighbors/annoy.ann	ok	
+outputs	cluster.md	production/cl_dump/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/cl_dump/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/cl_dump/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/cl_dump/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/cl_dump/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/cl_dump/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/cl_dump/pca/loadings.tsv	ok	
+outputs	cluster.md	production/cl_dump/pca/random_seed.txt	ok	
+outputs	cluster.md	production/cl_dump/pca/stdev.tsv	ok	
+outputs	cluster.md	production/cl_dump/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/cl_dump/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/cl_dump/stages/K3_items.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K5_nn_dist.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K5_nn_index.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K7_final_ids.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K7_optimizer_ids.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K8_centroids.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K8_cluster_var.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K8_silhouette_other.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K8_silhouette_width.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K9_dist50.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K9_maximum.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K9_neighbor_count.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K9_purity.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K9_sums.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K9_totals.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/K9_weights.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2a_cells.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2a_cells_step1.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2a_gene_stats.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2a_genes.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2a_genes_step1.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2a_genes_step1_pool.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2a_log_gmean_step1.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2b_glm.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2b_model_pars.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2b_model_pars_raw.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2c_model_pars_fit.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2c_outliers.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2c_poisson_genes.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2c_smoothing_genes.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2d_pca_features.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2d_residual_stats.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2d_top_features.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S2d_variable_features.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S3_embeddings.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S3_irlba_d.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S3_loadings.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/S3_sdev.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/annoy.ann	ok	
+outputs	cluster.md	production/cl_dump/stages/index.tsv	ok	
+outputs	cluster.md	production/cl_dump/stages/rng.npy	ok	
+outputs	cluster.md	production/cl_dump/stages/rng.tsv	ok	
+outputs	cluster.md	production/cl_dump/stages/stages.json	ok	
+outputs	cluster.md	production/cl_dump/summary.json	ok	
+outputs	cluster.md	production/df_singlets_cl/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/df_singlets_cl/cluster_ids.txt	ok	
+outputs	cluster.md	production/df_singlets_cl/clusters.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/metadata.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/nclusters.txt	ok	
+outputs	cluster.md	production/df_singlets_cl/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/df_singlets_cl/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/df_singlets_cl/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/pca/loadings.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/pca/random_seed.txt	ok	
+outputs	cluster.md	production/df_singlets_cl/pca/stdev.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/df_singlets_cl/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/df_singlets_cl/summary.json	ok	
+outputs	cluster.md	production/df_fly_hook/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/df_fly_hook/cluster_ids.txt	ok	
+outputs	cluster.md	production/df_fly_hook/clusters.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/metadata.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/nclusters.txt	ok	
+outputs	cluster.md	production/df_fly_hook/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/df_fly_hook/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/df_fly_hook/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/pca/loadings.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/pca/random_seed.txt	ok	
+outputs	cluster.md	production/df_fly_hook/pca/stdev.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/df_fly_hook/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/df_fly_hook/summary.json	ok	
+outputs	cluster.md	production/df_fly_recl/README.txt	ok	
+outputs	cluster.md	production/df_fly_recl/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/df_fly_recl/cluster_ids.txt	ok	
+outputs	cluster.md	production/df_fly_recl/clusters.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/counts/barcodes.tsv.gz	ok	
+outputs	cluster.md	production/df_fly_recl/counts/features.tsv.gz	ok	
+outputs	cluster.md	production/df_fly_recl/counts/matrix.mtx.gz	ok	
+outputs	cluster.md	production/df_fly_recl/metadata.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/nclusters.txt	ok	
+outputs	cluster.md	production/df_fly_recl/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/df_fly_recl/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/df_fly_recl/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/pca/loadings.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/pca/random_seed.txt	ok	
+outputs	cluster.md	production/df_fly_recl/pca/stdev.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/sct/cell_attr.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/sct/corrected_counts.mtx.gz	ok	
+outputs	cluster.md	production/df_fly_recl/sct/gene_attr.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/sct/log1p_corrected_counts.mtx.gz	ok	
+outputs	cluster.md	production/df_fly_recl/sct/model_pars.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/sct/model_pars_fit.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/sct/scale_data.npy	ok	
+outputs	cluster.md	production/df_fly_recl/sct/sct_cells.tsv.gz	ok	
+outputs	cluster.md	production/df_fly_recl/sct/sct_features.tsv.gz	ok	
+outputs	cluster.md	production/df_fly_recl/sct/variable_features.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/df_fly_recl/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/df_fly_recl/summary.json	ok	
+outputs	cluster.md	production/df_fly/clusters/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/df_fly/clusters/cluster_ids.txt	ok	
+outputs	cluster.md	production/df_fly/clusters/clusters.tsv	ok	
+outputs	cluster.md	production/df_fly/clusters/metadata.tsv	ok	
+outputs	cluster.md	production/df_fly/clusters/nclusters.txt	ok	
+outputs	cluster.md	production/df_fly/clusters/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/df_fly/clusters/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/df_fly/clusters/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/df_fly/clusters/summary.json	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/README.txt	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/SCT_snn_res.0.8_levels.txt	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/cluster_ids.txt	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/clusters.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/counts/barcodes.tsv.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/counts/features.tsv.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/counts/matrix.mtx.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/metadata.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/nclusters.txt	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/neighbors/knn_distance.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/neighbors/knn_index.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/neighbors/nn.mtx.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/neighbors/snn.mtx.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/optimizer_ids.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/pca/embeddings.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/pca/loadings.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/pca/random_seed.txt	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/pca/stdev.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/cell_attr.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/corrected_counts.mtx.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/gene_attr.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/log1p_corrected_counts.mtx.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/model_pars.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/model_pars_fit.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/scale_data.npy	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/sct_cells.tsv.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/sct_features.tsv.gz	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/sct/variable_features.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/seurat_clusters.tsv	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/seurat_clusters_levels.txt	ok	
+outputs	cluster.md	production/df_fly/singlets_clusters/summary.json	ok	
+outputs	cluster.md	row `seurat_clusters.tsv`	ok	matched 14 file(s) across the runs
+outputs	cluster.md	row `seurat_clusters_levels.txt`	ok	matched 14 file(s) across the runs
+outputs	cluster.md	row `clusters.tsv`	ok	matched 14 file(s) across the runs
+outputs	cluster.md	row `<column>_levels.txt`	ok	matched 15 file(s) across the runs
+outputs	cluster.md	row `cluster_ids.txt`	ok	matched 14 file(s) across the runs
+outputs	cluster.md	row `nclusters.txt`	ok	matched 14 file(s) across the runs
+outputs	cluster.md	row `optimizer_ids.tsv`	ok	matched 14 file(s) across the runs
+outputs	cluster.md	row `metadata.tsv`	ok	matched 14 file(s) across the runs
+outputs	cluster.md	row `pca/embeddings.tsv`	ok	matched 11 file(s) across the runs
+outputs	cluster.md	row `pca/loadings.tsv`	ok	matched 11 file(s) across the runs
+outputs	cluster.md	row `pca/stdev.tsv`	ok	matched 11 file(s) across the runs
+outputs	cluster.md	row `pca/random_seed.txt`	ok	matched 11 file(s) across the runs
+outputs	cluster.md	row `neighbors/knn_index.tsv`	ok	matched 13 file(s) across the runs
+outputs	cluster.md	row `neighbors/knn_distance.tsv`	ok	matched 13 file(s) across the runs
+outputs	cluster.md	row `neighbors/nn.mtx.gz`	ok	matched 13 file(s) across the runs
+outputs	cluster.md	row `neighbors/snn.mtx.gz`	ok	matched 13 file(s) across the runs
+outputs	cluster.md	row `neighbors/annoy.ann`	ok	matched 4 file(s) across the runs
+outputs	cluster.md	row `sct/cell_attr.tsv`	ok	matched 4 file(s) across the runs
+outputs	cluster.md	row `sct/gene_attr.tsv`	ok	matched 4 file(s) across the runs
+outputs	cluster.md	row `sct/model_pars.tsv`	ok	matched 4 file(s) across the runs
+outputs	cluster.md	row `sct/model_pars_fit.tsv`	ok	matched 4 file(s) across the runs
+outputs	cluster.md	row `sct/variable_features.tsv`	ok	matched 4 file(s) across the runs
+outputs	cluster.md	row `sct/scale_data.npy`	ok	matched 4 file(s) across the runs
+outputs	cluster.md	row `sct/corrected_counts.mtx.gz`	ok	matched 3 file(s) across the runs
+outputs	cluster.md	row `sct/log1p_corrected_counts.mtx.gz`	ok	matched 3 file(s) across the runs
+outputs	cluster.md	row `sct/sct_features.tsv.gz`	ok	matched 3 file(s) across the runs
+outputs	cluster.md	row `sct/sct_cells.tsv.gz`	ok	matched 3 file(s) across the runs
+outputs	cluster.md	row `counts/matrix.mtx.gz`	ok	matched 3 file(s) across the runs
+outputs	cluster.md	row `counts/barcodes.tsv.gz`	ok	matched 3 file(s) across the runs
+outputs	cluster.md	row `counts/features.tsv.gz`	ok	matched 3 file(s) across the runs
+outputs	cluster.md	row `README.txt`	ok	matched 3 file(s) across the runs
+outputs	cluster.md	row `stages/*`	ok	matched 44 file(s) across the runs
+outputs	cluster.md	row `summary.json`	ok	matched 14 file(s) across the runs
+options	cluster.md	scrust cluster: 46 options	ok	
+commands	cluster.md	line 6: scrust cluster --counts input --preset workflow --out cl --threads 4	ok	
+commands	cluster.md	line 7: scrust cluster --counts input --preset workflow --export --percent-mt --out export --threads 4	ok	
+commands	cluster.md	line 22: scrust sctransform --counts input --seed 12345 --percent-mt --out sct --threads 4	ok	
+commands	cluster.md	line 23: scrust pca --sct sct --npcs 50 --seed 12345 --out pca --threads 4	ok	
+commands	cluster.md	line 24: scrust neighbors --pca pca --dims 1:30 --annoy yes --out nn --threads 4	ok	
+commands	cluster.md	line 25: scrust cluster --sct sct --preset workflow --out cl_sct --threads 4	ok	
+commands	cluster.md	line 26: scrust cluster --pca pca --preset workflow --out cl_pca --threads 4	ok	
+commands	cluster.md	line 27: scrust cluster --snn nn --pca pca --preset workflow --out cl_snn --threads 4	ok	
+commands	cluster.md	line 28: scrust cluster --snn nn --preset workflow --stats none --out cl_snn_only --threads 4	ok	
+commands	cluster.md	line 111: scrust cluster --snn nn --preset workflow --resolution 0.4,0.8 --stats none --out cl_res --threads 4	ok	
+commands	cluster.md	line 112: scrust cluster --counts input --preset workflow --annoy yes --dump-stages light --out cl_dump --thre	ok	
+commands	cluster.md	line 161: scrust cluster --counts input --preset workflow --vars-to-regress percent.mt,score --mt-genes mt_gen	ok	
+toml	cluster.md	line 140	ok	
+tables	doubletfinder.md	table at line 11 (3 rows)	ok	
+tables	doubletfinder.md	table at line 23 (10 rows)	ok	
+tables	doubletfinder.md	table at line 40 (3 rows)	ok	
+tables	doubletfinder.md	table at line 50 (4 rows)	ok	
+tables	doubletfinder.md	table at line 63 (5 rows)	ok	
+links	doubletfinder.md	11 links	ok	
+paths	doubletfinder.md	0 repository paths	ok	
+outputs	doubletfinder.md	portable/df/bcmvn.tsv	ok	
+outputs	doubletfinder.md	portable/df/cells.tsv	ok	
+outputs	doubletfinder.md	portable/df/singlets/barcodes.tsv.gz	ok	
+outputs	doubletfinder.md	portable/df/singlets/features.tsv.gz	ok	
+outputs	doubletfinder.md	portable/df/singlets/matrix.mtx.gz	ok	
+outputs	doubletfinder.md	portable/df/summary.json	ok	
+outputs	doubletfinder.md	portable/df/sweep_stats.tsv	ok	
+outputs	doubletfinder.md	portable/df_fly/bcmvn.tsv	ok	
+outputs	doubletfinder.md	portable/df_fly/cells.tsv	ok	
+outputs	doubletfinder.md	portable/df_fly/clusters/summary.json	ok	
+outputs	doubletfinder.md	portable/df_fly/singlets/barcodes.tsv.gz	ok	
+outputs	doubletfinder.md	portable/df_fly/singlets/features.tsv.gz	ok	
+outputs	doubletfinder.md	portable/df_fly/singlets/matrix.mtx.gz	ok	
+outputs	doubletfinder.md	portable/df_fly/singlets_clusters/summary.json	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S1_doublets.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2a_cells.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2a_cells_step1.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2a_gene_stats.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2a_genes.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2a_genes_step1.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2a_genes_step1_pool.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2a_log_gmean_step1.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2b_glm.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2b_model_pars.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2b_model_pars_raw.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2c_model_pars_fit.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2c_outliers.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2c_poisson_genes.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2c_smoothing_genes.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2d_pca_features.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2d_residual_stats.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2d_top_features.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S2d_variable_features.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S3_embeddings.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S3_irlba_d.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S3_loadings.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S3_sdev.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S4_digest.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S5_pann_final.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S5_pann_sweep.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S6_bkde.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S6_gkde.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/S7_doublet.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/index.tsv	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/rng.npy	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/rng.tsv	ok	
+outputs	doubletfinder.md	portable/df_fly/stages/stages.json	ok	
+outputs	doubletfinder.md	portable/df_fly/summary.json	ok	
+outputs	doubletfinder.md	portable/df_fly/sweep_stats.tsv	ok	
+outputs	doubletfinder.md	production/df/bcmvn.tsv	ok	
+outputs	doubletfinder.md	production/df/cells.tsv	ok	
+outputs	doubletfinder.md	production/df/singlets/barcodes.tsv.gz	ok	
+outputs	doubletfinder.md	production/df/singlets/features.tsv.gz	ok	
+outputs	doubletfinder.md	production/df/singlets/matrix.mtx.gz	ok	
+outputs	doubletfinder.md	production/df/summary.json	ok	
+outputs	doubletfinder.md	production/df/sweep_stats.tsv	ok	
+outputs	doubletfinder.md	production/df_fly/bcmvn.tsv	ok	
+outputs	doubletfinder.md	production/df_fly/cells.tsv	ok	
+outputs	doubletfinder.md	production/df_fly/clusters/summary.json	ok	
+outputs	doubletfinder.md	production/df_fly/singlets/barcodes.tsv.gz	ok	
+outputs	doubletfinder.md	production/df_fly/singlets/features.tsv.gz	ok	
+outputs	doubletfinder.md	production/df_fly/singlets/matrix.mtx.gz	ok	
+outputs	doubletfinder.md	production/df_fly/singlets_clusters/summary.json	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S1_doublets.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2a_cells.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2a_cells_step1.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2a_gene_stats.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2a_genes.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2a_genes_step1.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2a_genes_step1_pool.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2a_log_gmean_step1.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2b_glm.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2b_model_pars.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2b_model_pars_raw.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2c_model_pars_fit.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2c_outliers.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2c_poisson_genes.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2c_smoothing_genes.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2d_pca_features.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2d_residual_stats.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2d_top_features.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S2d_variable_features.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S3_embeddings.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S3_irlba_d.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S3_loadings.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S3_sdev.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S4_digest.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S5_pann_final.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S5_pann_sweep.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S6_bkde.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S6_gkde.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/S7_doublet.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/index.tsv	ok	
+outputs	doubletfinder.md	production/df_fly/stages/rng.npy	ok	
+outputs	doubletfinder.md	production/df_fly/stages/rng.tsv	ok	
+outputs	doubletfinder.md	production/df_fly/stages/stages.json	ok	
+outputs	doubletfinder.md	production/df_fly/summary.json	ok	
+outputs	doubletfinder.md	production/df_fly/sweep_stats.tsv	ok	
+outputs	doubletfinder.md	row `cells.tsv`	ok	matched 2 file(s) across the runs
+outputs	doubletfinder.md	row `sweep_stats.tsv`	ok	matched 2 file(s) across the runs
+outputs	doubletfinder.md	row `bcmvn.tsv`	ok	matched 2 file(s) across the runs
+outputs	doubletfinder.md	row `singlets/matrix.mtx.gz`	ok	matched 2 file(s) across the runs
+outputs	doubletfinder.md	row `singlets/barcodes.tsv.gz`	ok	matched 2 file(s) across the runs
+outputs	doubletfinder.md	row `singlets/features.tsv.gz`	ok	matched 2 file(s) across the runs
+outputs	doubletfinder.md	row `summary.json`	ok	matched 2 file(s) across the runs
+outputs	doubletfinder.md	row `clusters/`	ok	matched 1 file(s) across the runs
+outputs	doubletfinder.md	row `singlets_clusters/`	ok	matched 1 file(s) across the runs
+outputs	doubletfinder.md	row `stages/*`	ok	matched 33 file(s) across the runs
+options	doubletfinder.md	scrust doubletfinder: 24 options	ok	
+commands	doubletfinder.md	line 6: scrust doubletfinder --counts input --clusters cl/seurat_clusters.tsv --out df --threads 4	ok	
+commands	doubletfinder.md	line 92: scrust doubletfinder --counts input --out df_fly --cluster-params hook.toml --cluster-metadata metad	ok	
+toml	doubletfinder.md	line 78	ok	
+toml	doubletfinder.md	line 86	ok	
+tables	formats.md	table at line 9 (3 rows)	ok	
+tables	formats.md	table at line 98 (5 rows)	ok	
+tables	formats.md	table at line 128 (3 rows)	ok	
+tables	formats.md	table at line 136 (3 rows)	ok	
+links	formats.md	6 links	ok	
+paths	formats.md	0 repository paths	ok	
+tables	knn.md	table at line 11 (8 rows)	ok	
+tables	knn.md	table at line 26 (3 rows)	ok	
+links	knn.md	0 links	ok	
+paths	knn.md	0 repository paths	ok	
+options	knn.md	scrust knn: 9 options	ok	
+commands	knn.md	line 6: scrust knn --from-stages df_fly/stages --context final --queries 300 --neighbours 20 --output count 	ok	
+tables	neighbors.md	table at line 11 (9 rows)	ok	
+tables	neighbors.md	table at line 25 (7 rows)	ok	
+links	neighbors.md	3 links	ok	
+paths	neighbors.md	0 repository paths	ok	
+outputs	neighbors.md	portable/nn/annoy.ann	ok	
+outputs	neighbors.md	portable/nn/cell_metadata.tsv	ok	
+outputs	neighbors.md	portable/nn/knn_distance.tsv	ok	
+outputs	neighbors.md	portable/nn/knn_index.tsv	ok	
+outputs	neighbors.md	portable/nn/nn.mtx.gz	ok	
+outputs	neighbors.md	portable/nn/snn.mtx.gz	ok	
+outputs	neighbors.md	portable/nn/summary.json	ok	
+outputs	neighbors.md	production/nn/annoy.ann	ok	
+outputs	neighbors.md	production/nn/cell_metadata.tsv	ok	
+outputs	neighbors.md	production/nn/knn_distance.tsv	ok	
+outputs	neighbors.md	production/nn/knn_index.tsv	ok	
+outputs	neighbors.md	production/nn/nn.mtx.gz	ok	
+outputs	neighbors.md	production/nn/snn.mtx.gz	ok	
+outputs	neighbors.md	production/nn/summary.json	ok	
+outputs	neighbors.md	row `knn_index.tsv`	ok	matched 1 file(s) across the runs
+outputs	neighbors.md	row `knn_distance.tsv`	ok	matched 1 file(s) across the runs
+outputs	neighbors.md	row `nn.mtx.gz`	ok	matched 1 file(s) across the runs
+outputs	neighbors.md	row `snn.mtx.gz`	ok	matched 1 file(s) across the runs
+outputs	neighbors.md	row `annoy.ann`	ok	matched 1 file(s) across the runs
+outputs	neighbors.md	row `cell_metadata.tsv`	ok	matched 1 file(s) across the runs
+outputs	neighbors.md	row `summary.json`	ok	matched 1 file(s) across the runs
+options	neighbors.md	scrust neighbors: 9 options	ok	
+commands	neighbors.md	line 6: scrust neighbors --pca pca --dims 1:30 --annoy yes --out nn --threads 4	ok	
+tables	pca.md	table at line 11 (4 rows)	ok	
+tables	pca.md	table at line 20 (6 rows)	ok	
+links	pca.md	2 links	ok	
+paths	pca.md	0 repository paths	ok	
+outputs	pca.md	portable/pca/cell_metadata.tsv	ok	
+outputs	pca.md	portable/pca/embeddings.tsv	ok	
+outputs	pca.md	portable/pca/loadings.tsv	ok	
+outputs	pca.md	portable/pca/random_seed.txt	ok	
+outputs	pca.md	portable/pca/stdev.tsv	ok	
+outputs	pca.md	portable/pca/summary.json	ok	
+outputs	pca.md	production/pca/cell_metadata.tsv	ok	
+outputs	pca.md	production/pca/embeddings.tsv	ok	
+outputs	pca.md	production/pca/loadings.tsv	ok	
+outputs	pca.md	production/pca/random_seed.txt	ok	
+outputs	pca.md	production/pca/stdev.tsv	ok	
+outputs	pca.md	production/pca/summary.json	ok	
+outputs	pca.md	row `embeddings.tsv`	ok	matched 1 file(s) across the runs
+outputs	pca.md	row `loadings.tsv`	ok	matched 1 file(s) across the runs
+outputs	pca.md	row `stdev.tsv`	ok	matched 1 file(s) across the runs
+outputs	pca.md	row `random_seed.txt`	ok	matched 1 file(s) across the runs
+outputs	pca.md	row `cell_metadata.tsv`	ok	matched 1 file(s) across the runs
+outputs	pca.md	row `summary.json`	ok	matched 1 file(s) across the runs
+options	pca.md	scrust pca: 5 options	ok	
+commands	pca.md	line 6: scrust pca --sct sct --npcs 50 --seed 12345 --out pca --threads 4	ok	
+tables	sctransform.md	table at line 12 (4 rows)	ok	
+tables	sctransform.md	table at line 23 (13 rows)	ok	
+links	sctransform.md	4 links	ok	
+paths	sctransform.md	0 repository paths	ok	
+outputs	sctransform.md	portable/sct/cell_attr.tsv	ok	
+outputs	sctransform.md	portable/sct/cell_metadata.tsv	ok	
+outputs	sctransform.md	portable/sct/gene_attr.tsv	ok	
+outputs	sctransform.md	portable/sct/model_pars.tsv	ok	
+outputs	sctransform.md	portable/sct/model_pars_fit.tsv	ok	
+outputs	sctransform.md	portable/sct/scale_data.npy	ok	
+outputs	sctransform.md	portable/sct/summary.json	ok	
+outputs	sctransform.md	portable/sct/variable_features.tsv	ok	
+outputs	sctransform.md	portable/sct_cc/README.txt	ok	
+outputs	sctransform.md	portable/sct_cc/cell_attr.tsv	ok	
+outputs	sctransform.md	portable/sct_cc/cell_metadata.tsv	ok	
+outputs	sctransform.md	portable/sct_cc/corrected_counts.mtx.gz	ok	
+outputs	sctransform.md	portable/sct_cc/gene_attr.tsv	ok	
+outputs	sctransform.md	portable/sct_cc/log1p_corrected_counts.mtx.gz	ok	
+outputs	sctransform.md	portable/sct_cc/model_pars.tsv	ok	
+outputs	sctransform.md	portable/sct_cc/model_pars_fit.tsv	ok	
+outputs	sctransform.md	portable/sct_cc/scale_data.npy	ok	
+outputs	sctransform.md	portable/sct_cc/sct_cells.tsv.gz	ok	
+outputs	sctransform.md	portable/sct_cc/sct_features.tsv.gz	ok	
+outputs	sctransform.md	portable/sct_cc/summary.json	ok	
+outputs	sctransform.md	portable/sct_cc/variable_features.tsv	ok	
+outputs	sctransform.md	production/sct/cell_attr.tsv	ok	
+outputs	sctransform.md	production/sct/cell_metadata.tsv	ok	
+outputs	sctransform.md	production/sct/gene_attr.tsv	ok	
+outputs	sctransform.md	production/sct/model_pars.tsv	ok	
+outputs	sctransform.md	production/sct/model_pars_fit.tsv	ok	
+outputs	sctransform.md	production/sct/scale_data.npy	ok	
+outputs	sctransform.md	production/sct/summary.json	ok	
+outputs	sctransform.md	production/sct/variable_features.tsv	ok	
+outputs	sctransform.md	production/sct_cc/README.txt	ok	
+outputs	sctransform.md	production/sct_cc/cell_attr.tsv	ok	
+outputs	sctransform.md	production/sct_cc/cell_metadata.tsv	ok	
+outputs	sctransform.md	production/sct_cc/corrected_counts.mtx.gz	ok	
+outputs	sctransform.md	production/sct_cc/gene_attr.tsv	ok	
+outputs	sctransform.md	production/sct_cc/log1p_corrected_counts.mtx.gz	ok	
+outputs	sctransform.md	production/sct_cc/model_pars.tsv	ok	
+outputs	sctransform.md	production/sct_cc/model_pars_fit.tsv	ok	
+outputs	sctransform.md	production/sct_cc/scale_data.npy	ok	
+outputs	sctransform.md	production/sct_cc/sct_cells.tsv.gz	ok	
+outputs	sctransform.md	production/sct_cc/sct_features.tsv.gz	ok	
+outputs	sctransform.md	production/sct_cc/summary.json	ok	
+outputs	sctransform.md	production/sct_cc/variable_features.tsv	ok	
+outputs	sctransform.md	row `cell_attr.tsv`	ok	matched 2 file(s) across the runs
+outputs	sctransform.md	row `gene_attr.tsv`	ok	matched 2 file(s) across the runs
+outputs	sctransform.md	row `model_pars.tsv`	ok	matched 2 file(s) across the runs
+outputs	sctransform.md	row `model_pars_fit.tsv`	ok	matched 2 file(s) across the runs
+outputs	sctransform.md	row `variable_features.tsv`	ok	matched 2 file(s) across the runs
+outputs	sctransform.md	row `scale_data.npy`	ok	matched 2 file(s) across the runs
+outputs	sctransform.md	row `cell_metadata.tsv`	ok	matched 2 file(s) across the runs
+outputs	sctransform.md	row `corrected_counts.mtx.gz`	ok	matched 1 file(s) across the runs
+outputs	sctransform.md	row `log1p_corrected_counts.mtx.gz`	ok	matched 1 file(s) across the runs
+outputs	sctransform.md	row `sct_features.tsv.gz`	ok	matched 1 file(s) across the runs
+outputs	sctransform.md	row `sct_cells.tsv.gz`	ok	matched 1 file(s) across the runs
+outputs	sctransform.md	row `README.txt`	ok	matched 1 file(s) across the runs
+outputs	sctransform.md	row `summary.json`	ok	matched 2 file(s) across the runs
+options	sctransform.md	scrust sctransform: 14 options	ok	
+commands	sctransform.md	line 6: scrust sctransform --counts input --seed 12345 --percent-mt --out sct --threads 4	ok	
+commands	sctransform.md	line 7: scrust sctransform --counts input --seed 12345 --corrected-counts --vars-to-regress percent.mt,score	ok	
+tables	validate.md	table at line 11 (2 rows)	ok	
+tables	validate.md	table at line 20 (5 rows)	ok	
+links	validate.md	2 links	ok	
+paths	validate.md	5 repository paths	ok	
+options	validate.md	scrust validate: 20 options	ok	
+commands	validate.md	line 8: scrust validate manifest --dir cl	ok	
+runs	-	portable: runs.log, fingerprint.json	ok	
+runs	-	portable: kernel	note	Haswell on Intel(R) Xeon(R) Platinum 8480CL
+runs	-	production: runs.log, fingerprint.json	ok	
+runs	-	production: kernel	note	SapphireRapids on Intel(R) Xeon(R) Platinum 8480+
+examples	chaining.md	portable: chaining_1 (r, line 45)	ok	
+examples	chaining.md	portable: chaining_2 (r, line 102)	ok	
+examples	chaining.md	portable: chaining_3 (python, line 110)	ok	
+examples	cluster.md	portable: cluster_1 (python, line 165)	ok	
+examples	cluster.md	portable: cluster_2 (r, line 181)	ok	
+examples	cluster.md	portable: cluster_3 (python, line 187)	ok	
+examples	cluster.md	portable: cluster_4 (r, line 196)	ok	
+examples	cluster.md	portable: cluster_5 (python, line 203)	ok	
+examples	cluster.md	portable: cluster_6 (sh, line 224)	ok	
+examples	doubletfinder.md	portable: doubletfinder_1 (r, line 108)	ok	
+examples	doubletfinder.md	portable: doubletfinder_2 (python, line 116)	ok	
+examples	doubletfinder.md	portable: doubletfinder_3 (r, line 128)	ok	
+examples	doubletfinder.md	portable: doubletfinder_4 (python, line 136)	ok	
+examples	formats.md	portable: formats_1 (r, line 21)	ok	
+examples	formats.md	portable: formats_2 (python, line 27)	ok	
+examples	formats.md	portable: formats_3 (r, line 39)	ok	
+examples	formats.md	portable: formats_4 (python, line 45)	ok	
+examples	formats.md	portable: formats_5 (r, line 63)	ok	
+examples	formats.md	portable: formats_6 (python, line 69)	ok	
+examples	formats.md	portable: formats_7 (r, line 81)	ok	
+examples	formats.md	portable: formats_8 (python, line 89)	ok	
+examples	formats.md	portable: formats_9 (r, line 107)	ok	
+examples	formats.md	portable: formats_10 (python, line 113)	ok	
+examples	knn.md	portable: knn_1 (python, line 33)	ok	
+examples	neighbors.md	portable: neighbors_1 (r, line 38)	ok	
+examples	neighbors.md	portable: neighbors_2 (python, line 45)	ok	
+examples	neighbors.md	portable: neighbors_3 (python, line 54)	note	skipped: (needs the annoy package, which the loaders' env does not have)
+examples	pca.md	portable: pca_1 (r, line 32)	ok	
+examples	pca.md	portable: pca_2 (python, line 38)	ok	
+examples	sctransform.md	portable: sctransform_1 (r, line 48)	ok	
+examples	sctransform.md	portable: sctransform_2 (python, line 55)	ok	
+examples	sctransform.md	portable: sctransform_3 (r, line 66)	ok	
+examples	sctransform.md	portable: sctransform_4 (python, line 71)	ok	
+examples	chaining.md	production: chaining_1 (r, line 45)	ok	
+examples	chaining.md	production: chaining_2 (r, line 102)	ok	
+examples	chaining.md	production: chaining_3 (python, line 110)	ok	
+examples	cluster.md	production: cluster_1 (python, line 165)	ok	
+examples	cluster.md	production: cluster_2 (r, line 181)	ok	
+examples	cluster.md	production: cluster_3 (python, line 187)	ok	
+examples	cluster.md	production: cluster_4 (r, line 196)	ok	
+examples	cluster.md	production: cluster_5 (python, line 203)	ok	
+examples	cluster.md	production: cluster_6 (sh, line 224)	ok	
+examples	doubletfinder.md	production: doubletfinder_1 (r, line 108)	ok	
+examples	doubletfinder.md	production: doubletfinder_2 (python, line 116)	ok	
+examples	doubletfinder.md	production: doubletfinder_3 (r, line 128)	ok	
+examples	doubletfinder.md	production: doubletfinder_4 (python, line 136)	ok	
+examples	formats.md	production: formats_1 (r, line 21)	ok	
+examples	formats.md	production: formats_2 (python, line 27)	ok	
+examples	formats.md	production: formats_3 (r, line 39)	ok	
+examples	formats.md	production: formats_4 (python, line 45)	ok	
+examples	formats.md	production: formats_5 (r, line 63)	ok	
+examples	formats.md	production: formats_6 (python, line 69)	ok	
+examples	formats.md	production: formats_7 (r, line 81)	ok	
+examples	formats.md	production: formats_8 (python, line 89)	ok	
+examples	formats.md	production: formats_9 (r, line 107)	ok	
+examples	formats.md	production: formats_10 (python, line 113)	ok	
+examples	knn.md	production: knn_1 (python, line 33)	ok	
+examples	neighbors.md	production: neighbors_1 (r, line 38)	ok	
+examples	neighbors.md	production: neighbors_2 (python, line 45)	ok	
+examples	neighbors.md	production: neighbors_3 (python, line 54)	note	skipped: (needs the annoy package, which the loaders' env does not have)
+examples	pca.md	production: pca_1 (r, line 32)	ok	
+examples	pca.md	production: pca_2 (python, line 38)	ok	
+examples	sctransform.md	production: sctransform_1 (r, line 48)	ok	
+examples	sctransform.md	production: sctransform_2 (python, line 55)	ok	
+examples	sctransform.md	production: sctransform_3 (r, line 66)	ok	
+examples	sctransform.md	production: sctransform_4 (python, line 71)	ok	
+mermaid	chaining.md	block 1 (line 60)	ok	26382 bytes of SVG
+mermaid	README.md	block 1 (line 22)	ok	32985 bytes of SVG
+mermaid	README.md	block 2 (line 55)	ok	25159 bytes of SVG
+mermaid	-	3 blocks in the guide, 3 rendered	ok	

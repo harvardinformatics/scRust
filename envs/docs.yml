@@ -1,0 +1,16 @@
+# Env for rendering the user guide's Mermaid diagrams (docs/guide/; milestone M14b), the check
+# that GitHub's renderer has syntax it can draw. Node.js from conda-forge; mermaid-cli and the
+# headless browser it drives from npm, pinned in envs/docs/package.json and package-lock.json,
+# installed under .envs/docs/ (gitignored) with npm's cache and puppeteer's browser cache there too,
+# never under the home directory:
+#   module load python
+#   CONDA_REGISTER_ENVS=false conda env create -p .envs/docs -f envs/docs.yml
+#   validation/docs/setup_mermaid.sh       # npm ci into .envs/docs/node, browser into .envs/docs/cache
+# Then validation/docs/render_mermaid.sh renders every ```mermaid block of docs/guide/ to SVG.
+# docs.linux-64.pin.txt next to this file records the exact solve; to rebuild exactly that:
+#   CONDA_REGISTER_ENVS=false conda create -p .envs/docs --file envs/docs.linux-64.pin.txt
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - nodejs=22

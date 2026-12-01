@@ -4,7 +4,7 @@ Every scrust command that writes `summary.json` (`scrust sctransform`, `pca`, `n
 
 The schema is **`scrust-files`, version 1**. A reader checks both and refuses other versions; a later version that changes the meaning of a field changes the version number. Fields and roles may be added within a version (M15 added the role `nested_output`); a reader ignores the fields it does not know and the roles it does not use.
 
-The implementation is `crates/scio/src/manifest.rs`; `scrust validate manifest --dir <output dir>` checks a directory against its manifest.
+The implementation is `crates/scio/src/manifest.rs`; `scrust validate manifest --dir <output dir>` checks a directory against its manifest. For users, the guide in [docs/guide/](guide/README.md) lists each command's files and columns and how to read them (milestone M14b).
 
 ## Layout
 

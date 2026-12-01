@@ -610,10 +610,11 @@ pub fn compare(reference: &Path, candidate: &Path, opts: &CompareOptions) -> Res
     } else {
         g.not_applicable("K1-K8", "stage dumps", Inputs::Free, "the reference has none (a direct run): its final files are compared".into());
     }
-    compare_files(&mut g, reference, candidate, &r_summary, &c_result, &c_run, &r_meta, &c_meta)?;
-    compare_k10(&mut g, reference, candidate, &r_summary, &c_result, &r_meta, &c_meta)?;
+    let names = SeuratNames::find(candidate, &c_summary, opts.counts.as_deref(), r_summary.as_ref());
+    compare_files(&mut g, reference, candidate, &r_summary, &c_result, &c_run, &r_meta, &c_meta, &names)?;
+    compare_k10(&mut g, reference, candidate, &r_summary, &c_result, &r_meta, &c_meta, &names)?;
     let saved_mode = match &opts.saved {
-        Some(s) => Some(compare_saved(&mut g, s, opts.saved_kernel.as_deref().unwrap_or(SAVED_KERNEL), &c_summary, &c_meta, candidate)?),
+        Some(s) => Some(compare_saved(&mut g, s, opts.saved_kernel.as_deref().unwrap_or(SAVED_KERNEL), &c_summary, &c_meta, candidate, &names)?),
         None => None,
     };
     teacher_forced_silhouette(&mut g, reference, &r_meta, r_scalars.as_ref())?;
@@ -1176,9 +1177,75 @@ fn meta_numbers(t: &Table, col: usize) -> Vec<f64> {
     t.rows.iter().map(|r| r.get(col).and_then(|v| scio::parse17(v)).unwrap_or(f64::NAN)).collect()
 }
 
+/// The candidate's feature names as Seurat names its rows (M14b; the coordinator's carry-over from
+/// M15b): scrust's files name features by the features file's column 2 as it is, so a repeated
+/// symbol stays repeated, while R's runs name them `make.unique()` of column 2 with `_` and `|`
+/// replaced by `-` (`scio::features::seurat_names`). R's rows are matched by name (the loadings'
+/// features, `scale.data`), so on a raw 10x input with a repeated symbol (`10x_mousebrain`'s two
+/// `Pakap`) the candidate's names are mapped first, by feature id (column 1), through the counts'
+/// whole features file: Seurat's names depend on every feature before them. Without the counts,
+/// or where an id is repeated, the names stay as written, as before M14b; an input whose names
+/// are already unique (every export of the validation panel) maps to itself.
+#[derive(Debug, Default)]
+pub struct SeuratNames {
+    by_id: Option<std::collections::HashMap<String, String>>,
+}
+
+impl SeuratNames {
+    /// From the features of the counts the candidate read.
+    pub fn from_features(features: &[scio::tenx::Feature]) -> SeuratNames {
+        let raw: Vec<String> = features.iter().map(|f| f.name.clone()).collect();
+        let seurat = scio::features::seurat_names(&raw);
+        let mut by_id = std::collections::HashMap::with_capacity(features.len());
+        for (f, s) in features.iter().zip(seurat) {
+            if by_id.insert(f.id.clone(), s).is_some() {
+                // a repeated id: a name cannot be mapped by it
+                return SeuratNames::default();
+            }
+        }
+        SeuratNames { by_id: Some(by_id) }
+    }
+
+    /// The counts the candidate read: `--counts`, the candidate's provenance (its `counts`
+    /// input), R's `run.input`, or the candidate's `counts/`; the first that is a directory with
+    /// a features file.
+    pub fn find(candidate: &Path, c_summary: &Json, counts: Option<&Path>, r_summary: Option<&Json>) -> SeuratNames {
+        let mut dirs: Vec<PathBuf> = counts.map(Path::to_path_buf).into_iter().collect();
+        if let Some(Json::List(v) | Json::Vector(v)) = c_summary.get("files").and_then(|f| f.get("provenance")).and_then(|p| p.get("inputs")) {
+            for i in v {
+                if i.get("option").and_then(Json::as_str) == Some("counts") {
+                    if let Some(p) = i.get("path").and_then(Json::as_str) {
+                        dirs.push(PathBuf::from(p));
+                    }
+                }
+            }
+        }
+        if let Some(p) = r_summary.and_then(|s| s.get("run")).and_then(|r| r.get("input")).and_then(Json::as_str) {
+            dirs.push(PathBuf::from(p));
+        }
+        dirs.push(candidate.join("counts"));
+        for d in dirs {
+            if d.is_dir() {
+                if let Ok(f) = scio::tenx::read_features(&d) {
+                    return SeuratNames::from_features(&f);
+                }
+            }
+        }
+        SeuratNames::default()
+    }
+
+    /// The Seurat name of the feature with this id, else `name` as written.
+    pub fn name(&self, id: Option<&str>, name: Option<&str>) -> String {
+        match (&self.by_id, id) {
+            (Some(m), Some(id)) => m.get(id).cloned().unwrap_or_else(|| name.unwrap_or_default().to_string()),
+            _ => name.unwrap_or_default().to_string(),
+        }
+    }
+}
+
 /// K8: the candidate's final files against R's.
 #[allow(clippy::too_many_arguments)]
-fn compare_files(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: &Option<Json>, c_result: &Json, c_run: &Json, r_meta: &Table, c_meta: &Table) -> Result<(), String> {
+fn compare_files(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: &Option<Json>, c_result: &Json, c_run: &Json, r_meta: &Table, c_meta: &Table, names: &SeuratNames) -> Result<(), String> {
     let n = r_meta.rows.len();
     let same_n = c_meta.rows.len() == n;
     let stats_computed = str_list(c_run.get("stats").and_then(|s| s.get("computed")));
@@ -1297,8 +1364,8 @@ fn compare_files(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: 
         }
         if let (Ok(la), Ok(lt)) = (read_npy(&rp.join("loadings.npy")), read_table(&cp.join("loadings.tsv"))) {
             let rf: Vec<String> = read_text(&rp.join("loadings_features.tsv")).unwrap_or_default().lines().map(String::from).collect();
-            let nc = lt.col("name").unwrap_or(1);
-            let cf: Vec<String> = lt.rows.iter().map(|r| r.get(nc).cloned().unwrap_or_default()).collect();
+            let (ic, nc) = (lt.col("id").unwrap_or(0), lt.col("name").unwrap_or(1));
+            let cf: Vec<String> = lt.rows.iter().map(|r| names.name(r.get(ic).map(String::as_str), r.get(nc).map(String::as_str))).collect();
             let nd = if rf.len() != cf.len() { rf.len().max(cf.len()) } else { rf.iter().zip(&cf).filter(|(x, y)| x != y).count() };
             g.exact("K2", "pca/ loadings' features, in order", Inputs::Pca, rf.len(), nd, String::new());
             if let Ok((lb, ln, lc)) = tsv_matrix(&lt, 2) {
@@ -1475,14 +1542,19 @@ fn compare_files(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: 
             }
         }
     }
-    // M15b: scale.data value by value, when R kept it (sct/scale_data.npy, levels full and
-    // standard) and the candidate did (--keep-stages, --export): the rows matched by name (R's in
-    // the assay's gene order, the candidate's in VariableFeatures() order). A digest cannot be
-    // graded across kernels; the values can, against the floor's S2d_scale_data.
+    compare_scale_data(g, reference, candidate, names)
+}
+
+/// M15b: scale.data value by value, when R kept it (sct/scale_data.npy, levels full and standard)
+/// and the candidate did (--keep-stages, --export): the rows matched by name (R's in the assay's
+/// gene order, the candidate's in VariableFeatures() order), the candidate's names mapped to
+/// Seurat's first (M14b, [`SeuratNames`]). A digest cannot be graded across kernels; the values
+/// can, against the floor's S2d_scale_data.
+fn compare_scale_data(g: &mut Grader, reference: &Path, candidate: &Path, names: &SeuratNames) -> Result<(), String> {
     let (r_sd, c_sd) = (reference.join("sct/scale_data.npy"), candidate.join("sct/scale_data.npy"));
     if r_sd.is_file() && c_sd.is_file() {
         let r_names: Vec<String> = read_text(&reference.join("sct/scale_data_features.tsv")).unwrap_or_default().lines().map(String::from).collect();
-        let c_names: Vec<String> = read_table(&candidate.join("sct/variable_features.tsv")).map(|t| t.rows.iter().map(|r| r.get(1).cloned().unwrap_or_default()).collect()).unwrap_or_default();
+        let c_names: Vec<String> = read_table(&candidate.join("sct/variable_features.tsv")).map(|t| t.rows.iter().map(|r| names.name(r.first().map(String::as_str), r.get(1).map(String::as_str))).collect()).unwrap_or_default();
         let (r, rn, rc) = scio::npy::read_f64_row_major(&r_sd).map_err(|e| e.to_string())?;
         let (c, cn, cc) = scio::npy::read_f64_row_major(&c_sd).map_err(|e| e.to_string())?;
         let pos: std::collections::HashMap<&str, usize> = c_names.iter().enumerate().map(|(i, x)| (x.as_str(), i)).collect();
@@ -1508,7 +1580,7 @@ fn compare_files(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: 
 
 /// The labels, levels and silhouette widths against the saved object's export; graded under the
 /// saved object's kernel.
-fn compare_saved(g: &mut Grader, saved: &Path, saved_kernel: &str, c_summary: &Json, c_meta: &Table, candidate: &Path) -> Result<Mode, String> {
+fn compare_saved(g: &mut Grader, saved: &Path, saved_kernel: &str, c_summary: &Json, c_meta: &Table, candidate: &Path, names: &SeuratNames) -> Result<Mode, String> {
     let s_meta = read_table(&saved.join("metadata.tsv"))?;
     let n = s_meta.rows.len();
     let mode = grade::mode(Some(saved_kernel), grade::recorded_kernel(Some(c_summary)).as_deref());
@@ -1564,7 +1636,7 @@ fn compare_saved(g: &mut Grader, saved: &Path, saved_kernel: &str, c_summary: &J
         let saved_result = if exists_any(&saved.join("object.json")) { Some(read_json(&saved.join("object.json"))?) } else { None };
         let c_result = c_summary.get("result").cloned().unwrap_or(Json::Null);
         k10_columns(g, "saved", &s_meta, c_meta, &format!("saved under {saved_kernel}"));
-        k10_layers(g, "saved", saved, candidate, saved_result.as_ref(), &c_result, true)
+        k10_layers(g, "saved", saved, candidate, saved_result.as_ref(), &c_result, true, names)
     })();
     g.mode = keep;
     res?;
@@ -1588,12 +1660,34 @@ fn k10_columns(g: &mut Grader, stage: &'static str, r_meta: &Table, c_meta: &Tab
     }
 }
 
+/// The candidate's `sct_features.tsv.gz` (the model genes, one name per line, as written) with
+/// each line renamed as Seurat names it (M14b, [`SeuratNames`]): the ids are `gene_attr.tsv`'s,
+/// whose rows are the same model genes in the same (the counts') order; used only when its names
+/// are the file's lines, line for line. Otherwise, or without the counts' names, the file as it is.
+fn sct_features_as_seurat(sct: &Path, bytes: Vec<u8>, names: &SeuratNames) -> Vec<u8> {
+    let Ok(text) = String::from_utf8(bytes.clone()) else { return bytes };
+    let lines: Vec<&str> = text.split('\n').collect();
+    let body = if lines.last() == Some(&"") { &lines[..lines.len() - 1] } else { &lines[..] };
+    let Ok(ga) = read_table(&sct.join("gene_attr.tsv")) else { return bytes };
+    let (ic, nc) = (ga.col("id").unwrap_or(0), ga.col("name").unwrap_or(1));
+    if ga.rows.len() != body.len() || ga.rows.iter().zip(body).any(|(r, l)| r.get(nc).map(String::as_str) != Some(*l)) {
+        return bytes;
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    for r in &ga.rows {
+        out.push_str(&names.name(r.get(ic).map(String::as_str), r.get(nc).map(String::as_str)));
+        out.push('\n');
+    }
+    out.into_bytes()
+}
+
 /// K10's layers: the reference's `sct/` (an R run's, or the saved object's export) against the
 /// candidate's: the corrected counts on their data lines, the log1p data on its data lines or,
 /// where the reference kept only a digest, by R's digest of its values; R's digest of the
 /// counts' values and the counts' summary (`facts`: R's `result` section or the saved object's
 /// `object.json`); the rows and columns (`sct_features.tsv.gz`, `sct_cells.tsv.gz`).
-fn k10_layers(g: &mut Grader, stage: &'static str, reference: &Path, candidate: &Path, facts: Option<&Json>, c_result: &Json, compare_files_too: bool) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn k10_layers(g: &mut Grader, stage: &'static str, reference: &Path, candidate: &Path, facts: Option<&Json>, c_result: &Json, compare_files_too: bool, names: &SeuratNames) -> Result<(), String> {
     let rs = reference.join("sct");
     let cs = candidate.join("sct");
     let r_has = exists_any(&rs.join("corrected_counts.mtx.gz"));
@@ -1627,6 +1721,9 @@ fn k10_layers(g: &mut Grader, stage: &'static str, reference: &Path, candidate: 
         for file in ["sct_features.tsv.gz", "sct_cells.tsv.gz"] {
             match (read_any(&rs.join(file)), read_any(&cs.join(file))) {
                 (Ok(a), Ok(b)) => {
+                    // the model genes by Seurat's names (M14b): R's lines are Seurat's, the
+                    // candidate's the features file's column 2 as written
+                    let b = if file == "sct_features.tsv.gz" { sct_features_as_seurat(&cs, b, names) } else { b };
                     let (la, lb): (Vec<&[u8]>, Vec<&[u8]>) = (a.split(|&c| c == b'\n').collect(), b.split(|&c| c == b'\n').collect());
                     let nd = if la.len() != lb.len() { la.len().max(lb.len()) } else { la.iter().zip(&lb).filter(|(x, y)| x != y).count() };
                     g.exact(stage, &format!("sct/{file}"), Inputs::Free, la.len().saturating_sub(1), nd, "decompressed, line by line".into());
@@ -1659,10 +1756,11 @@ fn k10_layers(g: &mut Grader, stage: &'static str, reference: &Path, candidate: 
 
 /// K10 (M13), against R's final files and `result` section: the layers ([`k10_layers`]) and the
 /// metadata's `nCount_SCT` and `nFeature_SCT`.
-fn compare_k10(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: &Option<Json>, c_result: &Json, r_meta: &Table, c_meta: &Table) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn compare_k10(g: &mut Grader, reference: &Path, candidate: &Path, r_summary: &Option<Json>, c_result: &Json, r_meta: &Table, c_meta: &Table, names: &SeuratNames) -> Result<(), String> {
     k10_columns(g, "K10", r_meta, c_meta, "against R's metadata.tsv");
     let facts = r_summary.as_ref().and_then(|s| s.get("result"));
-    k10_layers(g, "K10", reference, candidate, facts, c_result, true)
+    k10_layers(g, "K10", reference, candidate, facts, c_result, true, names)
 }
 
 /// The candidate's manifest (M13): its `summary.json` `files` section describes its directory
@@ -1718,7 +1816,9 @@ fn teacher_forced_correct(g: &mut Grader, reference: &Path, candidate: &Path, co
     let genes: Vec<usize> = (0..gi.nrow()).map(|i| gi.get_i32(i, 0) as usize).collect();
     let mp = read_table(&vst.join("model_pars_fit.tsv"))?;
     let (nc_, tc, ic, lc) = (mp.col("name").ok_or("model_pars_fit.tsv: no name")?, mp.col("theta").ok_or("no theta")?, mp.col("(Intercept)").ok_or("no (Intercept)")?, mp.col("log_umi").ok_or("no log_umi")?);
-    if mp.rows.len() != genes.len() || genes.iter().zip(&mp.rows).any(|(&k, r)| features.get(k).map(|f| &f.name) != r.get(nc_)) {
+    // R's names are Seurat's (M14b): a gene matches by its name as written or as Seurat names it
+    let seurat = scio::features::seurat_names(&features.iter().map(|f| f.name.clone()).collect::<Vec<_>>());
+    if mp.rows.len() != genes.len() || genes.iter().zip(&mp.rows).any(|(&k, r)| features.get(k).map(|f| &f.name) != r.get(nc_) && seurat.get(k) != r.get(nc_)) {
         return Err(format!("{}: its genes are not K10_genes' rows of {}", vst.join("model_pars_fit.tsv").display(), dir.display()));
     }
     let num = |v: &str| scio::parse17(v).ok_or_else(|| format!("model_pars_fit.tsv: bad value {v}"));
@@ -2062,4 +2162,99 @@ fn teacher_forced_purity(g: &mut Grader, reference: &Path, r_meta: &Table, r_sca
     let pj = crate::chain_output::purity_json(&p, &levels, &[]);
     certificate_check(g, "teacher", "certificate of the search on R's embeddings", free, Some(&pj));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! M14b (the coordinator's carry-over from M15b): R's rows are matched by Seurat's names, so a
+    //! repeated symbol in a raw 10x input must not show as a difference.
+    use super::*;
+
+    /// A raw 10x input with a repeated symbol and a `_` (Seurat: `Pakap.1`, `C-x`), as
+    /// `10x_mousebrain`'s two `Pakap` genes.
+    const FEATURES: &str = "G1\tA\tGene Expression\nG2\tPakap\tGene Expression\nG3\tB\tGene Expression\nG4\tPakap\tGene Expression\nG5\tC_x\tGene Expression\n";
+
+    fn dirs(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("scrust-m14b-names-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (counts, reference, candidate) = (root.join("counts"), root.join("reference"), root.join("candidate"));
+        for d in [&counts, &reference.join("sct"), &candidate.join("sct")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(counts.join("features.tsv"), FEATURES).unwrap();
+        // R's scale.data: rows in the assay's gene order, by Seurat's names; 2 cells
+        std::fs::write(reference.join("sct/scale_data_features.tsv"), "A\nPakap.1\nC-x\n").unwrap();
+        scio::npy::write_f64_rows(&reference.join("sct/scale_data.npy"), &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 3, 2).unwrap();
+        // the candidate's: rows in VariableFeatures() order, named by column 2 as written
+        std::fs::write(candidate.join("sct/variable_features.tsv"), "id\tname\nG4\tPakap\nG5\tC_x\nG1\tA\n").unwrap();
+        scio::npy::write_f64_rows(&candidate.join("sct/scale_data.npy"), &[3.0, 4.0, 5.0, 6.0, 1.0, 2.0], 3, 2).unwrap();
+        (counts, reference, candidate)
+    }
+
+    fn grader() -> Grader {
+        Grader { mode: Mode::Exact { kernel: "Haswell".into() }, floor: floor(), start: "counts".into(), checks: Vec::new() }
+    }
+
+    #[test]
+    fn seurat_names_map_by_id_through_the_whole_features_file() {
+        let (counts, _, _) = dirs("map");
+        let names = SeuratNames::from_features(&scio::tenx::read_features(&counts).unwrap());
+        assert_eq!(names.name(Some("G2"), Some("Pakap")), "Pakap");
+        assert_eq!(names.name(Some("G4"), Some("Pakap")), "Pakap.1");
+        assert_eq!(names.name(Some("G5"), Some("C_x")), "C-x");
+        // an id the counts do not have, or no map: the name as written
+        assert_eq!(names.name(Some("G9"), Some("Z_z")), "Z_z");
+        assert_eq!(SeuratNames::default().name(Some("G4"), Some("Pakap")), "Pakap");
+        // a repeated id cannot be mapped by: no map
+        let twice = scio::tenx::read_features(&counts).unwrap().into_iter().chain([scio::tenx::Feature::parse("G1\tA2\tGene Expression")]).collect::<Vec<_>>();
+        assert_eq!(SeuratNames::from_features(&twice).name(Some("G4"), Some("Pakap")), "Pakap");
+    }
+
+    #[test]
+    fn scale_data_rows_match_by_seurat_name_on_a_repeated_symbol() {
+        let (counts, reference, candidate) = dirs("scale");
+        // as before M14b, without the map: the rows do not match by name (the false difference)
+        let mut g = grader();
+        compare_scale_data(&mut g, &reference, &candidate, &SeuratNames::default()).unwrap();
+        assert_eq!(g.checks.len(), 1);
+        assert_eq!(g.checks[0].status, Status::Missing, "{:?}", g.checks[0]);
+        // with the names found from --counts: every value identical
+        let names = SeuratNames::find(&candidate, &Json::Null, Some(&counts), None);
+        let mut g = grader();
+        compare_scale_data(&mut g, &reference, &candidate, &names).unwrap();
+        assert_eq!(g.checks.len(), 1);
+        assert_eq!((g.checks[0].status, g.checks[0].n, g.checks[0].n_differ), (Status::Identical, 6, 0), "{:?}", g.checks[0]);
+        // and from the candidate's counts/ (an export), when no --counts is given
+        std::fs::create_dir_all(candidate.join("counts")).unwrap();
+        std::fs::copy(counts.join("features.tsv"), candidate.join("counts/features.tsv")).unwrap();
+        let mut g = grader();
+        compare_scale_data(&mut g, &reference, &candidate, &SeuratNames::find(&candidate, &Json::Null, None, None)).unwrap();
+        assert_eq!(g.checks[0].status, Status::Identical, "{:?}", g.checks[0]);
+    }
+
+    #[test]
+    fn sct_features_lines_are_renamed_as_seurat_names_them() {
+        // K10: the candidate's sct_features.tsv.gz holds the model genes as written; R's, Seurat's
+        let (counts, _, candidate) = dirs("sctfeat");
+        let names = SeuratNames::find(&candidate, &Json::Null, Some(&counts), None);
+        let sct = candidate.join("sct");
+        std::fs::write(sct.join("gene_attr.tsv"), "id\tname\tdetection_rate\nG1\tA\t1\nG2\tPakap\t1\nG4\tPakap\t1\nG5\tC_x\t1\n").unwrap();
+        let lines = b"A\nPakap\nPakap\nC_x\n".to_vec();
+        assert_eq!(sct_features_as_seurat(&sct, lines.clone(), &names), b"A\nPakap\nPakap.1\nC-x\n".to_vec());
+        // without the counts' names: as written
+        assert_eq!(sct_features_as_seurat(&sct, lines.clone(), &SeuratNames::default()), lines);
+        // gene_attr.tsv's rows not the file's lines: the file as it is
+        let other = b"A\nPakap\nC_x\n".to_vec();
+        assert_eq!(sct_features_as_seurat(&sct, other.clone(), &names), other);
+    }
+
+    #[test]
+    fn unique_names_map_to_themselves() {
+        // the validation panel's inputs are exports with unique names: nothing changes for them
+        let f: Vec<scio::tenx::Feature> = ["G1\tA", "G2\tB", "G3\tC"].iter().map(|l| scio::tenx::Feature::parse(l)).collect();
+        let names = SeuratNames::from_features(&f);
+        for x in &f {
+            assert_eq!(names.name(Some(&x.id), Some(&x.name)), x.name);
+        }
+    }
 }
