@@ -218,7 +218,7 @@ Exact matching depends on copying R's behaviour in these places. Each is unit-te
 |---|---|---|---|
 | 1 | DoubletFinder | R, DoubletFinder 2.0.6 | Part B. Brings `rcompat`, `sctransform`, `pca`, `knn`, `kde` |
 | 2 | Clustering | R, Seurat 5.5.1 (SCTransform → PCA → FindNeighbors → FindClusters); bluster 1.20.0 (silhouette, purity) | A7b. Reuses `sctransform`, `pca` and `knn`; adds `neighbors` and `cluster`. Gives SoupX, decontX and DoubletFinder a Seurat-free source of clusters, supports cluster-parameter optimisation, and exports normalised data with loaders for Seurat, SingleCellExperiment and AnnData |
-| 3 | scDblFinder | R, scDblFinder 1.24.10 with xgboost 3.2.0.1 | Part D. Reuses `pca` (irlba), `neighbors` (Annoy) and the chain (C3h). Adds the path of xgboost it reaches (exact trees, logistic loss, cross-validation), which D3 recommends porting, with FFI to the same C++ as the oracle and the fallback (for the user's approval). xgboost 3.2 draws from its own `std::mt19937` (seed 0); R's RNG only shuffles its cross-validation folds (D2) |
+| 3 | scDblFinder | R, scDblFinder 1.24.10 with xgboost 3.2.0.1 | Part D. Reuses `pca` (irlba), `neighbors` (Annoy) and the chain (C3h). Adds the path of xgboost it reaches (exact trees, logistic loss, cross-validation), which is ported (the user's decision of 2026-12-01, D3), with FFI to the same C++ as the oracle and the fallback. xgboost 3.2 draws from its own `std::mt19937` (seed 0); R's RNG only shuffles its cross-validation folds (D2) |
 | 4 | emptyDrops | R, DropletUtils 1.30.0 | Ambient profile, multinomial log-probabilities, Monte Carlo p-values (RNG to be mapped), knee detection |
 | 5 | decontX | R, decontX 1.8.0 | Variational EM. The workflow passes the base object's clusters as `z`, which avoids decontX's own clustering (UMAP, then DBSCAN), and falls back to that clustering when the base object has fewer than two clusters. The port takes clusters from a file, from clustering on the fly (C3h), or from decontX's own clustering (A7b) |
 | 6 | SoupX | R, SoupX 1.6.2 | Separate GPL-2 binary. `autoEstCont`, `adjustCounts` with random rounding (`rbinom`) |
@@ -1210,7 +1210,7 @@ The reference is scDblFinder 1.24.10 with xgboost 3.2.0.1 (the R package, which 
 - `scio`: `Counts` in, `Counts` (the singlets) out, the 10x writer, the manifest, kernel-gated grading;
 - `cluster`: the chain's entry point (C3h), for the SCT route and for the re-clustering.
 
-**xgboost: a port of the path it reaches, with FFI only as the oracle and the fallback** (the recommendation, for the user's approval: A7 says "its C++ library through FFI").
+**xgboost: a port of the path it reaches, with FFI only as the oracle and the fallback** (the user's decision of 2026-12-01, replacing A7's earlier "its C++ library through FFI").
 - **Why a port:**
   - exactness needs control of every operation that the result depends on: the per-thread sums above, the float gradients, the logistic transform in float, the order of the split enumeration and the subsample's draws. A port can reproduce R's run at R's effective thread count (1 in production) on any number of threads of its own;
   - the path is small: the dense DMatrix and its sorted columns, `binary:logistic` with the estimated base score, ColMaker's exact split search, `prune`, the CPU predictor, `logloss`, the `mt19937` sampling: about 2,000 lines of C++. The R side (folds, cross-validation, early stopping, the parsed evaluation strings, the choice of rounds) has to be ported in either design;
