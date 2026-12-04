@@ -1,0 +1,11 @@
+object	tier	role	level	input	cells	mem	time	rds
+soupx_tenx_test	T	test	full	data/doubletfinder/soupx_tenx_test/input	300	8G	0-01:00:00	tests/reference_outputs/testdata/results/soupx/seurat_soupx_tenx_test.rds
+soupx_emptydrops_test	T	test	full	data/doubletfinder/soupx_emptydrops_test/input	267	8G	0-01:00:00	tests/reference_outputs/testdata/results/soupx/seurat_soupx_emptydrops_test.rds
+decontx_raw_tenx_test	T	test	full	data/doubletfinder/decontx_raw_tenx_test/input	300	8G	0-01:00:00	tests/reference_outputs/testdata/results/decontx_raw/seurat_decontx_raw_tenx_test.rds
+decontx_raw_emptydrops_test	T	test	full	data/doubletfinder/decontx_raw_emptydrops_test/input	267	8G	0-01:00:00	tests/reference_outputs/testdata/results/decontx_raw/seurat_decontx_raw_emptydrops_test.rds
+cellbender_fromraw_test	T	test	full	data/doubletfinder/cellbender_fromraw_test/input	278	8G	0-01:00:00	tests/reference_outputs/testdata/results/cellbender_fromraw/seurat_cellbender_fromraw_test.rds
+soupx_tenx_SRR18256555	P	small	full	data/doubletfinder/soupx_tenx_SRR18256555/input	3108	16G	0-02:00:00	-
+soupx_tenx_10xmousebrain	P	medium	full	data/doubletfinder/soupx_tenx_10xmousebrain/input	11831	48G	0-04:00:00	-
+soupx_emptydrops_4500871lane	P	medium2	full	data/doubletfinder/soupx_emptydrops_4500871lane/input	26598	64G	0-06:00:00	-
+soupx_emptydrops_sscovelli	P	large	light	data/doubletfinder/soupx_emptydrops_sscovelli/input	79409	96G	0-08:00:00	-
+cellbender_fromraw_ghirsutum2	P	many_features	light	data/doubletfinder/cellbender_fromraw_ghirsutum2/input	59323	96G	0-08:00:00	-
