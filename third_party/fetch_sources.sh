@@ -49,7 +49,8 @@ BIOC=https://bioconductor.org/packages/3.22/bioc
 # Step 3, scDblFinder (planning, docs/PLAN.md Part D): scDblFinder 1.24.10 and xgboost 3.2.0.1 (the R
 # package, which bundles xgboost's C++), and the packages on its code path: scuttle 1.20.0
 # (normalizeCounts), scater 1.38.1 (calculatePCA), BiocSingular 1.26.1 (runPCA through irlba) and
-# scran 1.38.1 (findMarkers, on scDblFinder's cluster paths only).
+# scran 1.38.1 (findMarkers, on scDblFinder's cluster paths only). Milestone M18: BiocParallel 1.44.0
+# (SerialParam, bpstart; no random draws on the single-sample path, D2).
 SOURCES='
 R              4.5.3       R-4.5.3.tar.gz                  https://cran.r-project.org/src/base/R-4/R-4.5.3.tar.gz
 sctransform    0.4.3       sctransform_0.4.3.tar.gz        cran
@@ -82,6 +83,7 @@ scuttle        1.20.0      scuttle_1.20.0.tar.gz           bioc
 scater         1.38.1      scater_1.38.1.tar.gz            bioc
 scran          1.38.1      scran_1.38.1.tar.gz             bioc
 BiocSingular   1.26.1      BiocSingular_1.26.1.tar.gz      bioc
+BiocParallel   1.44.0      BiocParallel_1.44.0.tar.gz      bioc
 '
 
 die() { echo "fetch_sources.sh: $*" >&2; exit 1; }

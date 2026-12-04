@@ -1,0 +1,115 @@
+# scDblFinder (Step 3)
+
+Validation of the scDblFinder port (docs/PLAN.md Part D), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M18"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[scdblfinder.*]`).
+
+## M18: reference data, the RNA route (partial)
+
+M18 builds the R reference data that the port (M19–M26) is checked against (PLAN D4, D6). It ports nothing to Rust. This section covers **the RNA route only**, the fixed workflow's call and the only reference (the user's decision of 2026-12-01). The parts of M18 that read what the workflow's production rerun is rewriting wait until the rerun ends (below, [Deferred](#deferred-until-the-workflows-rerun)). One table per run and per comparison: [`scdblfinder_m18.tsv`](scdblfinder_m18.tsv).
+
+### Outcome
+
+| D6 criterion (RNA route) | Result |
+|---|---|
+| Sources | **BiocParallel 1.44.0** added to `third_party/fetch_sources.sh` and `SHA256SUMS`; the installed package is that version. |
+| Direct and instrumented runs on T and P, both profiles | **Yes**: the five tier-T and five tier-P objects, direct and instrumented, portable (Haswell) and production (SapphireRapids), at one CPU, plus direct runs at 8 CPUs, and on tier T the call on the workflow's own objects: 65 runs, all complete. |
+| The RNA input is what the workflow hands scDblFinder | **Yes**, on all five tier-T objects, bitwise, and end to end ([below](#the-input)). |
+| The harness reproduces R's trees and predictions on every training call | **Yes, 60 of 60** training calls (10 objects × 2 profiles × 3 rounds): every CV booster's and the final model's trees (dump and JSON, byte for byte), every fold's evaluation of every round, the configurations, and every prediction bitwise ([below](#the-xgboost-harness)). |
+| The floor and the thread dependence | **Measured** ([below](#the-r-vs-r-floor)). Across kernels the calls and the thresholds are identical on all ten objects; at 1 and 8 CPUs every output is identical on all ten. |
+| R's memory and time | **Measured** for every run ([below](#memory-and-time)). |
+| Fixtures in the manifest | **Yes**: every run's files, the harness's replays and build, the comparisons. |
+
+The instrumented runs change nothing: their outputs equal the direct runs' byte for byte in all 20 pairs (every object, both profiles), the final `.Random.seed` included. No Rust changed, so `cargo test` was not rerun.
+
+### What was run
+
+**The call.** scDblFinder 1.24.10 with xgboost 3.2.0.1, in the production R env (R 4.5.3; BiocParallel 1.44.0, BiocSingular 1.26.1, BiocNeighbors 2.4.0, scater 1.38.1, scuttle 1.20.0, irlba 2.4.1, Matrix 1.7-6; OpenBLAS 0.3.34, one thread), exactly as the fixed `workflow/scripts/scdblfinder.R` calls it (read at the pipeline's current checkout, read-only): `library("Seurat")`, `library("scDblFinder")`, the option, `as.SingleCellExperiment(seurat, assay = "RNA")`, the workflow's passive watch on `.xgbtrain`, `set.seed(12345)` and `scDblFinder(sce, BPPARAM = SerialParam())`; then the same call after the same `set.seed(12345)` with `returnType = "table"`, for the whole table. One place: [`validation/R/lib/scdblfinder.R`](../../validation/R/lib/scdblfinder.R). The table call gives the same calls, scores and threshold as the workflow's call on every run (`summary.json`).
+
+**Outputs** (plain files, doubles as `%.17g`): `cells.tsv` (each cell's `scDblFinder.class`, `.score`, `.weighted`, `.cxds_score`), `table.tsv` (every row, the artificial doublets included), `selected_features.tsv`, the messages and warnings, `summary.json` (a deterministic `result` with the threshold, the counts and each round's exclusions and training rows, and the run's timings, memory and fingerprint). The instrumented runs add `stages/` ([`lib/scdblfinder_hooks.R`](../../validation/R/lib/scdblfinder_hooks.R) lists every file): Q1 the ks and the selected rows; Q2 the parents, the pairs, the halved set, the Poisson values (their digests at level light); Q3 cxds's rows, `obs`, `S` and scores; Q4 the PCA input, irlba's centre and its `d`, `u`, `v`, and the 20 PCs; Q5 every neighbour and distance and the kNN table; Q6 every row's training features, and per training call the excluded rows, labels, folds, the boosters' parameters as set, every fold's evaluation, the CV boosters' and the final model's dumps, JSON and configurations; Q7 each thresholding's scores and result; Q8 the final table; and `.Random.seed` at every checkpoint of D2.
+
+**Objects.** Tier P is PLAN D4's table. The inputs are scRust's own exports of the RNA counts, made by M2 and M7 (`data/doubletfinder/<object>/input/`); nothing was read from the pipeline's `results/`.
+
+| object | tier | cells | features | selected | artificial | excluded per round | training rows | threshold | doublets |
+|---|---|---|---|---|---|---|---|---|---|
+| soupx_tenx_test | T | 300 | 2,000 | 1,352 | 1,496 | 11, 16, 22 | 1785, 1780, 1774 | 0.88739689722337023 | 19 |
+| soupx_emptydrops_test | T | 267 | 2,000 | 1,352 | 1,497 | 8, 13, 17 | 1756, 1751, 1747 | 0.76399114297375137 | 18 |
+| decontx_raw_tenx_test | T | 300 | 2,000 | 1,352 | 1,496 | 8, 16, 20 | 1788, 1780, 1776 | 0.9236951476261136 | 18 |
+| decontx_raw_emptydrops_test | T | 267 | 2,000 | 1,352 | 1,497 | 7, 8, 11 | 1757, 1756, 1753 | 0.92665069494412267 | 10 |
+| cellbender_fromraw_test | T | 278 | 2,000 | 1,352 | 1,497 | 12, 17, 16 | 1763, 1758, 1759 | 0.81762834683943131 | 19 |
+| soupx_tenx_SRR18256555 | P | 3,108 | 32,285 | 1,352 | 2,485 | 330, 332, 331 | 5263, 5261, 5262 | 0.507809316195592 | 160 |
+| soupx_tenx_10xmousebrain | P | 11,831 | 32,285 | 1,352 | 9,465 | 1680, 1642, 1642 | 19616, 19654, 19654 | 0.42718170323549648 | 1,079 |
+| soupx_emptydrops_4500871lane | P | 26,598 | 32,285 | 1,352 | 21,279 | 3793, 4495, 4022 | 44084, 43382, 43855 | 0.17884301789236745 | 2,897 |
+| soupx_emptydrops_sscovelli | P | 79,409 | 28,754 | 1,352 | 25,000 | 23334, 23733, 21550 | 81075, 80676, 82859 | 0.00010696331036034356 | 20,469 |
+| cellbender_fromraw_ghirsutum2 | P | 59,323 | 99,452 | 1,352 | 25,000 | 14134, 14300, 14353 | 70189, 70023, 69970 | 0.00017307027171223962 | 15,421 |
+
+Identical in both profiles and at 8 CPUs, except as the floor notes (scores in the last bits on two objects; no call or threshold changes). Every training call trained: the RNA route has no empty-training round on tier T (the SCT route does, D1 step 7). The size-dependent paths of D4 are all reached: 4500871lane's `e` has 47,877 columns (normalised); sscovelli's 104,409 and ghirsutum2's 84,323 (raw counts, the 25,000 cap, pairs drawn without replacement).
+
+**The two largest objects.** On sscovelli and ghirsutum2 the fixed call removes about a quarter of the cells (20,469 of 79,409; 15,421 of 59,323): the threshold is about 1e-4 and the log says `Threshold found:0`. This is R's own result, logged with scDblFinder's warning about very large numbers of cells: its expected doublet rate grows with the cell count (0.008 per 1,000 cells, so 0.64 and 0.47 here), and the threshold's optimisation then accepts almost every score. The port reproduces it as it is. Whether the workflow should pass `samples`, `dbr` or a cap for such objects is a question for the workflow, not for scRust.
+
+**Profiles (A5b).** *Portable*: `OPENBLAS_CORETYPE=Haswell`. *Production*: `OPENBLAS_CORETYPE=auto` before `env.sh`, which unsets it, so OpenBLAS detects the CPU; every production run reported `SapphireRapids`. All runs on `sapphire` nodes (Xeon Platinum 8480CL or 8480+). Each job checked the kernel with `scrust fingerprint` before running.
+
+### The input
+
+The reference input is built from the export directory: `mtx_read_10x()` gives back the RNA counts layer's dgCMatrix exactly (M2's export verified the round trip bitwise), wrapped as `SingleCellExperiment(list(counts = m))`. On this path scDblFinder reads only `counts(sce)`, its dimnames and the number of columns. Two checks on the five tier-T objects, in both profiles, through sbatch ([`scdblfinder_input_check.R`](../../validation/R/scdblfinder_input_check.R); mode `inputcheck` of [`m18_scdblfinder.sbatch`](../../validation/slurm/m18_scdblfinder.sbatch)), reading the workflow's test objects from `tests/reference_outputs/testdata/results/` in the pipeline repository (tracked by git, unchanged since 2026-11-06, outside what the production rerun writes):
+
+1. **Bitwise.** `counts(as.SingleCellExperiment(seurat, assay = "RNA"))` against the export's matrix: same class (dgCMatrix), same cells and features in the same order, identical `i`, `p` and `x` (the stored entries, explicit zeros included: 2,686 on soupx_tenx_test, 809 on soupx_emptydrops_test), `identical()`; again after scDblFinder's own input step, `.checkSCE()`, on both. The workflow's SCE has the RNA counts as its main experiment and no alternative experiments.
+2. **End to end.** The reference script run on the `.rds` itself, through the workflow's conversion (`rds_direct-*`), against the run on the export: every output byte-identical, the final `.Random.seed` included, 10 of 10.
+
+The tier-P inputs are the same exports of the same layer (M2, M7), so 1 and 2 carry over. That the rerun's RNA counts equal these exports is checked after the rerun.
+
+### The xgboost harness
+
+[`validation/xgb_harness/`](../../validation/xgb_harness/README.md): xgboost 3.2.0.1 built from the R package's own sources by its own `./configure` and the R env's `Makeconf`, through `R CMD make` with the C++17 variables R CMD INSTALL passes (every compile line in `data/scdblfinder/xgb_harness/build/build.log`). The R glue is left out, `xgboost_custom.cc` is replaced by the same definitions without R, and one read-only observer call in `Learner::UpdateOneIter` dumps the gradients and margins. A C++ driver makes the same C calls as the R package's glue, in the same order, for R's call: `xgb.cv`'s dense DMatrix (column-major, missing NaN, the column names as feature names), its slices, the five boosters with R's parameters as R set them (the instrumented run records them), round by round `UpdateOneIter` and `EvalOneIter` per fold; `xgboost()`'s DMatrix, booster, parameters and the feature names copied to it; `predict()` on every row. [`compare_xgb_harness.R`](../../validation/R/compare_xgb_harness.R) compares each replay with R's dumps.
+
+**Result: 60 of 60 training calls reproduced exactly** (`<run>/harness/compare.tsv`): every CV booster's trees (xgb.dump with stats, and the JSON model) byte for byte; every fold's train and test logloss of every round, as R parses the C++ strings; the configurations (as R records them, through `jsonlite`); the final model, byte for byte; and the predictions on every row bitwise against the score R handed to the next thresholding. The harness also writes every gradient and margin of every round (`gradients.bin`), for M22. The installed R package was built by conda-forge with gcc 14.3.0 and the harness with the R env's gcc 16.2.0; nothing of that reaches the models.
+
+### The R-vs-R floor
+
+Settled as measurements in `[scdblfinder.floor.kernel]` and `[scdblfinder.floor.threads]`. Per-object, per-file tables: `data/scdblfinder/compare/m18/<object>/` ([`m18_compare.sh`](../../validation/slurm/m18_compare.sh), [`m18_compare_runs.py`](../../validation/python/m18_compare_runs.py), [`m18_tree_floor.py`](../../validation/python/m18_tree_floor.py)).
+
+**Kernels** (Haswell against SapphireRapids, same CPU type, one CPU, all ten objects):
+- **Identical:** Q1 (the ks, the selected features), Q2 (the parents, the pairs, the halved set, every Poisson value), Q3 (cxds: the rows, `obs`, `S`, the scores), every `.Random.seed` checkpoint (so irlba's draw count), every training call's exclusions, labels, folds and number of rounds, the kNN neighbour lists, and **every threshold and call**.
+- **Q4** (irlba, through BLAS): `d` within 1.8e-10 (max_rel 1.3e-14), the PCs within 4.1e-10 after aligning signs; 2 to 8 of the 20 PCs change sign per object.
+- **Q5:** identical on nine objects. On ghirsutum2, 68 Annoy distances (floats) move by one float step (at most 9.6e-7), so `weighted` of 19 real cells (22 rows) moves by at most 7.7e-10.
+- **Q6:** the trees are the same model up to the PCs' signs on nine objects: a split on a flipped PC has the negated threshold and its children swapped, and every node's gain, cover and leaf value is identical. On soupx_emptydrops_4500871lane the trees keep their structure, but 1 to 3 split thresholds per booster move (a split point between two PC values that moved in the last bits), so 289 of 2,870 trees differ in gains, covers or leaf values. Rounds 2 and 3's CV evaluations then differ (up to 4.9e-5 relative in the evaluation log) without changing the rounds chosen.
+- **Q8:** 4500871lane's final scores move for 3,593 rows (3,183 real cells) by at most 1.2e-7; its threshold and calls do not change.
+
+So, as in Steps 1 and 2, only the PCA depends on BLAS, and its last bits reach later stages only on the two objects named. End-to-end exactness needs the reference's kernel (Q8's criterion, D5).
+
+**Threads** (D2): R's direct runs at 1 and 8 CPUs, production profile, all ten objects (tier T also portable): every output identical, byte for byte. The harness replaying the 1-CPU runs' training calls at 8 threads (`<run>/harness-c8/`): every tree and prediction identical to R's on all 60 calls. Only the CV evaluations, xgboost's per-thread sums of the logloss, differ in the last bits, as R parses them on 4500871lane alone (45 to 75 of 1,400 to 1,830 values per call, at most 8.1e-16 relative). So ColMaker's trees did not depend on the thread count on these objects, and R's 8-CPU runs chose the same rounds.
+
+**CPU types:** not measured in M18. Every run, like all 150 production jobs, ran on Sapphire Rapids.
+
+### Memory and time
+
+The workflow's call alone (`summary.json`: wall time around `scDblFinder()`, and the process's peak RSS when it returned), production profile; the job's maximum RSS and wall time from `/usr/bin/time -v` (it includes R's start, loading Seurat and scDblFinder, reading the export, and the table call).
+
+| object | call, 1 CPU (s) | call, 8 CPUs (s) | table call, 1 CPU (s) | RSS before the call (GiB) | peak RSS after the call (GiB) | job's max RSS (GiB) | job's wall (s) |
+|---|---|---|---|---|---|---|---|
+| soupx_tenx_test | 4.2 | 3.2 | 3.7 | 1.03 | 1.14 | 1.18 | 25 |
+| soupx_emptydrops_test | 4.1 | 3.0 | 3.7 | 1.02 | 1.14 | 1.19 | 25 |
+| decontx_raw_tenx_test | 4.5 | 3.0 | 3.7 | 1.03 | 1.13 | 1.18 | 29 |
+| decontx_raw_emptydrops_test | 5.6 | 39.7 | 4.5 | 1.03 | 1.13 | 1.18 | 41 |
+| cellbender_fromraw_test | 5.7 | 3.3 | 4.5 | 1.03 | 1.13 | 1.19 | 41 |
+| soupx_tenx_SRR18256555 | 14.7 | 7.6 | 13.0 | 1.18 | 1.35 | 1.42 | 49 |
+| soupx_tenx_10xmousebrain | 70.0 | 39.2 | 68.3 | 2.76 | 3.26 | 3.65 | 176 |
+| soupx_emptydrops_4500871lane | 284.7 | 102.5 | 275.7 | 2.82 | 4.08 | 4.54 | 609 |
+| soupx_emptydrops_sscovelli | 282.9 | 189.0 | 285.6 | 4.22 | 5.82 | 6.02 | 627 |
+| cellbender_fromraw_ghirsutum2 | 230.3 | 156.8 | 229.4 | 4.59 | 5.29 | 5.35 | 515 |
+
+scDblFinder itself needs at most about 1.6 GiB above what R holds before the call (the session with Seurat and scDblFinder loaded and the input counts), and at most 6.0 GiB in all, on the largest objects. The workflow's jobs peaked at 86 GiB (PLAN, Context), so nearly all of that peak is the Seurat processing around the tool: reading the object, the re-clustering of the singlets. The 8-CPU call is faster because xgboost uses the CPUs (R passes `detectCores()` to the final fit and nothing to `xgb.cv`). decontx_raw_emptydrops_test's 8-CPU call (39.7 s) is an outlier of that one job; its outputs are identical. The production jobs ran with one CPU (D2).
+
+### Deferred until the workflow's rerun
+
+The production rerun (started 2026-12-03) rewrites the pipeline's `results/` and logs until at least the evening of 2026-12-04. These parts of M18 read them and are left:
+- the SCT-route interim check: direct runs of the call from before the fix on T and P, each reproducing its saved singlets and logged numbers (D6's "done when");
+- `validation/scdblfinder_panel.tsv`, from the production logs and sacct;
+- `export_scdblfinder.R` and the export of the 150 saved outputs;
+- the check that the rerun's RNA counts equal the exports used here.
+
+No `.rds` or log under the pipeline's `results/` or `logs/` was read for this part.
+
+### Notes for later milestones
+
+- **NaN in `weighted` (M21, M22):** on cellbender_fromraw_test, 71 rows of the table (rows 25, 50, 75, ..., real cells and artificial doublets alike) have `weighted = NaN` in R, in every run. `.evaluateKNN` computes `dw <- sqrt(max(k) - seq_len(max(k))) * 1/knn$distance`, which recycles the length-`kmax` vector down the n × `kmax` distance matrix column by column (R's recycling, not one weight per neighbour rank). Here n = 1,775 = 71 × 25 = 71 × `kmax`, so the zero weight (`sqrt(0)`) falls on the same rows in every column, their row sums are 0 and `dw / rowSums(dw)` is 0/0. On every other object the weights are recycled too, so the port must copy this recycling, and xgboost's default directions for the NaN values.
+- **Messages:** one of scDblFinder's warnings ends in `TRUE` (`warning(..., immediate=TRUE)`, where `immediate` is not `warning()`'s argument, so it is pasted into the message); `messages.tsv` keeps R's text as it is.
+- **Fixtures for `cargo test`:** none committed yet; the tier-T stage dumps (about 18 MB per run at level full, most of it the models and the PCA input) are the candidates, cut down, when M19-M23 need them.

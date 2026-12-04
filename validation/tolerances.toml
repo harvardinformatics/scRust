@@ -1114,3 +1114,74 @@ measured_m13 = [
   { object = "cellbender_fromraw_ghirsutum2", side = "Rust", threads = 1, export = false, wall_s = 286.7, sctransform_s = 174.2, pca_s = 40.2, neighbors_s = 13.8, cluster_s = 9.4, silhouette_s = 1.09, purity_s = 38.422, manifest_s = 0.19, peak_rss_gib = 2.65 },
   { object = "cellbender_fromraw_ghirsutum2", side = "Rust", threads = 32, export = false, wall_s = 44.0, sctransform_s = 13.3, pca_s = 5.3, neighbors_s = 4.1, cluster_s = 9.3, silhouette_s = 1.09, purity_s = 1.290, manifest_s = 0.14, peak_rss_gib = 2.69 },
 ]
+
+# ---------------------------------------------------------------------------------------------
+# Step 3, scDblFinder (docs/PLAN.md Part D). Milestone M18, the RNA route (the fixed workflow's
+# call, as.SingleCellExperiment(seurat, assay = "RNA")): measurements on the five tier-T and five
+# tier-P objects (docs/validation/scdblfinder.md, M18). The stage criteria (D5) are settled at
+# their milestones; the SCT route's interim check is measured after the workflow's rerun.
+
+# The instrumented runs' hooks are passive: every output of each instrumented run equals the
+# direct run's of the same profile, byte for byte (cells.tsv, table.tsv, selected_features.tsv,
+# the messages, summary.json's result with the final .Random.seed's digest), 20 of 20 pairs.
+[scdblfinder.instrumented]
+criterion = "identical"
+pairs = 20
+
+# The RNA input built from scRust's exports (M2, M7) is the workflow's: on the five tier-T objects
+# counts(as.SingleCellExperiment(seurat, assay = "RNA")) equals the export's dgCMatrix bitwise
+# (cells, features, i, p, x with its explicit zeros), before and after scDblFinder's .checkSCE,
+# and scDblFinder run on the workflow's object gives byte-identical outputs, in both profiles.
+[scdblfinder.input_equivalence]
+criterion = "identical"
+objects = 5
+profiles = ["portable", "production"]
+
+# Q6's oracle: the xgboost harness (validation/xgb_harness/) replays each training call of every
+# instrumented run on R's own feature matrix, labels, folds and parameters, at R's thread count
+# (one CPU): every CV booster's and the final model's dump and JSON byte for byte, the
+# configurations, every fold's evaluation of every round as R parses it, and the predictions
+# bitwise, equal to R's on all 60 training calls (10 objects, 2 profiles, 3 rounds).
+[scdblfinder.Q6_harness]
+criterion = "exact"
+training_calls = 60
+
+# Different kernels, same CPU type: Haswell against SapphireRapids (the production profile, by
+# detection) on Sapphire Rapids, instrumented and direct runs at one CPU, all ten objects. Maxima
+# over the objects; PCs and irlba's u and v compared after aligning each component's sign (irlba's
+# signs flip between kernels: 2 to 8 of the 20 PCs per object). Identical across kernels: Q1 (the
+# features, the ks), Q2 (the parents, pairs, halved set and every Poisson value), Q3 (cxds),
+# every RNG checkpoint (so irlba's draw count) and every training call's excluded rows, labels and
+# folds; the kNN neighbour lists on all ten objects; the thresholds and every call on all ten.
+# The trees are the same up to the PCs' signs (a split on a flipped PC has the negated threshold
+# and its children swapped; validation/python/m18_tree_floor.py) on nine objects.
+#   - soupx_emptydrops_4500871lane: the same tree structures; 1 to 3 split thresholds per booster
+#     differ (split points between PC values that moved in the last bits), so 289 of 2,870 trees
+#     differ in gains, covers or leaf values; rounds 2 and 3's CV evaluations differ (max_rel
+#     4.9e-5 in the evaluation log) without changing nrounds, and the final scores of 3,593 rows
+#     (3,183 real cells) differ by at most 1.2e-7; the threshold and every call are identical;
+#   - cellbender_fromraw_ghirsutum2: 68 Annoy distances (floats) differ by one float step
+#     (<= 9.6e-7), so `weighted` of 19 real cells (22 rows) by <= 7.7e-10; the trees, scores and
+#     calls are identical.
+[scdblfinder.floor.kernel]
+Q4_irlba_d = { max_abs = 1.8e-10, max_rel = 1.3e-14 }
+Q4_pca = { max_abs = 4.1e-10, max_rel = 4.7e-7, sign_flips = true }
+Q5_knn_distance = { values_differing = 68, max_abs = 9.6e-7, objects = 1 }
+Q5_weighted = { rows_differing = 22, max_abs = 7.7e-10, objects = 1 }
+Q6_trees = { identical_up_to_pc_signs_objects = 9, trees_differing = 289, objects = 1 }
+Q8_score = { rows_differing = 3593, max_abs = 1.2e-7, max_rel = 2.0e-6, objects = 1 }
+Q8_calls = "identical"
+Q8_threshold = "identical"
+
+# Threads (D2): R's runs at 1 and 8 CPUs (the production profile, all ten objects; on tier T the
+# portable profile too): every output identical byte for byte. The harness replaying the 1-CPU
+# runs' training calls at 8 threads: every tree and prediction identical to R's; the CV
+# evaluations (xgboost's per-thread sums of the logloss), as R parses them, differ in the last
+# bits on one object (soupx_emptydrops_4500871lane: 45 to 75 of 1,400-1,830 values per call,
+# max_rel 8.1e-16; one more C++ string differs on ghirsutum2 and parses to the same double), and
+# R's 8-CPU runs choose the same rounds.
+[scdblfinder.floor.threads]
+outputs = "identical"
+trees = "identical"
+predictions = "identical"
+cv_evaluation = { max_rel = 8.1e-16, objects = 1 }

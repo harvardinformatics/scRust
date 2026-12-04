@@ -226,6 +226,18 @@ removing the markers gives back each source byte for byte, and
 validation/benchmark/workflow/SOURCES.tsv records each source's git blob and
 SHA-256.
 
+The xgboost harness, validation/xgb_harness/ (milestone M18), builds xgboost
+3.2.0.1's R package sources (Copyright XGBoost contributors, Apache-2.0,
+third_party/licenses/Apache-2.0.txt; fetched by third_party/fetch_sources.sh,
+xgboost_3.2.0.1.tar.gz in third_party/SHA256SUMS) as a validation oracle, not
+part of scrust. harness_custom.cc adapts the package's src/xgboost_custom.cc
+(messages to stderr instead of R's console, the C library's isnan and lgamma
+instead of R's), and build.sh inserts one read-only observer call into a build
+copy of src/src/learner.cc; harness.cc drives xgboost's C API in the order of
+the package's src/xgboost_R.cc.
+BiocParallel 1.44.0 (GPL-2 | GPL-3 | BSL-1.0) is fetched as a reading reference for
+scDblFinder's code path (third_party/SHA256SUMS); nothing of it is ported.
+
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with

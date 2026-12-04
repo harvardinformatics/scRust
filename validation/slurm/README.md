@@ -149,3 +149,13 @@ Results: [`docs/validation/clustering.md`](../../docs/validation/clustering.md) 
 - [`m15_manifest.sh`](m15_manifest.sh) `<label> <cargo tests job> <loader tests job>`: the manifest's section; [`../python/report_m15.py`](../python/report_m15.py) `<label> [--tsv <file>]`: the report's tables (plain files; a login node is enough).
 
 The benchmark's harness is in [`../benchmark/`](../benchmark/README.md) since M15 (`docs/benchmarks.md`).
+
+## scDblFinder's reference data (M18, the RNA route)
+
+Results: [`docs/validation/scdblfinder.md`](../../docs/validation/scdblfinder.md) (M18). Outputs in `data/scdblfinder/<object>/runs/<mode>-<profile>-c<cpus>/`.
+
+- [`m18_scdblfinder.sbatch`](m18_scdblfinder.sbatch) `<portable|production> <direct|instrumented|inputcheck> <object>...`: the reference runs (`../R/reference_scdblfinder.R`, `../R/instrumented_scdblfinder.R`) and, on tier T, the input check (`../R/scdblfinder_input_check.R`, then the direct run on the workflow's test `.rds` as `rds_direct-*`). Checks the OpenBLAS kernel of the profile before running.
+- [`m18_submit.sh`](m18_submit.sh) `<profile> <mode> <cpus> <T|P|object>...`: submits it once per object with the memory and time of [`../scdblfinder_datasets.tsv`](../scdblfinder_datasets.tsv) (1.5 times for instrumented runs).
+- [`m18_xgb_harness.sbatch`](m18_xgb_harness.sbatch) `build` (with `--cpus-per-task=8`), or `run <instrumented run dir>...`: builds the xgboost harness ([`../xgb_harness/build.sh`](../xgb_harness/build.sh)) into `data/scdblfinder/xgb_harness/build/`, or replays every training call of each instrumented run and compares it with R's (`../R/compare_xgb_harness.R`), into `<run>/harness/` (`HARNESS_TAG=harness-c8` with 8 CPUs: the same replay at 8 threads, `<run>/harness-c8/`).
+- [`m18_compare.sh`](m18_compare.sh) `<T|P|object>...`: the comparisons of runs ([`../python/m18_compare_runs.py`](../python/m18_compare_runs.py)): instrumented against direct, the `.rds` route against the export, the two kernels (outputs, and stage by stage), 1 against 8 CPUs; into `data/scdblfinder/compare/m18/`. The trees of the two kernels up to the PCs' signs: [`../python/m18_tree_floor.py`](../python/m18_tree_floor.py). Plain files; a login node is enough.
+- [`../python/m18_report.py`](../python/m18_report.py) and [`../python/m18_manifest.py`](../python/m18_manifest.py): the report's table (`docs/validation/scdblfinder_m18.tsv`) and the manifest's section.
