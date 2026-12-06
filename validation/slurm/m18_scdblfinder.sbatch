@@ -12,6 +12,9 @@
 #                 read from the pipeline's tests/reference_outputs/, which git tracks and the
 #                 production rerun does not write), then reference_scdblfinder.R on the .rds
 #                 itself (run dir rds_direct-...), whose outputs must equal the direct run's
+#   sct_direct    tier T only: reference_scdblfinder.R --route sct on the same test object (run dir
+#                 sct_direct-...): the call as the workflow made it before its fix (the SCT assay),
+#                 for the SCT route's interim check against the test references saved before the fix
 # Profiles (A5b): portable = OPENBLAS_CORETYPE=Haswell (env.sh's default); production =
 # OPENBLAS_CORETYPE=auto (env.sh unsets it, so OpenBLAS detects the CPU), Sapphire Rapids nodes.
 # The job checks the kernel OpenBLAS reports and stops if it is not the profile's.
@@ -43,8 +46,8 @@ case $profile in
     *) echo "profile must be portable or production" >&2; exit 2 ;;
 esac
 case $mode in
-    direct|instrumented|inputcheck) ;;
-    *) echo "mode must be direct, instrumented or inputcheck" >&2; exit 2 ;;
+    direct|instrumented|inputcheck|sct_direct) ;;
+    *) echo "mode must be direct, instrumented, inputcheck or sct_direct" >&2; exit 2 ;;
 esac
 source ./env.sh
 export SCRUST_PROFILE=$profile
@@ -103,6 +106,16 @@ for obj in "$@"; do
                 --out "$partial/input_check.json"
             /usr/bin/time -v -o "$partial/time_v.txt" "${RSCRIPT[@]}" validation/R/reference_scdblfinder.R \
                 --input "$PIPE/$rds" --out "$partial"
+            mv "$partial" "$out"
+            ;;
+        sct_direct)
+            [ "$tier" = T ] && [ "$rds" != - ] || { echo "sct_direct is for tier-T objects only" >&2; exit 2; }
+            case $rds in tests/reference_outputs/*) ;; *) echo "refusing to read $rds" >&2; exit 2 ;; esac
+            out=$base/sct_direct-$profile-c$cpus
+            start_run "$out"
+            echo "== $obj sct_direct $profile c$cpus -> $out"
+            /usr/bin/time -v -o "$partial/time_v.txt" "${RSCRIPT[@]}" validation/R/reference_scdblfinder.R \
+                --input "$PIPE/$rds" --out "$partial" --route sct
             mv "$partial" "$out"
             ;;
     esac
