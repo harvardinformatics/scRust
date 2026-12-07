@@ -1232,3 +1232,29 @@ logged_numbers = "not saved"
 #     as.numeric() of those strings.
 [scdblfinder.Q0]
 criterion = "exact"
+
+# Q1-Q4, the front half (D5; milestone M20): crates/scdblfinder, against M18's instrumented runs (RNA
+# route, tiers T and P) and M20's SCT-route instrumented runs (tier T only, the user's option A of
+# 2026-12-07), chained from the input counts and each stage also teacher-forced
+# (crates/scdblfinder/tests/q123_tier_t.rs, q4_tier_t.rs; tier P through
+# validation/slurm/m20_tier_p.sbatch). Q1-Q3 use no BLAS: exact against both profiles' runs.
+# Q1: the ks and the selected rows, in order.
+[scdblfinder.Q1]
+criterion = "exact"
+
+# Q2: the library sizes, the parents, the pairs, the halved set, every Poisson value (R's digests of
+# the doublets' slots, and of the values before rpois), and .Random.seed after; rpois from a fresh
+# process's state.
+[scdblfinder.Q2]
+criterion = "exact"
+
+# Q3: e (R's digests of its slots), lsizes, nfeatures, nAbove2, binThresh, the rows used, ps, obs,
+# S and the cxds scores.
+[scdblfinder.Q3]
+criterion = "exact"
+
+# Q4: doNorm and e as given to the PCA (R's digest), the centre, irlba's d, u, v, iterations and
+# products, the PCs, and .Random.seed after irlba: exact under the run's own OpenBLAS kernel (A5b;
+# both reference kernels). Across kernels see [scdblfinder.floor.kernel] (M18).
+[scdblfinder.Q4]
+criterion = "exact under the reference's kernel"

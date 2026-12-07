@@ -160,3 +160,52 @@ M19 adds to `rcompat` the primitives the port needs beyond Steps 1 and 2 (PLAN D
 - **`generate_canonical` and the compilers.** The installed xgboost (`libxgboost.so` and the R package's `xgboost.so`) was compiled by conda-forge's GCC 14.3, whose libstdc++ has `generate_canonical`'s definition before P0952. GCC 16, the R env's compiler, which built M18's harness, defines it anew by default (the old one is kept under `_GLIBCXX_USE_OLD_GENERATE_CANONICAL`). The port follows the old definition, and the vectors come from a build with that macro. For `mt19937` and `double` the two definitions gave the same 25,000 values, so M18's harness is not affected.
 - **TOMS 708's coverage.** The vectors reach `bpser`, `bfrac`, `basym`, `bup` (the L140 path) and `bgrat`; cxds2's own calls go almost all through `bfrac` (16,150 of 16,785) and `basym` (561). `fpser` and `apser` (and through them `psi`) are ported but not reached: `pbinom` calls `bratio` with both shape parameters at least 1, so they cannot be.
 - **Fixtures and recipes:** in `validation/manifest.toml` (`milestone = "M19"`). The C++ vectors are built with the R env's g++ 16.2.0 and libstdc++ on a login node, in seconds; the R vectors read no `.rds`.
+
+## M20: the front half (Q1-Q4)
+
+M20 ports scDblFinder's path from the counts to the PCA (PLAN D1 steps 0-5) into a new library crate, [`crates/scdblfinder`](../../crates/scdblfinder/src/lib.rs), and generalises `pca`'s irlba to the sparse, implicitly centred matrix scDblFinder hands it. Everything is checked against R's instrumented runs: chained from the input counts ([`q123_tier_t.rs`](../../crates/scdblfinder/tests/q123_tier_t.rs)), and Q4 also teacher-forced on R's own `e` ([`q4_tier_t.rs`](../../crates/scdblfinder/tests/q4_tier_t.rs)). Tier P runs on a compute node ([`m20_tier_p.sbatch`](../../validation/slurm/m20_tier_p.sbatch), once per kernel).
+
+### Outcome
+
+| Stage | Port | Result |
+|---|---|---|
+| Q1 | `.checkSCE`, `.defaultKnnKs`, `selFeatures` (`features.rs`) | **exact** on all 30 runs: the ks and the selected rows |
+| Q2 | `getArtificialDoublets`, `createDoublets` (`doublets.rs`) | **exact** on all 30: library sizes, parents, pairs, the halved set, the values before `rpois` and every Poisson value (R's digests), `.Random.seed` after |
+| Q3 | `e`, its sizes, `cxds2` (`cxds.rs`) | **exact** on all 30: `e` (digests), `lsizes`, `nfeatures`, `nAbove2`, `binThresh`, the rows used, `ps`, `obs`, `S`, the scores |
+| Q4 | `.defaultProcessing`: scuttle's normalisation, BiocSingular's centre, irlba with implicit centring on the sparse matrix, the PCs (`processing.rs`, `pca/src/sparse.rs`) | **exact under each run's own kernel**, all 30 (15 under Haswell, 15 under SapphireRapids): `doNorm`, `e` as given to the PCA (digest), the centre, `d`, `u`, `v`, the iterations and products, the PCs, `.Random.seed` after; also teacher-forced on tier T, and at 3 threads |
+
+The 30 runs:
+- tier T's five objects, both routes, both profiles (20). The SCT route's runs are new: the user chose on 2026-12-07 to make its instrumented runs on tier T (`sct_instrumented-*`, [`instrumented_scdblfinder.R`](../../validation/R/instrumented_scdblfinder.R) `--route sct`). Their outputs equal the SCT direct runs' byte for byte in all 10 pairs, so the hooks are passive there too.
+- tier P's five objects, RNA route, both profiles (10).
+
+`cargo test --workspace` passes in debug and release with no warnings.
+
+### What the stages reach
+
+| Object (RNA route) | `e` | stored | `binThresh` | cxds2's branch | `doNorm` | irlba iterations / products |
+|---|---|---|---|---|---|---|
+| soupx_tenx_test | 1,352 x 1,796 | 21% | 1 | hvg | yes | 25 / 206 |
+| soupx_tenx_SRR18256555 | 1,352 x 5,593 | 34% | 1 | hvg | yes | 14 / 140 |
+| soupx_tenx_10xmousebrain | 1,352 x 21,296 | 79% | 2 | **density** (the 500 sparsest rows, a raised threshold) | yes | 10 / 116 |
+| soupx_emptydrops_4500871lane | 1,352 x 47,877 | 38% | 1 | hvg | yes | 24 / 200 |
+| soupx_emptydrops_sscovelli | 1,352 x 104,409 | 24% | 1 | hvg | **no** (raw counts) | 5 / 86 |
+| cellbender_fromraw_ghirsutum2 | 1,352 x 84,323 | 35% | 1 | hvg | **no** | 7 / 98 |
+
+On the SCT route the input has 782-821 rows (SCTransform's model genes), so `selFeatures` is not called and every row is used. sscovelli and ghirsutum2 draw their pairs without replacement, the path only they reach.
+
+### What the port had to copy
+
+- **Matrix's arithmetic drops zero results.** The sum of two cells' counts keeps only non-zero sums, so an explicit zero of a SoupX input, added to a missing entry, disappears (soupx_tenx_test: 483,602 entries stored, not the 498,912 of the union of the two patterns). The resampled columns keep only non-zero Poisson values. Explicit zeros of the input stay in `e` and count in cxds2's density test.
+- **Subsetting re-sorts.** `sce[sel_features, ]` puts the rows in the selected order and re-sorts each column's entries by their new row.
+- **Margin sums** (Matrix's `Csparse_colsum` and `Csparse_rowsum`): double, in stored order. `rowMeans` divides afterwards, so the selection's order is the row sums'.
+- **Normalisation** (scuttle 1.20.0): size factors `colSums / mean`, centred again by their mean (R's `mean`), then `log1p(x / sf) / log(2)` on the stored values.
+- **The centre** (BiocSingular's `compute_center` through tatami): each feature's stored values summed in order over the cells, divided by the number of cells.
+- **The sparse products** (Matrix's `R_sparse_matmult`, CHOLMOD's `cholmod_sdmult`, no BLAS): `A %*% v` scatters column by column; `w %*% A` takes one dot product per column. irlba's centring follows each (`- t(center) %*% v`, an OpenBLAS `dgemv`; `- sum(w) * center`, R's long-double `sum`). Its other products stay the OpenBLAS calls of the dense port.
+- **`rpois` from a fresh state** reproduces every run, so nothing in the reference processes calls `rpois` before scDblFinder (M19's open point).
+
+### Notes
+
+- **The SCT route's input.** The port's SCT route starts from the counts R hands scDblFinder (`stages/q0_input`). Those are SCTransform's corrected counts, which Step 2 already reproduces from the RNA counts (K10, M13; all 840 saved objects, M17). The chained check, from the RNA counts through the cluster crate's `correct()`, belongs to M23's command.
+- **Fixtures.** The tests read `data/scdblfinder/` and skip without it, as Step 2's tier-T tests read `data/clustering/`. No new fixtures are committed: tier T's stage dumps (about 6 MB per object at level full) would add to a fixture directory that is already over the budget AGENTS.md sets (about 29 MB).
+- **Records:** `[scdblfinder.Q1]` to `[scdblfinder.Q4]` in `validation/tolerances.toml`; the manifest's M20 section (the SCT-route runs and their comparisons, the tier-P test logs; [`m20_manifest.py`](../../validation/python/m20_manifest.py)); NOTICE.
+
