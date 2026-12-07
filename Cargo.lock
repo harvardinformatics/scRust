@@ -63,6 +63,15 @@ name = "rcompat"
 version = "0.1.0"
 
 [[package]]
+name = "scdblfinder"
+version = "0.1.0"
+dependencies = [
+ "pca",
+ "rcompat",
+ "scio",
+]
+
+[[package]]
 name = "scio"
 version = "0.1.0"
 

@@ -242,14 +242,60 @@ fn convtests(bsz: usize, tol: f64, k_org: usize, d: &[f64], residuals: &[f64], k
     (false, k)
 }
 
+/// irlba's matrix `A` as its loop uses it: the two products, each followed by the implicit
+/// centring irlba applies right after it (when it is given a `center`), and what the checks and
+/// the tiny-problem path need.
+pub trait Operator {
+    /// `nrow(A)`
+    fn nrow(&self) -> usize;
+    /// `ncol(A)`
+    fn ncol(&self) -> usize;
+    /// `oknum(A)`: `okatomic` on the values (on `A@x` for a `Matrix`)
+    fn oknum(&self) -> bool;
+    /// The matrix the tiny-problem path gives `svd()` (`as.matrix(A)`, then `A - rep(1, NROW(A))
+    /// %*% t(center)` when centred), `m x n` column-major.
+    fn dense(&self) -> std::borrow::Cow<'_, [f64]>;
+    /// `W[, j] <- drop(mult(A, V[, j]))`, then (centred) `W[, j] - drop(cross(center, V[, j]))`.
+    fn av(&self, v: &[f64], out: &mut [f64]);
+    /// `F <- t(mult(W[, j], A, tx = TRUE))`, then (centred) `F - sum(W[, j]) * center`.
+    fn atw(&self, w: &[f64], out: &mut [f64]);
+}
+
+impl Operator for Products<'_> {
+    fn nrow(&self) -> usize {
+        self.m
+    }
+    fn ncol(&self) -> usize {
+        self.n
+    }
+    fn oknum(&self) -> bool {
+        // okatomic is TRUE for a single element, else every value must be finite
+        let a = self.a();
+        a.len() == 1 || a.iter().all(|v| v.is_finite())
+    }
+    fn dense(&self) -> std::borrow::Cow<'_, [f64]> {
+        std::borrow::Cow::Borrowed(self.a())
+    }
+    fn av(&self, v: &[f64], out: &mut [f64]) {
+        Products::av(self, v, out)
+    }
+    fn atw(&self, w: &[f64], out: &mut [f64]) {
+        Products::atw(self, w, out)
+    }
+}
+
 /// `irlba(A, nv)` with [`IrlbaParams`], `A` being `m x n` (`prod`); draws from `rng` exactly
 /// what R draws.
 pub fn irlba(prod: &Products, nv: usize, params: &IrlbaParams, rng: &mut RRng) -> Result<Irlba, PcaError> {
+    irlba_op(prod, nv, params, rng)
+}
+
+/// [`irlba`] on any [`Operator`]: a dense matrix ([`Products`]) or a sparse one with implicit
+/// centring ([`crate::sparse::SparseCentered`]).
+pub fn irlba_op<O: Operator + ?Sized>(prod: &O, nv: usize, params: &IrlbaParams, rng: &mut RRng) -> Result<Irlba, PcaError> {
     let err = |m: &str| Err(PcaError::Input(format!("irlba: {m}")));
-    let (m, n) = (prod.m, prod.n);
-    let a = prod.a();
-    // oknum(A): okatomic is TRUE for a single element, else every value must be finite
-    if a.len() != 1 && a.iter().any(|v| !v.is_finite()) {
+    let (m, n) = (prod.nrow(), prod.ncol());
+    if !prod.oknum() {
         return err("Data matrix A must contain finite, non-missing numeric (real or complex) values (atomic matrix- or Matrix-classed).");
     }
     if m.min(n) < 1 {
@@ -290,7 +336,8 @@ pub fn irlba(prod: &Products, nv: usize, params: &IrlbaParams, rng: &mut RRng) -
 
     // Tiny problem: R's svd() instead of the iteration
     if m.min(n) < 6 {
-        let s = blas::la_svd(a, m, n).map_err(|e| PcaError::Input(format!("irlba (svd): {e}")))?;
+        let a = prod.dense();
+        let s = blas::la_svd(&a, m, n).map_err(|e| PcaError::Input(format!("irlba (svd): {e}")))?;
         let np = s.np();
         let d = s.d[..k].to_vec();
         let u = s.u[..m * nu].to_vec();

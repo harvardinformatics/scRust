@@ -1,0 +1,16 @@
+//! scDblFinder 1.24.10's single-sample, cluster-free path, as the workflow's `scdblfinder.R` calls it
+//! (docs/PLAN.md Part D). Milestone M20: the front half, stages Q1-Q4 of D5.
+//!
+//! - [`features`] (Q1): the input checks, the ks, the selected features;
+//! - [`doublets`] (Q2): the artificial doublets (`getArtificialDoublets`, `createDoublets`);
+//! - [`cxds`] (Q3): the matrix `e`, its sizes, and `cxds2`;
+//! - [`processing`] (Q4): `.defaultProcessing`: scuttle's normalisation and scater's PCA (BiocSingular's
+//!   centre and irlba with implicit centring on the sparse matrix).
+//!
+//! Matrices are `scio::sparse::CscMatrix` in R's `dgCMatrix` layout (features x cells), every stored
+//! entry as R stores it: explicit zeros matter (cxds2's density test counts them).
+
+pub mod cxds;
+pub mod doublets;
+pub mod features;
+pub mod processing;

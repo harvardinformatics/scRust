@@ -1311,6 +1311,8 @@ Q2, Q3, Q5–Q7 are BLAS-free, so teacher-forced they are exact on any machine. 
 
 **Status (2026-12-07): M19 done** ([docs/validation/scdblfinder.md](validation/scdblfinder.md), M19): `rcompat` has `rpois` (with R's state between calls), `exp_rand`, `pbinom` through `pbeta` and TOMS 708's `bratio`, libstdc++'s `mt19937`, `generate_canonical` (before P0952, as GCC 14.3 built the installed xgboost) and `bernoulli_distribution`, and C++'s fixed output with 17 decimals; all exact against R's and libstdc++'s vectors, `pbinom` also on 16,785 of cxds2's own calls (`[scdblfinder.Q0]`).
 
+**Status (2026-12-07): M20 done** ([docs/validation/scdblfinder.md](validation/scdblfinder.md), M20): `crates/scdblfinder` ports Q1-Q4 (the features, the artificial doublets, cxds2, the normalisation and the sparse centred irlba PCA), exact on tier T (both routes; the SCT route's instrumented runs made for it on tier T, the user's option A of 2026-12-07) and tier P (RNA route), both profiles, Q4 under each run's own kernel (`[scdblfinder.Q1]`-`[scdblfinder.Q4]`).
+
 M19 and M21 need only M18; M20 needs M19; M22 needs M18 and M19; M23 needs M20–M22; M24 needs M23; M25 needs M24; M26 needs M23 (and M25 for the panel's numbers). As in Steps 1 and 2, the parts that use no BLAS (M21, M22) are checked first on R's own inputs, on any machine.
 
 **What belongs in Step 3, and what can follow:**

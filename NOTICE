@@ -255,6 +255,30 @@ scDblFinder's primitives in crates/rcompat (milestone M19) port:
   Its fixed-point output of doubles follows glibc's printf("%.*f") (exact
   decimal expansion, ties to even), written anew.
 
+crates/scdblfinder (milestone M20, the front half) and its additions to
+crates/pca port:
+
+- scDblFinder 1.24.10 (Pierre-Luc Germain, GPL-3): .checkSCE, .defaultKnnKs
+  and selFeatures (R/misc.R, R/scDblFinder.R), getArtificialDoublets and
+  createDoublets (R/getArtificialDoublets.R), cxds2 and .defaultProcessing
+  (R/misc.R), in crates/scdblfinder/src/{features,doublets,cxds,processing}.rs.
+- scuttle 1.20.0 (GPL-3): librarySizeFactors and normalizeCounts on a sparse
+  matrix (size factors centred to mean 1, log1p(x/sf)/log(2) on the stored
+  values), in crates/scdblfinder/src/processing.rs.
+- scater 1.38.1 (GPL-3) and BiocSingular 1.26.1 (GPL-3): calculatePCA,
+  runPCA and runIrlbaSVD as they reach irlba (work = nv + 7, the PCs as
+  sweep(u, 2, d, "*")), and BiocSingular's compute_center (through tatami,
+  MIT: column sums of the stored values over the cells), in
+  crates/scdblfinder/src/processing.rs and crates/pca/src/sparse.rs.
+- irlba 2.4.1 (GPL-3): its implicit centring (R/irlba.R), in
+  crates/pca/src/irlba.rs and sparse.rs.
+- Matrix 1.7-6 (GPL (>= 2)) and SuiteSparse's CHOLMOD (LGPL-2.1+, as Matrix
+  bundles it): the margin sums (src/sparse.c's Csparse_colsum and
+  Csparse_rowsum) and the products of a dgCMatrix and a dense vector
+  (R_sparse_matmult to cholmod_sdmult, both orientations), with their order
+  of summation, in crates/scdblfinder/src/features.rs, cxds.rs and
+  crates/pca/src/sparse.rs.
+
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with
