@@ -17,14 +17,17 @@
 //! vector, and in rare cases more vectors, from R's stream, so the generator continues as in R.
 //!
 //! Shared by DoubletFinder (7 calls per object, `npcs = 10`) and, later, the clustering crate.
+//! [`sparse`] runs the same loop on a sparse `dgCMatrix` with implicit centring, as BiocSingular's
+//! `runIrlbaSVD` calls it for scDblFinder (milestone M20).
 
 pub mod irlba;
 pub mod output;
 pub mod products;
 pub mod record;
 pub mod rowvar;
+pub mod sparse;
 
-pub use irlba::{irlba, Irlba, IrlbaParams};
+pub use irlba::{irlba, irlba_op, Irlba, IrlbaParams, Operator};
 pub use products::Products;
 
 use rcompat::RRng;
