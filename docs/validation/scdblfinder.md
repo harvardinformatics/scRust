@@ -209,3 +209,28 @@ On the SCT route the input has 782-821 rows (SCTransform's model genes), so `sel
 - **Fixtures.** The tests read `data/scdblfinder/` and skip without it, as Step 2's tier-T tests read `data/clustering/`. No new fixtures are committed: tier T's stage dumps (about 6 MB per object at level full) would add to a fixture directory that is already over the budget AGENTS.md sets (about 29 MB).
 - **Records:** `[scdblfinder.Q1]` to `[scdblfinder.Q4]` in `validation/tolerances.toml`; the manifest's M20 section (the SCT-route runs and their comparisons, the tier-P test logs; [`m20_manifest.py`](../../validation/python/m20_manifest.py)); NOTICE.
 
+## M21: the kNN features (Q5)
+
+M21 ports `.evaluateKNN` into [`crates/scdblfinder/src/knn.rs`](../../crates/scdblfinder/src/knn.rs): BiocNeighbors' `findKNN` with `AnnoyParam()` on the PCs, and the features scDblFinder computes from the neighbours. The Annoy index and its search are the `neighbors` crate's port (M9), unchanged: Annoy's `get_nns_by_item` is its search by vector on the item's own stored floats.
+
+### Outcome
+
+| Check | Runs | Result |
+|---|---|---|
+| Q5 teacher-forced from R's own PCs (`q4_pca`): every neighbour, every distance (after the replacement of zeros), and `.evaluateKNN`'s table (`weighted`, `distanceToNearest`, `distanceToNearestDoublet`, `distanceToNearestReal`, `nearestClass`, every `ratio.k`) | all 30: tier T both routes, tier P RNA route, both profiles | **exact**, NaN where R gives NaN |
+| Q5 chained on the port's own PCs (Q1-Q4 from the counts), at 3 threads | the 15 runs of each kernel, under that kernel (Haswell and SapphireRapids) | **exact** |
+
+Q5 uses no BLAS, so each run is checked from its own PCs whatever the kernel in use: the runs of both profiles, whose PCs differ in their last bits (and on ghirsutum2 in 68 Annoy distances, M18's floor), are each reproduced. `cargo test --workspace` passes in debug and release with no warnings; tier P through [`m20_tier_p.sbatch`](../../validation/slurm/m20_tier_p.sbatch), once per kernel (logs in `data/scdblfinder/logs/m21/`).
+
+### What the port copies
+
+- **The search** (BiocNeighbors 2.4.0, knncolle_annoy in assorthead 1.4.0): Annoy 1.17.3, Euclidean, the PCs as floats, items added in row order, 50 trees, `Kiss64Random` with its default seed; each cell searched with `get_nns_by_item(i, kmax + 1, search_k)`, `search_k = (int)(50 * (kmax + 1) + 0.5)`; knncolle then removes the cell itself where it appears, else the last neighbour. The float distances become doubles.
+- **Zero distances** (identical PCs) are replaced by the smallest non-zero first distance: 30 on soupx_tenx_test, 46 on ghirsutum2, none on sscovelli.
+- **`weighted`:** `sqrt(kmax - seq_len(kmax)) * 1 / knn$distance` recycles the length-`kmax` vector down the n x `kmax` matrix column by column, so element (i, j) takes weight `(j n + i) mod kmax`, not its rank's. `rowSums` adds in long double, column by column, and rounds once (R's `do_colsum`). On cellbender_fromraw_test, n = 1,775 = 71 x 25, so the zero weight falls on the same 71 rows in every column: their row sums are 0 and `weighted` is 0/0, NaN, as in R.
+- **Distances to the nearest doublet and real cell:** the first neighbour of that type, else 2 x the largest first distance (`md`).
+
+### Notes
+
+- No new R runs, fixtures or data files: the tests read M18's and M20's dumps.
+- **Records:** `[scdblfinder.Q5]` in `validation/tolerances.toml`; NOTICE.
+

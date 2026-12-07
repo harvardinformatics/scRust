@@ -469635,3 +469635,58 @@ role = "check"
 recipe = "validation/slurm/m20_tier_p.sbatch (cargo test --release -p scdblfinder)"
 milestone = "M20"
 
+# scDblFinder, milestone M21: Q5's test logs (docs/validation/scdblfinder.md, M21) ---
+#
+# The scdblfinder crate's tests under each kernel, tier P included (validation/slurm/m20_tier_p.sbatch),
+# and the workspace's cargo test in debug and release.
+
+[[file]]
+path = "data/scdblfinder/logs/m21/cargo_test_debug.log"
+sha256 = "83b969be8d76138b72482babad6c7cadfe5f5a5096ffc9808a2b094dee4b41af"
+bytes = 26573
+tool = "scdblfinder"
+role = "check"
+stage = "Q5"
+recipe = "cargo test --workspace (debug and release, srun on a sapphire node)"
+milestone = "M21"
+
+[[file]]
+path = "data/scdblfinder/logs/m21/cargo_test_release.log"
+sha256 = "fa95304ba1ab769bd0d3e593edf3ccddcae844a4f0af782db6ef507a8af46f33"
+bytes = 26472
+tool = "scdblfinder"
+role = "check"
+stage = "Q5"
+recipe = "cargo test --workspace (debug and release, srun on a sapphire node)"
+milestone = "M21"
+
+[[file]]
+path = "data/scdblfinder/logs/m21/cargo_test_summary.txt"
+sha256 = "5db7de0d9a2175f051d8a3bdc0b26215e34d3095362e2e22bafafa8025c7cdbc"
+bytes = 10138
+tool = "scdblfinder"
+role = "check"
+stage = "Q5"
+recipe = "cargo test --workspace (debug and release, srun on a sapphire node)"
+milestone = "M21"
+
+[[file]]
+path = "data/scdblfinder/logs/m21/scrust-m21-tier-p-portable-66952248.log"
+sha256 = "dd01c73e4a9f3f3058453bd3b50adb6656c93f8e7818b1fb31334f84558355e2"
+bytes = 9473
+tool = "scdblfinder"
+role = "check"
+stage = "Q5"
+recipe = "validation/slurm/m20_tier_p.sbatch (cargo test --release -p scdblfinder)"
+milestone = "M21"
+
+[[file]]
+path = "data/scdblfinder/logs/m21/scrust-m21-tier-p-production-66952255.log"
+sha256 = "422f816491bc4208d3851b49c5512af9ddecd458ddea7ea82495f74d20515cb7"
+bytes = 9693
+tool = "scdblfinder"
+role = "check"
+stage = "Q5"
+recipe = "validation/slurm/m20_tier_p.sbatch (cargo test --release -p scdblfinder)"
+milestone = "M21"
+

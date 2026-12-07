@@ -1313,6 +1313,8 @@ Q2, Q3, Q5–Q7 are BLAS-free, so teacher-forced they are exact on any machine. 
 
 **Status (2026-12-07): M20 done** ([docs/validation/scdblfinder.md](validation/scdblfinder.md), M20): `crates/scdblfinder` ports Q1-Q4 (the features, the artificial doublets, cxds2, the normalisation and the sparse centred irlba PCA), exact on tier T (both routes; the SCT route's instrumented runs made for it on tier T, the user's option A of 2026-12-07) and tier P (RNA route), both profiles, Q4 under each run's own kernel (`[scdblfinder.Q1]`-`[scdblfinder.Q4]`).
 
+**Status (2026-12-07): M21 done** ([docs/validation/scdblfinder.md](validation/scdblfinder.md), M21): `scdblfinder::knn` ports `.evaluateKNN` (Annoy by item with knncolle's self-removal, the kNN features with R's recycling of the weights and its long-double `rowSums`), exact from R's PCs on all 30 runs and chained under each kernel (`[scdblfinder.Q5]`).
+
 M19 and M21 need only M18; M20 needs M19; M22 needs M18 and M19; M23 needs M20–M22; M24 needs M23; M25 needs M24; M26 needs M23 (and M25 for the panel's numbers). As in Steps 1 and 2, the parts that use no BLAS (M21, M22) are checked first on R's own inputs, on any machine.
 
 **What belongs in Step 3, and what can follow:**
