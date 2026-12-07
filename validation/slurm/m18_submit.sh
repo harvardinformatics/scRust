@@ -2,7 +2,7 @@
 # M18: submits validation/slurm/m18_scdblfinder.sbatch once per object, with the memory and time
 # of validation/scdblfinder_datasets.tsv (instrumented runs get 1.5 times the memory and time).
 # From the repository's top directory:
-#   validation/slurm/m18_submit.sh <portable|production> <direct|instrumented|inputcheck|sct_direct> <cpus> \
+#   validation/slurm/m18_submit.sh <portable|production> <direct|instrumented|inputcheck|sct_direct|sct_instrumented> <cpus> \
 #       <T|P|object> [...]
 # "T" and "P" stand for every object of that tier. Extra sbatch options go in $M18_SBATCH_OPTS
 # (for example --partition=test). Prints one line per job: job id, object, profile, mode, cpus.
@@ -27,7 +27,7 @@ for obj in "${objs[@]}"; do
     row=$(awk -F'\t' -v o="$obj" '$1 == o' validation/scdblfinder_datasets.tsv)
     [ -n "$row" ] || { echo "unknown object $obj" >&2; exit 2; }
     mem=$(cut -f7 <<< "$row"); time=$(cut -f8 <<< "$row")
-    if [ "$mode" = instrumented ]; then mem=$(scale "$mem"); time=$(scale "$time"); fi
+    if [ "$mode" = instrumented ] || [ "$mode" = sct_instrumented ]; then mem=$(scale "$mem"); time=$(scale "$time"); fi
     # shellcheck disable=SC2086
     id=$(sbatch --parsable --cpus-per-task="$cpus" --mem="$mem" --time="$time" ${M18_SBATCH_OPTS:-} \
         --job-name="m18-$mode-$profile-c$cpus-$obj" validation/slurm/m18_scdblfinder.sbatch "$profile" "$mode" "$obj")

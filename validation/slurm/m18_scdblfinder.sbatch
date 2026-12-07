@@ -12,6 +12,8 @@
 #                 read from the pipeline's tests/reference_outputs/, which git tracks and the
 #                 production rerun does not write), then reference_scdblfinder.R on the .rds
 #                 itself (run dir rds_direct-...), whose outputs must equal the direct run's
+#   sct_instrumented  tier T only (M20): instrumented_scdblfinder.R --route sct on the same test object
+#                 (run dir sct_instrumented-...), with stages/q0_input/ the counts it hands scDblFinder
 #   sct_direct    tier T only: reference_scdblfinder.R --route sct on the same test object (run dir
 #                 sct_direct-...): the call as the workflow made it before its fix (the SCT assay),
 #                 for the SCT route's interim check against the test references saved before the fix
@@ -46,8 +48,8 @@ case $profile in
     *) echo "profile must be portable or production" >&2; exit 2 ;;
 esac
 case $mode in
-    direct|instrumented|inputcheck|sct_direct) ;;
-    *) echo "mode must be direct, instrumented, inputcheck or sct_direct" >&2; exit 2 ;;
+    direct|instrumented|inputcheck|sct_direct|sct_instrumented) ;;
+    *) echo "mode must be direct, instrumented, inputcheck, sct_direct or sct_instrumented" >&2; exit 2 ;;
 esac
 source ./env.sh
 export SCRUST_PROFILE=$profile
@@ -106,6 +108,16 @@ for obj in "$@"; do
                 --out "$partial/input_check.json"
             /usr/bin/time -v -o "$partial/time_v.txt" "${RSCRIPT[@]}" validation/R/reference_scdblfinder.R \
                 --input "$PIPE/$rds" --out "$partial"
+            mv "$partial" "$out"
+            ;;
+        sct_instrumented)
+            [ "$tier" = T ] && [ "$rds" != - ] || { echo "sct_instrumented is for tier-T objects only" >&2; exit 2; }
+            case $rds in tests/reference_outputs/*) ;; *) echo "refusing to read $rds" >&2; exit 2 ;; esac
+            out=$base/sct_instrumented-$profile-c$cpus
+            start_run "$out"
+            echo "== $obj sct_instrumented $profile c$cpus -> $out"
+            /usr/bin/time -v -o "$partial/time_v.txt" "${RSCRIPT[@]}" validation/R/instrumented_scdblfinder.R \
+                --input "$PIPE/$rds" --out "$partial" --level full --route sct
             mv "$partial" "$out"
             ;;
         sct_direct)
