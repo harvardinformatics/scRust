@@ -13,7 +13,7 @@
 #       history at ea053fa into data/scdblfinder/prefix_sct/ (validation/slurm/m18_prefix_sct.sh)
 # Output: data/scdblfinder/<object>/export/<kind>/ (input_check.json, saved/, export_run.json,
 # time_v.txt), written to a .partial directory first; an existing export is never overwritten.
-# The largest objects peaked at about ... (see docs/validation/scdblfinder.md); 48 GB covers them.
+# The exports peaked at 7.4 GiB and 6.8 minutes (soupx_emptydrops_amellifera); 48 GB leaves room.
 #
 #SBATCH --job-name=scrust-m18-export
 #SBATCH -A informatics

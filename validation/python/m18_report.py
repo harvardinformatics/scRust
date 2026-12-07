@@ -66,7 +66,7 @@ def main():
             name = os.path.basename(run)
             if ".partial" in name or not os.path.exists(os.path.join(run, "summary.json")):
                 continue
-            m = re.match(r"(direct|instrumented|rds_direct)-(portable|production)-c(\d+)$", name)
+            m = re.match(r"(direct|instrumented|rds_direct|sct_direct)-(portable|production)-c(\d+)$", name)
             if not m:
                 continue
             s = json.load(open(os.path.join(run, "summary.json")))
@@ -76,7 +76,7 @@ def main():
             h1, sk1 = harness(run, "harness")
             h8, sk8 = harness(run, "harness-c8")
             row = {
-                "kind": "run", "object": obj, "tier": info["tier"], "run": name, "mode": m.group(1),
+                "kind": "run", "object": obj, "tier": info["tier"], "run": name, "mode": m.group(1), "route": r.get("route", "rna"),
                 "profile": m.group(2), "cpus": int(m.group(3)), "slurm_job": u.get("slurm_job_id", ""),
                 "node": fp.get("host", ""), "cpu_model": fp.get("cpu_model", ""),
                 "openblas_core": fp.get("openblas_corename", ""),
