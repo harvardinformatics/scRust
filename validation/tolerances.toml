@@ -1119,7 +1119,8 @@ measured_m13 = [
 # Step 3, scDblFinder (docs/PLAN.md Part D). Milestone M18, the RNA route (the fixed workflow's
 # call, as.SingleCellExperiment(seurat, assay = "RNA")): measurements on the five tier-T and five
 # tier-P objects (docs/validation/scdblfinder.md, M18). The stage criteria (D5) are settled at
-# their milestones; the SCT route's interim check is measured after the workflow's rerun.
+# their milestones. After the workflow's rerun: the checks against its saved outputs, and the SCT
+# route's interim check on tier T.
 
 # The instrumented runs' hooks are passive: every output of each instrumented run equals the
 # direct run's of the same profile, byte for byte (cells.tsv, table.tsv, selected_features.tsv,
@@ -1185,3 +1186,32 @@ outputs = "identical"
 trees = "identical"
 predictions = "identical"
 cv_evaluation = { max_rel = 8.1e-16, objects = 1 }
+
+# The workflow's rerun after its fix (validation/scdblfinder_panel.tsv): the RNA counts of its 150
+# input objects (and of tier T's five) equal the exports of M2 and M7 that the reference runs read,
+# bitwise (identical(): cells and features in order, i, p, x with its explicit zeros); in all 150
+# saved outputs (and tier T's test references after and before the fix) the singlets' RNA counts
+# equal the input's restricted to the kept cells, slot for slot.
+[scdblfinder.saved.inputs]
+criterion = "identical"
+objects = 160
+
+# D5's "saved outputs" row, RNA route: every direct run of tier T and P (both profiles, 1 and 8
+# CPUs) gives the saved output's singlets and doublets (barcodes, in order); on tier P also
+# scDblFinder's messages in the job's log, line for line (the artificial doublets, each round's
+# exclusions, the threshold to 3 decimals, the doublets called). Tier T: the test references remade
+# after the fix (no logs); tier P: the rerun's outputs.
+[scdblfinder.saved.rna]
+criterion = "identical"
+runs = 35
+
+# The SCT route's interim check (D6), tier T only (the user's decision of 2026-12-06): the call
+# before the fix (as.SingleCellExperiment(seurat), the SCT assay) on the five test objects, both
+# profiles, gives the singlets and doublets of the test references saved before the fix (pipeline
+# commit ea053fa). Tier P's outputs from before the fix were overwritten by the rerun, and the test
+# references have no logs.
+[scdblfinder.saved.sct]
+criterion = "identical"
+runs = 10
+tier = "T"
+logged_numbers = "not saved"

@@ -2,9 +2,9 @@
 
 Validation of the scDblFinder port (docs/PLAN.md Part D), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M18"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[scdblfinder.*]`).
 
-## M18: reference data, the RNA route (partial)
+## M18: reference data
 
-M18 builds the R reference data that the port (M19–M26) is checked against (PLAN D4, D6). It ports nothing to Rust. This section covers **the RNA route only**, the fixed workflow's call and the only reference (the user's decision of 2026-12-01). The parts of M18 that read what the workflow's production rerun is rewriting wait until the rerun ends (below, [Deferred](#deferred-until-the-workflows-rerun)). One table per run and per comparison: [`scdblfinder_m18.tsv`](scdblfinder_m18.tsv).
+M18 builds the R reference data that the port (M19–M26) is checked against (PLAN D4, D6). It ports nothing to Rust. The reference is **the RNA route**, the fixed workflow's call (the user's decision of 2026-12-01); the SCT route, the call from before the fix, is an interim check only. M18 was done in two parts: the RNA route's runs, the harness and the floor first (2026-12-04), then, after the workflow's production rerun ended (2026-12-05), the parts that read its outputs ([below](#the-saved-outputs-after-the-rerun)). One table per run and per comparison: [`scdblfinder_m18.tsv`](scdblfinder_m18.tsv); one row per check against the saved outputs: [`scdblfinder_m18_saved.tsv`](scdblfinder_m18_saved.tsv).
 
 ### Outcome
 
@@ -16,9 +16,14 @@ M18 builds the R reference data that the port (M19–M26) is checked against (PL
 | The harness reproduces R's trees and predictions on every training call | **Yes, 60 of 60** training calls (10 objects × 2 profiles × 3 rounds): every CV booster's and the final model's trees (dump and JSON, byte for byte), every fold's evaluation of every round, the configurations, and every prediction bitwise ([below](#the-xgboost-harness)). |
 | The floor and the thread dependence | **Measured** ([below](#the-r-vs-r-floor)). Across kernels the calls and the thresholds are identical on all ten objects; at 1 and 8 CPUs every output is identical on all ten. |
 | R's memory and time | **Measured** for every run ([below](#memory-and-time)). |
-| Fixtures in the manifest | **Yes**: every run's files, the harness's replays and build, the comparisons. |
+| The full panel's table | **Yes**: [`validation/scdblfinder_panel.tsv`](../../validation/scdblfinder_panel.tsv), the rerun's 150 jobs ([below](#the-full-panels-table)). |
+| `export_scdblfinder.R` for T, P and the 150 | **Yes**: the rerun's 150 saved outputs, and tier T's test references after and before the fix ([below](#the-exports)). |
+| The rerun's RNA counts equal the exports the runs read | **Yes, 160 of 160** inputs (the 150, and tier T's five twice), bitwise. |
+| Every RNA-route direct run reproduces its saved singlets and logged numbers | **Yes, 35 of 35** runs (T and P, both profiles, 1 and 8 CPUs): the singlets and doublets, barcodes in order; on tier P also scDblFinder's messages in the job's log, line for line (tier T's test references have no log). |
+| Every SCT-route direct run reproduces its saved singlets and logged numbers (D6) | **Yes, 10 of 10**, on **tier T only** and on the singlets only (the user's decision of 2026-12-06): tier P's outputs from before the fix were overwritten by the rerun, and the test references were saved without logs ([below](#the-sct-route-tier-t)). |
+| Fixtures in the manifest | **Yes**: every run's files, the harness's replays and build, the comparisons, the exports. |
 
-The instrumented runs change nothing: their outputs equal the direct runs' byte for byte in all 20 pairs (every object, both profiles), the final `.Random.seed` included. No Rust changed, so `cargo test` was not rerun.
+The instrumented runs change nothing: their outputs equal the direct runs' byte for byte in all 20 pairs (every object, both profiles), the final `.Random.seed` included. No Rust changed in either part, so `cargo test` was not rerun.
 
 ### What was run
 
@@ -43,7 +48,7 @@ The instrumented runs change nothing: their outputs equal the direct runs' byte 
 
 Identical in both profiles and at 8 CPUs, except as the floor notes (scores in the last bits on two objects; no call or threshold changes). Every training call trained: the RNA route has no empty-training round on tier T (the SCT route does, D1 step 7). The size-dependent paths of D4 are all reached: 4500871lane's `e` has 47,877 columns (normalised); sscovelli's 104,409 and ghirsutum2's 84,323 (raw counts, the 25,000 cap, pairs drawn without replacement).
 
-**The two largest objects.** On sscovelli and ghirsutum2 the fixed call removes about a quarter of the cells (20,469 of 79,409; 15,421 of 59,323): the threshold is about 1e-4 and the log says `Threshold found:0`. This is R's own result, logged with scDblFinder's warning about very large numbers of cells: its expected doublet rate grows with the cell count (0.008 per 1,000 cells, so 0.64 and 0.47 here), and the threshold's optimisation then accepts almost every score. The port reproduces it as it is. Whether the workflow should pass `samples`, `dbr` or a cap for such objects is a question for the workflow, not for scRust.
+**The two largest objects.** On sscovelli and ghirsutum2 (and on eight more objects of the full panel, [below](#the-exports)) the fixed call removes about a quarter of the cells (20,469 of 79,409; 15,421 of 59,323): the threshold is about 1e-4 and the log says `Threshold found:0`. This is R's own result, logged with scDblFinder's warning about very large numbers of cells: its expected doublet rate grows with the cell count (0.008 per 1,000 cells, so 0.64 and 0.47 here), and the threshold's optimisation then accepts almost every score. The port reproduces it as it is. Whether the workflow should pass `samples`, `dbr` or a cap for such objects is a question for the workflow, not for scRust.
 
 **Profiles (A5b).** *Portable*: `OPENBLAS_CORETYPE=Haswell`. *Production*: `OPENBLAS_CORETYPE=auto` before `env.sh`, which unsets it, so OpenBLAS detects the CPU; every production run reported `SapphireRapids`. All runs on `sapphire` nodes (Xeon Platinum 8480CL or 8480+). Each job checked the kernel with `scrust fingerprint` before running.
 
@@ -54,7 +59,7 @@ The reference input is built from the export directory: `mtx_read_10x()` gives b
 1. **Bitwise.** `counts(as.SingleCellExperiment(seurat, assay = "RNA"))` against the export's matrix: same class (dgCMatrix), same cells and features in the same order, identical `i`, `p` and `x` (the stored entries, explicit zeros included: 2,686 on soupx_tenx_test, 809 on soupx_emptydrops_test), `identical()`; again after scDblFinder's own input step, `.checkSCE()`, on both. The workflow's SCE has the RNA counts as its main experiment and no alternative experiments.
 2. **End to end.** The reference script run on the `.rds` itself, through the workflow's conversion (`rds_direct-*`), against the run on the export: every output byte-identical, the final `.Random.seed` included, 10 of 10.
 
-The tier-P inputs are the same exports of the same layer (M2, M7), so 1 and 2 carry over. That the rerun's RNA counts equal these exports is checked after the rerun.
+The tier-P inputs are the same exports of the same layer (M2, M7), so 1 and 2 carry over. The rerun rewrote every input object on 2026-12-03; their RNA counts equal these exports bitwise, all 150 ([below](#the-exports)).
 
 ### The xgboost harness
 
@@ -98,15 +103,31 @@ The workflow's call alone (`summary.json`: wall time around `scDblFinder()`, and
 
 scDblFinder itself needs at most about 1.6 GiB above what R holds before the call (the session with Seurat and scDblFinder loaded and the input counts), and at most 6.0 GiB in all, on the largest objects. The workflow's jobs peaked at 86 GiB (PLAN, Context), so nearly all of that peak is the Seurat processing around the tool: reading the object, the re-clustering of the singlets. The 8-CPU call is faster because xgboost uses the CPUs (R passes `detectCores()` to the final fit and nothing to `xgb.cv`). decontx_raw_emptydrops_test's 8-CPU call (39.7 s) is an outlier of that one job; its outputs are identical. The production jobs ran with one CPU (D2).
 
-### Deferred until the workflow's rerun
+### The saved outputs (after the rerun)
 
-The production rerun (started 2026-12-03) rewrites the pipeline's `results/` and logs until at least the evening of 2026-12-04. These parts of M18 read them and are left:
-- the SCT-route interim check: direct runs of the call from before the fix on T and P, each reproducing its saved singlets and logged numbers (D6's "done when");
-- `validation/scdblfinder_panel.tsv`, from the production logs and sacct;
-- `export_scdblfinder.R` and the export of the 150 saved outputs;
-- the check that the rerun's RNA counts equal the exports used here.
+The workflow's production rerun after its fix (main at `eafeafe`, PRs 15 and 17) ran from 2026-12-03 10:37 to 2026-12-05 10:51: runner 65866825, then, after four jobs ran out of memory, its gated relaunch, runner 66288738, whose `[verify]` step found all 1,681 required outputs. This part read its saved scDblFinder outputs, their inputs and their job logs (read-only, through sbatch), and the tier-T test references.
 
-No `.rds` or log under the pipeline's `results/` or `logs/` was read for this part.
+#### The full panel's table
+
+[`validation/scdblfinder_panel.tsv`](../../validation/scdblfinder_panel.tsv) ([`scdblfinder_panel.sh`](../../validation/slurm/scdblfinder_panel.sh), from the two runs' Snakemake logs, sacct and scontrol): the 150 objects, the same as `doubletfinder_panel.tsv`'s and in the same order, with their pipeline paths, the job that wrote each saved output, its node, CPU type, wall time, peak RSS (step `.0`) and memory request. Every job ran on Sapphire Rapids, with one CPU. Two objects ran twice: soupx_emptydrops_sscovelli and cellbender_fromraw_ghirsutum2 ran out of memory at 48 GB in the first run (`failed_jobs`; the scDblFinder call had finished, the re-clustering of the singlets had not) and completed in the relaunch at 187.5 GB (peaks 47.2 and 73.7 GiB). One more came close: decontx_raw_emptydrops_sscovelli peaked at 45.4 GiB of its 48 GB.
+
+#### The exports
+
+[`export_scdblfinder.R`](../../validation/R/export_scdblfinder.R), through [`m18_export.sbatch`](../../validation/slurm/m18_export.sbatch), for each saved output (`data/scdblfinder/<object>/export/<kind>/`): the kept cells and their class, the doublets (the input's other cells, in input order), the singlets' RNA counts as 10x count data, and from the job's log scDblFinder's messages and the numbers in them; and the input `.rds`'s RNA counts against the export the reference runs read. Kinds: `rerun` (the 150), `testref` (tier T's test references, remade after the fix on 2026-12-03, before the rerun) and `prefix_sct` (tier T's test references saved before the fix, [below](#the-sct-route-tier-t)).
+
+- **The inputs:** the RNA counts of all 150 rerun inputs, and of tier T's five, equal M2's and M7's exports bitwise (`identical()`, cells and features in order, explicit zeros included). So the reference runs' inputs are the rerun's.
+- **The singlets:** in all 160 saved outputs every kept cell is an input cell, in input order, of class `singlet`, and the RNA counts equal the input's restricted to the kept cells, slot for slot (explicit zeros included).
+- **The logs:** in all 150, the doublets the log reports equal the input's cells minus the saved ones, and the workflow's check reports that the classifier trained in all three training calls.
+- **Removal rates:** from 2.1% to 27.5% of the cells (median 10.2%). Ten objects lose more than 20%, all with 28,000 to 79,000 cells (the sscovelli, amellifera, eberryi and ghirsutum2 objects, and decontx_raw_emptydrops_chickenamygdala); five of them log `Threshold found:0` (both sscovelli objects, cellbender_fromraw_ghirsutum2, decontx_raw_emptydrops_amellifera and decontx_raw_emptydrops_chickenamygdala). This is R's own behaviour on large captures, [above](#what-was-run).
+- **Cost:** the exports peaked at 7.4 GiB and 6.8 minutes (soupx_emptydrops_amellifera).
+
+#### The RNA route against the saved outputs
+
+[`m18_saved_check.py`](../../validation/python/m18_saved_check.py): each direct run's singlets and doublets (barcodes, in order) against the saved output's, and on tier P scDblFinder's messages (`messages.tsv`) against those in the job's log, line for line: the artificial doublets, each round's exclusions, the threshold as logged (three decimals) and the doublets called. **35 of 35 equal**: tier T's five objects at 1 and 8 CPUs in both profiles, against the test references; tier P's five at 1 CPU in both profiles and at 8 CPUs in the production profile, against the rerun's outputs and logs. So the reference runs are the workflow's calls (A4's cross-check), in both profiles.
+
+#### The SCT route (tier T)
+
+The call from before the fix, `as.SingleCellExperiment(seurat)` (the SCT assay, SCTransform's corrected counts), then `set.seed(12345)` and `scDblFinder(sce, BPPARAM = SerialParam())`: `reference_scdblfinder.R --route sct` on the five tier-T test objects (mode `sct_direct` of `m18_scdblfinder.sbatch`), both profiles. The references are the test references the workflow saved before its fix, at commit `ea053fa` of the pipeline repository ("Accept empty-set scDblFinder rounds and refresh the test references"), taken from its git history ([`m18_prefix_sct.sh`](../../validation/slurm/m18_prefix_sct.sh): each blob's id checked, `data/scdblfinder/prefix_sct/blobs.tsv`). The test inputs at that commit are byte for byte the ones read here (their blob ids). **10 of 10 runs reproduce the saved singlets and doublets** (8, 3, 4, 5 and 0 doublets). Tier P's outputs from before the fix were overwritten by the rerun, and the test references come without logs, so the SCT route's check covers tier T's singlets only (the user's decision of 2026-12-06). As D4 planned, the RNA route's checks against the rerun replace it on tier P and the full panel.
 
 ### Notes for later milestones
 

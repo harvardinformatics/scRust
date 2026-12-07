@@ -28,17 +28,22 @@ sdf_setup <- function() {
 #   tier T (scdblfinder_input_check.R and the .rds route below).
 # - A path ending in .rds: the workflow's input object, through the workflow's own conversion,
 #   as.SingleCellExperiment(seurat, assay = "RNA").
-sdf_load_input <- function(input) {
+# route = "rna": the fixed workflow's call (as.SingleCellExperiment(seurat, assay = "RNA")).
+# route = "sct": the call before the fix (workflow at ea053fa: as.SingleCellExperiment(seurat), so the
+# default assay, SCT, whose counts are SCTransform's corrected counts); .rds inputs only.
+sdf_load_input <- function(input, route = "rna") {
+  if (!route %in% c("rna", "sct")) stop("route must be rna or sct, not ", route)
   if (grepl("\\.rds$", input)) {
     seu <- readRDS(input)
-    sce <- as.SingleCellExperiment(seu, assay = "RNA")
+    sce <- if (route == "sct") as.SingleCellExperiment(seu) else as.SingleCellExperiment(seu, assay = "RNA")
     rm(seu)
-    return(list(sce = sce, source = "rds"))
+    return(list(sce = sce, source = "rds", route = route))
   }
+  if (route != "rna") stop("the SCT route reads the input .rds, not an export")
   counts <- mtx_read_10x(input)
   sce <- SingleCellExperiment::SingleCellExperiment(list(counts = counts))
   if (!identical(SingleCellExperiment::counts(sce), counts)) stop("SingleCellExperiment() changed the counts")
-  list(sce = sce, source = "export")
+  list(sce = sce, source = "export", route = route)
 }
 
 # The workflow's watch on the training calls (workflow/scripts/scdblfinder.R), unchanged in effect.
@@ -163,7 +168,7 @@ sdf_write_outputs <- function(res, sce, outdir, run_info) {
                          grep("cells excluded from training", res$messages_workflow, value = TRUE)))
   real <- td$src == "real"
   result <- list(
-    route = "rna",
+    route = if (is.null(run_info$route)) "rna" else run_info$route,
     n_cells = ncol(sce),
     n_features_in = nrow(sce),
     seed = WORKFLOW_SEED,

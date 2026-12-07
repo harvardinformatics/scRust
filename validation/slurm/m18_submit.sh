@@ -2,7 +2,7 @@
 # M18: submits validation/slurm/m18_scdblfinder.sbatch once per object, with the memory and time
 # of validation/scdblfinder_datasets.tsv (instrumented runs get 1.5 times the memory and time).
 # From the repository's top directory:
-#   validation/slurm/m18_submit.sh <portable|production> <direct|instrumented|inputcheck> <cpus> \
+#   validation/slurm/m18_submit.sh <portable|production> <direct|instrumented|inputcheck|sct_direct> <cpus> \
 #       <T|P|object> [...]
 # "T" and "P" stand for every object of that tier. Extra sbatch options go in $M18_SBATCH_OPTS
 # (for example --partition=test). Prints one line per job: job id, object, profile, mode, cpus.
