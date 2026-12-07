@@ -12,3 +12,4 @@ publish.workspace = true
 rcompat.workspace = true
 scio.workspace = true
 pca.workspace = true
+neighbors.workspace = true

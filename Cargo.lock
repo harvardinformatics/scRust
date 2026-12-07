@@ -66,6 +66,7 @@ version = "0.1.0"
 name = "scdblfinder"
 version = "0.1.0"
 dependencies = [
+ "neighbors",
  "pca",
  "rcompat",
  "scio",
