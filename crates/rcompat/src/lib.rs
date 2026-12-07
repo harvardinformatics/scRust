@@ -36,7 +36,13 @@
 //!   R's `R_qsort_I` (M4);
 //! - [`linpack`]: R's LINPACK QR (`dqrdc2`, `dqrsl`) as `lm()` makes it and `qr.resid()` applies
 //!   it, through OpenBLAS's `dnrm2`, `dscal`, `ddot` and `daxpy` (M15b: SCTransform's
-//!   `vars.to.regress`).
+//!   `vars.to.regress`);
+//! - scDblFinder's primitives (M19; Q0 in `crates/rcompat/tests/q0_vectors.rs` and `q0_pbinom.rs`,
+//!   vectors from `validation/R/q0_vectors.R` and `validation/cxx/q0_std_vectors.cc`):
+//!   [`exponential`] (`exp_rand`, `rexp`), [`poisson`] (`rpois`, with the state R keeps between calls),
+//!   [`binom`] and [`toms708`] (`pbinom` through `pbeta` and TOMS 708's `bratio`), and [`cxx`]
+//!   (libstdc++'s `std::mt19937`, `generate_canonical`, `bernoulli_distribution`, and `fixed` output of
+//!   doubles, as the installed xgboost uses them).
 //!
 //! Indices are 0-based throughout (R's minus one). Functions that call the C math library ([`libm`])
 //! use the system glibc, as R does.
@@ -44,8 +50,11 @@
 pub mod approx;
 pub mod arith;
 pub mod bandwidth;
+pub mod binom;
 pub mod blas;
+pub mod cxx;
 pub mod density;
+pub mod exponential;
 pub mod fft;
 pub mod format;
 pub mod gamma;
@@ -57,6 +66,7 @@ pub mod nbinom;
 pub mod normal;
 pub mod optimize;
 pub mod order;
+pub mod poisson;
 pub mod port;
 mod powl10;
 pub mod quantile;
@@ -65,6 +75,7 @@ pub mod sample;
 pub mod smooth;
 pub mod strtod;
 pub mod summary;
+pub mod toms708;
 pub mod zeroin;
 
 pub use arith::{r_pow, round, round_digits, seq_by, seq_length_out};
