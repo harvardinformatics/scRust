@@ -165,7 +165,14 @@ fn check_run(stages: &Path, counts: &CscMatrix) -> usize {
     let which: Vec<usize> = (x.ncol..e.ncol).collect();
     let c = cxds::cxds2(&e, &which);
     assert_eq!(format!("{}", c.bin_thresh), s_str(&sc, "q3", "binThresh"), "{what}: binThresh");
-    assert_eq!(c.hvg, usizes(&npy(stages, "q3_cxds_hvg")), "{what}: hvg");
+    if stages.join("q3_cxds_hvg.npy").exists() {
+        assert_eq!(c.hvg, usizes(&npy(stages, "q3_cxds_hvg")), "{what}: hvg");
+    } else {
+        // more than half of e stored: the density branch keeps ntop rows, so R makes no hvg
+        assert!(c.p_nonzero > 0.5 && c.density_rows.len() == cxds::NTOP, "{what}: no q3_cxds_hvg");
+        assert_eq!(s_str(&sc, "q3", "pNonZero_scalar"), "per-row", "{what}: density branch");
+        assert_eq!(c.hvg, (0..cxds::NTOP).collect::<Vec<_>>(), "{what}: hvg");
+    }
     same(&c.ps, &f64s(&npy(stages, "q3_cxds_ps")), &format!("{what}: ps"));
     let col_major = |a: &Npy| -> Vec<f64> {
         let n = a.nrow();
