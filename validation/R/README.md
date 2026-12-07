@@ -114,6 +114,10 @@ The R loader itself is a package, [`../../loaders/R/scrustio`](../../loaders/R/s
 
 The Python loader's counterpart is [`../python/loader_compare.py`](../python/loader_compare.py) (the AnnData against M8's export of the saved object), run in `.envs/loaders-py`.
 
+## scDblFinder's Q0 vectors (milestone M19)
+
+- [`q0_vectors.R`](q0_vectors.R) `<out dir> <cxds_args.tsv>`: R's vectors for `rcompat`'s additions (`rpois.tsv`, `rexp.tsv`, `pbinom_grid.tsv`, `pbinom_cxds.tsv`, and `fixed17_parse.tsv` once [`../cxx/q0_std_vectors.sh`](../cxx/q0_std_vectors.sh) has written the C++ strings), into `tests/fixtures/rcompat/`. The second argument is [`../python/q0_cxds_args.py`](../python/q0_cxds_args.py)'s sample of cxds2's `pbinom` arguments from M18's instrumented runs. Reads no `.rds` and uses no BLAS: a login node is enough. Order: `q0_cxds_args.py`, `q0_std_vectors.sh`, then this script.
+
 ## scDblFinder's reference data (milestone M18)
 
 Results: [`docs/validation/scdblfinder.md`](../../docs/validation/scdblfinder.md) (M18). The call lives in one place, [`lib/scdblfinder.R`](lib/scdblfinder.R): the fixed workflow's `scdblfinder.R` (Seurat and scDblFinder loaded, `as.SingleCellExperiment(seurat, assay = "RNA")`, the watch on `.xgbtrain`, `set.seed(12345)`, `scDblFinder(sce, BPPARAM = SerialParam())`), then the same call with `returnType = "table"`. The objects, their tiers, levels and resources are [`../scdblfinder_datasets.tsv`](../scdblfinder_datasets.tsv).

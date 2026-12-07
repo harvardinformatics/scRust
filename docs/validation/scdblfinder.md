@@ -134,3 +134,29 @@ The call from before the fix, `as.SingleCellExperiment(seurat)` (the SCT assay, 
 - **NaN in `weighted` (M21, M22):** on cellbender_fromraw_test, 71 rows of the table (rows 25, 50, 75, ..., real cells and artificial doublets alike) have `weighted = NaN` in R, in every run. `.evaluateKNN` computes `dw <- sqrt(max(k) - seq_len(max(k))) * 1/knn$distance`, which recycles the length-`kmax` vector down the n × `kmax` distance matrix column by column (R's recycling, not one weight per neighbour rank). Here n = 1,775 = 71 × 25 = 71 × `kmax`, so the zero weight (`sqrt(0)`) falls on the same rows in every column, their row sums are 0 and `dw / rowSums(dw)` is 0/0. On every other object the weights are recycled too, so the port must copy this recycling, and xgboost's default directions for the NaN values.
 - **Messages:** one of scDblFinder's warnings ends in `TRUE` (`warning(..., immediate=TRUE)`, where `immediate` is not `warning()`'s argument, so it is pasted into the message); `messages.tsv` keeps R's text as it is.
 - **Fixtures for `cargo test`:** none committed yet; the tier-T stage dumps (about 18 MB per run at level full, most of it the models and the PCA input) are the candidates, cut down, when M19-M23 need them.
+
+## M19: rcompat's additions (Q0)
+
+M19 adds to `rcompat` the primitives the port needs beyond Steps 1 and 2 (PLAN D3, D5), each a statement-by-statement port of the code R's run executes, and checks them bit for bit against vectors from that code. No BLAS is involved, so the criterion is exact on any machine (`[scdblfinder.Q0]`). Tests: [`crates/rcompat/tests/q0_vectors.rs`](../../crates/rcompat/tests/q0_vectors.rs) and [`q0_pbinom.rs`](../../crates/rcompat/tests/q0_pbinom.rs); fixtures in `tests/fixtures/rcompat/` (4.1 MB), from [`validation/R/q0_vectors.R`](../../validation/R/q0_vectors.R) and [`validation/cxx/q0_std_vectors.sh`](../../validation/cxx/q0_std_vectors.sh).
+
+### Outcome
+
+| Primitive | Port | Vectors | Result |
+|---|---|---|---|
+| `rpois` | `poisson.rs`: R 4.5.3's `rpois.c` (Ahrens and Dieter 1982), with the `static` state R keeps between calls as a value (`RPois`) | 252 cases, 67,800 draws in file order with one state, as R's process made them: single means from 0 to 1e8 (both sides of 10, halves, values just under and over 10), and three sequences of 6,000 means like `createDoublets`'s (mostly 0, halves of small and large integers, runs of equal means); after each case the next three uniforms | **exact**, values and stream positions |
+| `rexp` (`exp_rand`) | `exponential.rs`: `sexp.c` | 8,000 draws over 4 seeds, with the next uniforms | **exact** |
+| `pbinom` | `binom.rs` and `toms708.rs`: `pbinom.c`, `pbeta.c` and TOMS 708's `bratio` with every routine on its path | 11,172 grid cases (sizes 0 to 1e6, probabilities 0 to 1, q around the mean and at the edges, both `lower.tail` and both `log.p`); 16,785 of cxds2's own calls (`lower.tail = FALSE, log.p = TRUE`), sampled from M18's ten instrumented runs ([`q0_cxds_args.py`](../../validation/python/q0_cxds_args.py)), 3,345 of them -0 | **exact**, signed zeros included |
+| `std::mt19937` | `cxx.rs` | 12,000 outputs over 6 seeds (the default one included), and after `discard(1000000)` | **exact** |
+| `std::generate_canonical<double, 53>` | `cxx.rs`: the definition before P0952 | 25,000 values over 5 seeds | **exact** |
+| `std::bernoulli_distribution` | `cxx.rs` | 360,000 draws: p = 0.75 (xgboost's `subsample`), 0.5, 0, 1 and near 0 and 1, 3 seeds | **exact** |
+| `fixed` output, precision 17 | `cxx.rs`: glibc's `%.*f` (exact decimal expansion, ties to even) | 6,115 doubles (log-loss-like values, any finite doubles, subnormals, exact ties at the 17th decimal, ±0, ±inf, NaN), and 189 at precisions 0 to 20 | **exact**, byte for byte |
+| R's `as.numeric()` of those strings | `strtod.rs` (M3) | the 6,115 strings | **exact** |
+
+`cargo test --workspace` passes in debug and release with no warnings.
+
+### Notes
+
+- **`rpois`'s state.** R's `rpois` keeps the last mean, its table of cumulative probabilities and the normal approximation's constants between calls, so a draw depends on the calls before it. The port keeps that state in one `RPois` value for a whole computation, from a fresh process's. M20 has to start it as the workflow's R process does at `createDoublets`, so whether anything in that process calls `rpois` before scDblFinder (Seurat, SCTransform, scuttle) is to be checked there.
+- **`generate_canonical` and the compilers.** The installed xgboost (`libxgboost.so` and the R package's `xgboost.so`) was compiled by conda-forge's GCC 14.3, whose libstdc++ has `generate_canonical`'s definition before P0952. GCC 16, the R env's compiler, which built M18's harness, defines it anew by default (the old one is kept under `_GLIBCXX_USE_OLD_GENERATE_CANONICAL`). The port follows the old definition, and the vectors come from a build with that macro. For `mt19937` and `double` the two definitions gave the same 25,000 values, so M18's harness is not affected.
+- **TOMS 708's coverage.** The vectors reach `bpser`, `bfrac`, `basym`, `bup` (the L140 path) and `bgrat`; cxds2's own calls go almost all through `bfrac` (16,150 of 16,785) and `basym` (561). `fpser` and `apser` (and through them `psi`) are ported but not reached: `pbinom` calls `bratio` with both shape parameters at least 1, so they cannot be.
+- **Fixtures and recipes:** in `validation/manifest.toml` (`milestone = "M19"`). The C++ vectors are built with the R env's g++ 16.2.0 and libstdc++ on a login node, in seconds; the R vectors read no `.rds`.

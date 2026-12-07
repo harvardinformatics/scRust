@@ -238,6 +238,23 @@ the package's src/xgboost_R.cc.
 BiocParallel 1.44.0 (GPL-2 | GPL-3 | BSL-1.0) is fetched as a reading reference for
 scDblFinder's code path (third_party/SHA256SUMS); nothing of it is ported.
 
+scDblFinder's primitives in crates/rcompat (milestone M19) port:
+
+- R 4.5.3 (GPL-2 | GPL-3): src/nmath/sexp.c (exp_rand, Ahrens and Dieter
+  1972) and rexp.c, in crates/rcompat/src/exponential.rs; src/nmath/rpois.c
+  (Ahrens and Dieter 1982, with its static state between calls) and fsign.c,
+  in crates/rcompat/src/poisson.rs; src/nmath/pbinom.c and pbeta.c, in
+  crates/rcompat/src/binom.rs; src/nmath/toms708.c (ACM TOMS Algorithm 708,
+  Didonato and Morris 1992, as R Core modified it: bratio and its ancillary
+  routines), in crates/rcompat/src/toms708.rs. Each is translated statement by
+  statement.
+- The GNU C++ library (libstdc++, GCC; GPL-3 with the GCC Runtime Library
+  Exception), as GCC 14.3 compiled the installed xgboost: std::mt19937
+  (bits/random.tcc), std::generate_canonical's definition before P0952 and
+  std::bernoulli_distribution (bits/random.h), in crates/rcompat/src/cxx.rs.
+  Its fixed-point output of doubles follows glibc's printf("%.*f") (exact
+  decimal expansion, ties to even), written anew.
+
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with

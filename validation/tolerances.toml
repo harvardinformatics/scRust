@@ -1215,3 +1215,20 @@ criterion = "identical"
 runs = 10
 tier = "T"
 logged_numbers = "not saved"
+
+# Q0 primitives (D5; milestone M19): rcompat's additions against R 4.5.3's and libstdc++'s own
+# output, every value bit for bit and every random stream's position afterwards
+# (crates/rcompat/tests/q0_vectors.rs, q0_pbinom.rs; fixtures in tests/fixtures/rcompat/ from
+# validation/R/q0_vectors.R and validation/cxx/q0_std_vectors.cc). No BLAS: exact on any machine.
+#   rpois: R's algorithm with the state it keeps between calls, single means from 0 to 1e8 and
+#     createDoublets-like sequences (halves of integers, runs of equal means), in one state;
+#   rexp (exp_rand);
+#   pbinom through pbeta and TOMS 708's bratio: a grid over size, prob, q, lower.tail and log.p,
+#     and scDblFinder's own cxds2 calls (lower.tail = FALSE, log.p = TRUE) sampled from M18's ten
+#     instrumented runs (3,345 of the 16,785 results are -0, matched as -0);
+#   std::mt19937, std::generate_canonical<double, 53> (pre-P0952, as GCC 14.3 built the installed
+#     xgboost), std::bernoulli_distribution;
+#   ostream fixed output with precision 17 (xgboost's evaluation strings), byte for byte, and R's
+#     as.numeric() of those strings.
+[scdblfinder.Q0]
+criterion = "exact"
