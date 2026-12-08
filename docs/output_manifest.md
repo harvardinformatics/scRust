@@ -26,7 +26,7 @@ The implementation is `crates/scio/src/manifest.rs`; `scrust validate manifest -
 | `schema` | string | always `"scrust-files"` |
 | `version` | integer | `1` |
 | `documentation` | string | this document's path in the scRust repository |
-| `command` | string | the scrust command that wrote the directory: `sctransform`, `pca`, `neighbors`, `cluster`, `doubletfinder` |
+| `command` | string | the scrust command that wrote the directory: `sctransform`, `pca`, `neighbors`, `cluster`, `doubletfinder`, `scdblfinder` (M23) |
 | `provenance` | object | how the output was made (below) |
 | `entries` | array of objects | one per file of the directory (below) |
 
@@ -136,7 +136,7 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 |---|---|---|---|
 | `summary` | `summary.json` (all) | json | |
 | `readme` | `README.txt` (`cluster --export`, `sctransform --corrected-counts`) | text | |
-| `raw_counts` | `counts/matrix.mtx(.gz)` (`cluster --export`: the input, copied byte for byte); `singlets/matrix.mtx.gz` (`doubletfinder`) | matrix_market, `raw_counts` | features (the features file, column 2); cells (the barcodes file) |
+| `raw_counts` | `counts/matrix.mtx(.gz)` (`cluster --export`: the input, copied byte for byte); `singlets/matrix.mtx.gz` (`doubletfinder`, `scdblfinder`) | matrix_market, `raw_counts` | features (the features file, column 2); cells (the barcodes file) |
 | `raw_counts_cells` | `counts/barcodes.tsv(.gz)`, `singlets/barcodes.tsv.gz` | tsv without header | |
 | `raw_counts_features` | `counts/features.tsv(.gz)`, `singlets/features.tsv.gz`: id, name, type | tsv without header | |
 | `rna_cell_metadata` | `cell_metadata.tsv` (`sctransform`, `pca`, `neighbors`): barcode, nCount_RNA, nFeature_RNA, and percent.mt when asked for (M15b: `--percent-mt`, `--mt-genes`, `--vars-to-regress percent.mt`; its shape then has 4 columns) | tsv | cells (`barcode`) |
@@ -164,6 +164,10 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `graph_nn`, `graph_snn` | `neighbors/nn.mtx.gz`, `snn.mtx.gz` | matrix_market, `graph_nn`, `graph_snn` | cells, both: `metadata.tsv`'s `barcode` in `scrust cluster`'s output (whose `neighbors/` may hold R's graphs without `knn_index.tsv`), `knn_index.tsv`'s in `scrust neighbors`' |
 | `annoy_index` | `neighbors/annoy.ann` (`--annoy yes`) | annoy | |
 | `doublet_calls` | `cells.tsv` (`doubletfinder`): barcode, pANN, classification | tsv | cells (`barcode`) |
+| `doublet_calls` | `cells.tsv` (`scdblfinder`, M23): barcode, scDblFinder.class, scDblFinder.score, scDblFinder.weighted, scDblFinder.cxds_score | tsv | cells (`barcode`) |
+| `doublet_table` | `table.tsv` (`scdblfinder`): scDblFinder's table (`returnType = "table"`): name (the barcodes, then `rDbl.1`, ...), type, the kNN features, the sizes, src, cxds_score, include.in.training, score, class | tsv | |
+| `doublet_selected_features` | `selected_features.tsv` (`scdblfinder`): feature (the counts' row names), scDblFinder.selected | tsv | |
+| `messages` | `messages.tsv` (`scdblfinder`): the call's messages and warnings, in order: `message` or `warning`, a tab, the text | tsv without header | |
 | `doublet_sweep_stats`, `doublet_bcmvn` | `sweep_stats.tsv`, `bcmvn.tsv` (`doubletfinder`) | tsv | |
 | `stage_dump`, `stage_index`, `stage_scalars`, `start_partitions` | `stages/` (`--dump-stages`, `--keep-stages`): the instrumented R runs' layout, for validation | npy, tsv, json | |
 | `nested_output` | `clusters/summary.json`, `singlets_clusters/summary.json` (`doubletfinder`, M15): a nested scrust output's own summary, whose manifest lists its files ([Nested outputs](#nested-outputs-m15)) | json, `none` | |

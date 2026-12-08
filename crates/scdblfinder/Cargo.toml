@@ -14,3 +14,4 @@ scio.workspace = true
 pca.workspace = true
 neighbors.workspace = true
 xgboost.workspace = true
+sctransform.workspace = true

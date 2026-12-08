@@ -1,0 +1,130 @@
+{
+  "result": {
+    "route": "rna",
+    "n_cells": 267,
+    "n_features_in": 2000,
+    "seed": 12345,
+    "n_selected_features": 1352,
+    "n_artificial": 1497,
+    "exclusions_per_round": [8, 13, 17],
+    "training_calls": 3,
+    "training_rows": [1756, 1751, 1747],
+    "training_trained": [true, true, true],
+    "threshold": "0.76399114297375137",
+    "threshold_3": 0.76400000000000001,
+    "n_doublets": 18,
+    "n_singlets": 249,
+    "class_levels": ["singlet", "doublet"],
+    "table_columns": ["type", "weighted", "distanceToNearest", "distanceToNearestDoublet", "distanceToNearestReal", "nearestClass", "ratio.k3", "ratio.k10", "ratio.k15", "ratio.k20", "ratio.k25", "lsizes", "nfeatures", "nAbove2", "src", "cxds_score", "include.in.training", "score", "class"],
+    "table_threshold_equal": true,
+    "table_calls_equal_workflow_call": true,
+    "table_scores_equal_workflow_call": true,
+    "rng_end_workflow_sha256": "9d33d5d44d565cdf6e7fb8f3e4beb3547423dd6577580e70dd64bf88edfebc9a",
+    "rng_end_table_sha256": "9d33d5d44d565cdf6e7fb8f3e4beb3547423dd6577580e70dd64bf88edfebc9a",
+    "cells_tsv_sha256": "fa06766a8d1c6548207229e27fd627fe6858c0c0c65d0d30117c5fe1836ba165",
+    "table_tsv_sha256": "558e74148813d18cf98e8f85356f24e6eaa52fd43cf65ceb0f66995b707be4ff",
+    "selected_features_tsv_sha256": "98016673b713e2dea59b099692d75f6a5687457afcb87b825597f2ea2fea2ab2"
+  },
+  "run": {
+    "kind": "reference_scdblfinder.R",
+    "input": "data/doubletfinder/soupx_emptydrops_test/input",
+    "input_source": "export",
+    "outdir": "data/scdblfinder/soupx_emptydrops_test/runs/direct-portable-c1.partial.66081689",
+    "start_time": "2026-12-04T06:17:08-0500",
+    "slurm_job_id": "66081689",
+    "profile": "portable",
+    "fingerprint": {
+      "scrust_version": "0.1.0",
+      "host": "holy8a32607.rc.fas.harvard.edu",
+      "kernel": "4.18.0-553.155.1.el8_10.x86_64",
+      "cpu_model": "Intel(R) Xeon(R) Platinum 8480CL",
+      "cpu_flags": ["avx2", "fma", "avx512f", "avx512bw", "avx512_bf16", "amx_tile"],
+      "glibc": "2.28",
+      "openblas_corename": "Haswell",
+      "openblas_config": "OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=128",
+      "openblas_num_threads": 1,
+      "openblas_library": "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRust/.envs/rust-dev/lib/libopenblasp-r0.3.34.so",
+      "OPENBLAS_CORETYPE": "Haswell",
+      "OPENBLAS_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": null,
+      "SLURM_JOB_ID": "66081689",
+      "SLURM_JOB_PARTITION": "sapphire",
+      "SLURMD_NODENAME": "holy8a32607",
+      "SLURM_CPUS_PER_TASK": "1",
+      "R": "R version 4.5.3 (2026-03-11)",
+      "platform": "x86_64-conda-linux-gnu",
+      "packages": {
+        "scDblFinder": {
+          "version": "1.24.10"
+        },
+        "xgboost": {
+          "version": "3.2.0.1"
+        },
+        "BiocParallel": {
+          "version": "1.44.0"
+        },
+        "BiocSingular": {
+          "version": "1.26.1"
+        },
+        "BiocNeighbors": {
+          "version": "2.4.0"
+        },
+        "scater": {
+          "version": "1.38.1"
+        },
+        "scuttle": {
+          "version": "1.20.0"
+        },
+        "irlba": {
+          "version": "2.4.1"
+        },
+        "Matrix": {
+          "version": "1.7-6"
+        },
+        "SingleCellExperiment": {
+          "version": "1.32.0"
+        },
+        "SummarizedExperiment": {
+          "version": "1.40.0"
+        },
+        "S4Vectors": {
+          "version": "0.48.1"
+        },
+        "Seurat": {
+          "version": "5.5.1"
+        },
+        "SeuratObject": {
+          "version": "5.4.0"
+        },
+        "Rcpp": {
+          "version": "1.1.2"
+        }
+      },
+      "blas_library": "/n/holylfs05/LABS/informatics/Users/afreedman/smk-conda-envs/d3ca7f730a70e6f748bb65a12a5ed3f9_/lib/libopenblasp-r0.3.34.so",
+      "lapack_library": "/n/holylfs05/LABS/informatics/Users/afreedman/smk-conda-envs/d3ca7f730a70e6f748bb65a12a5ed3f9_/lib/libopenblasp-r0.3.34.so",
+      "lapack_version": "3.12.0",
+      "blas_md5": "d77a762c672e6e8c39a458506f73cfd1",
+      "rng_kind": ["Mersenne-Twister", "Inversion", "Rejection"],
+      "locale": "LC_CTYPE=en_US.UTF-8;LC_NUMERIC=C;LC_TIME=en_US.UTF-8;LC_COLLATE=en_US.UTF-8;LC_MONETARY=en_US.UTF-8;LC_MESSAGES=en_US.UTF-8;LC_PAPER=en_US.UTF-8;LC_NAME=C;LC_ADDRESS=C;LC_TELEPHONE=C;LC_MEASUREMENT=en_US.UTF-8;LC_IDENTIFICATION=C",
+      "sizeof_longdouble": 16
+    },
+    "read_input_s": 0.24300000000000033,
+    "phases": {
+      "scDblFinder": {
+        "elapsed_s": 4.1160000000000014,
+        "peak_rss_kib": 1195296,
+        "cpu_s": 19.114000000000001
+      },
+      "scDblFinder_table": {
+        "elapsed_s": 3.6720000000000006,
+        "peak_rss_kib": 1244276,
+        "cpu_s": 23.853000000000002
+      }
+    },
+    "rss_before_call_kib": 1075092,
+    "peak_rss_kib": 1244320,
+    "detect_cores": 112,
+    "slurm_cpus": "1",
+    "omp_num_threads": ""
+  }
+}
