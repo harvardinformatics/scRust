@@ -43,3 +43,24 @@ pub fn ldexp(x: f64, e: i32) -> f64 {
     // SAFETY: a pure C math function of a double and an int.
     unsafe { sys_int::ldexp(x, e) }
 }
+
+mod sys_f32 {
+    extern "C" {
+        pub fn expf(x: f32) -> f32;
+        pub fn logf(x: f32) -> f32;
+    }
+}
+
+/// glibc's `expf`: xgboost's `common::Sigmoid` in float (milestone M22).
+#[inline]
+pub fn expf(x: f32) -> f32 {
+    // SAFETY: a pure C math function of a float.
+    unsafe { sys_f32::expf(x) }
+}
+
+/// glibc's `logf`: xgboost's `common::Logit` and the logloss's `std::log(float)` (milestone M22).
+#[inline]
+pub fn logf(x: f32) -> f32 {
+    // SAFETY: a pure C math function of a float.
+    unsafe { sys_f32::logf(x) }
+}

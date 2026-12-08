@@ -290,6 +290,40 @@ crates/scdblfinder's kNN features (milestone M21) port:
   itself (knncolle_annoy.hpp), in crates/scdblfinder/src/knn.rs; the Annoy
   index and search are crates/neighbors' port (M9).
 
+crates/xgboost and crates/scdblfinder's training calls (milestone M22) port:
+
+- xgboost 3.2.0.1, the R package's sources (Copyright XGBoost contributors,
+  Apache-2.0, third_party/licenses/Apache-2.0.txt; xgboost_3.2.0.1.tar.gz in
+  third_party/SHA256SUMS), the path scDblFinder reaches: the dense DMatrix,
+  its slices and sorted columns (src/src/data/simple_dmatrix.cc, data.cc),
+  binary:logistic and its base score (src/src/objective/regression_obj.cu,
+  regression_loss.h, init_estimation.cc, src/src/common/stats.cc, math.h),
+  the exact tree method with its split evaluator and the prune updater
+  (src/src/tree/updater_colmaker.cc, updater_prune.cc, param.h,
+  split_evaluator.h), the tree model (src/include/xgboost/tree_model.h,
+  src/src/tree/tree_model.cc), the CPU predictor
+  (src/src/predictor/cpu_predictor.cc, predict_fn.h), the logloss metric
+  (src/src/metric/elementwise_metric.cu), the learner's update, evaluation
+  and seeding of its global engine (src/src/learner.cc,
+  src/src/common/random.h), translated statement by statement into Rust in
+  crates/xgboost/src/; and the R side of xgb.cv (generate.cv.folds and
+  xgb.createFolds, R/utils.R; the cross-validation loop, R/xgb.cv.R; the
+  evaluation summary and early stopping, R/callbacks.R), in
+  crates/scdblfinder/src/xgbtrain.rs. Changes: only that path (one target,
+  numerical features, no weights, no constraints, colsample 1, CPU); the
+  OpenMP reductions are reproduced for a given thread count on one thread.
+- scDblFinder 1.24.10 (GPL-3): .xgbtrain (R/scDblFinder.R), in
+  crates/scdblfinder/src/xgbtrain.rs.
+- R 4.5.3 (GPL-2 | GPL-3): rowMeans (src/main/array.c's do_colsum: long
+  double, column by column, divided by the count before rounding), in
+  crates/scdblfinder/src/xgbtrain.rs.
+- The GNU C++ library (libstdc++, GCC; GPL-3 with the GCC Runtime Library
+  Exception): std::sort (introsort: __introsort_loop,
+  __unguarded_partition_pivot, __move_median_to_first, the heapsort fallback
+  of bits/stl_heap.h, __final_insertion_sort; bits/stl_algo.h), whose order
+  of equal values decides the order of xgboost's sums, in
+  crates/rcompat/src/cxx.rs.
+
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with

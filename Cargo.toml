@@ -15,6 +15,7 @@ members = [
     "crates/doubletfinder",
     "crates/neighbors",
     "crates/cluster",
+    "crates/xgboost",
     "crates/scdblfinder",
     "crates/scrust",
 ]
@@ -39,4 +40,5 @@ kde = { path = "crates/kde" }
 doubletfinder = { path = "crates/doubletfinder" }
 neighbors = { path = "crates/neighbors" }
 cluster = { path = "crates/cluster" }
+xgboost = { path = "crates/xgboost" }
 scdblfinder = { path = "crates/scdblfinder" }

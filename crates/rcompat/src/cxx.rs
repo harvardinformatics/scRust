@@ -322,3 +322,189 @@ impl BigU {
         s
     }
 }
+
+/// `std::sort(first, last, comp)` as libstdc++ defines it (`bits/stl_algo.h`, `bits/stl_heap.h`; the same
+/// in GCC 14.3, which compiled the installed xgboost, and GCC 16): introsort with the median of three
+/// moved to the front, the unguarded partition, a depth limit of `2 * floor(log2(n))` before heapsort,
+/// and the final insertion sort with the threshold 16. It is not stable, so the order of equal elements
+/// is this algorithm's; xgboost sorts each feature column with it (`SparsePage::SortRows`, by value
+/// only), and that order decides the order of ColMaker's sums (milestone M22). Checked against the R
+/// env's g++ (`validation/cxx/q6_std_sort.cc`).
+pub fn sort_by<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], mut less: F) {
+    let n = v.len();
+    if n == 0 {
+        return;
+    }
+    let lg = (usize::BITS - 1 - n.leading_zeros()) as usize;
+    introsort_loop(v, 0, n, 2 * lg, &mut less);
+    final_insertion_sort(v, 0, n, &mut less);
+}
+
+const S_THRESHOLD: usize = 16;
+
+fn introsort_loop<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, mut last: usize, mut depth: usize, less: &mut F) {
+    while last - first > S_THRESHOLD {
+        if depth == 0 {
+            heap_select(v, first, last, last, less);
+            sort_heap(v, first, last, less);
+            return;
+        }
+        depth -= 1;
+        let cut = unguarded_partition_pivot(v, first, last, less);
+        introsort_loop(v, cut, last, depth, less);
+        last = cut;
+    }
+}
+
+fn move_median_to_first<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], result: usize, a: usize, b: usize, c: usize, less: &mut F) {
+    if less(&v[a], &v[b]) {
+        if less(&v[b], &v[c]) {
+            v.swap(result, b);
+        } else if less(&v[a], &v[c]) {
+            v.swap(result, c);
+        } else {
+            v.swap(result, a);
+        }
+    } else if less(&v[a], &v[c]) {
+        v.swap(result, a);
+    } else if less(&v[b], &v[c]) {
+        v.swap(result, c);
+    } else {
+        v.swap(result, b);
+    }
+}
+
+fn unguarded_partition<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], mut first: usize, mut last: usize, pivot: usize, less: &mut F) -> usize {
+    loop {
+        while less(&v[first], &v[pivot]) {
+            first += 1;
+        }
+        last -= 1;
+        while less(&v[pivot], &v[last]) {
+            last -= 1;
+        }
+        if first >= last {
+            return first;
+        }
+        v.swap(first, last);
+        first += 1;
+    }
+}
+
+fn unguarded_partition_pivot<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, last: usize, less: &mut F) -> usize {
+    let mid = first + (last - first) / 2;
+    move_median_to_first(v, first, first + 1, mid, last - 1, less);
+    unguarded_partition(v, first + 1, last, first, less)
+}
+
+fn unguarded_linear_insert<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], mut last: usize, less: &mut F) {
+    let val = v[last];
+    let mut next = last - 1;
+    while less(&val, &v[next]) {
+        v[last] = v[next];
+        last = next;
+        next -= 1;
+    }
+    v[last] = val;
+}
+
+fn insertion_sort<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, last: usize, less: &mut F) {
+    if first == last {
+        return;
+    }
+    for i in first + 1..last {
+        if less(&v[i], &v[first]) {
+            let val = v[i];
+            v.copy_within(first..i, first + 1);
+            v[first] = val;
+        } else {
+            unguarded_linear_insert(v, i, less);
+        }
+    }
+}
+
+fn final_insertion_sort<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, last: usize, less: &mut F) {
+    if last - first > S_THRESHOLD {
+        insertion_sort(v, first, first + S_THRESHOLD, less);
+        for i in first + S_THRESHOLD..last {
+            unguarded_linear_insert(v, i, less);
+        }
+    } else {
+        insertion_sort(v, first, last, less);
+    }
+}
+
+// The heap, on v[first..], with distances from `first`.
+fn adjust_heap<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, mut hole: usize, len: usize, value: T, less: &mut F) {
+    let top = hole;
+    let mut second = hole;
+    while len >= 1 && second < (len - 1) / 2 {
+        second = 2 * (second + 1);
+        if less(&v[first + second], &v[first + second - 1]) {
+            second -= 1;
+        }
+        v[first + hole] = v[first + second];
+        hole = second;
+    }
+    if len & 1 == 0 && second == (len - 2) / 2 {
+        second = 2 * (second + 1);
+        v[first + hole] = v[first + second - 1];
+        hole = second - 1;
+    }
+    // __push_heap
+    while hole > top {
+        let parent = (hole - 1) / 2;
+        if !less(&v[first + parent], &value) {
+            break;
+        }
+        v[first + hole] = v[first + parent];
+        hole = parent;
+    }
+    v[first + hole] = value;
+}
+
+fn make_heap<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, last: usize, less: &mut F) {
+    let len = last - first;
+    if len < 2 {
+        return;
+    }
+    let mut parent = (len - 2) / 2;
+    loop {
+        let value = v[first + parent];
+        adjust_heap(v, first, parent, len, value, less);
+        if parent == 0 {
+            return;
+        }
+        parent -= 1;
+    }
+}
+
+fn pop_heap<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, last: usize, result: usize, less: &mut F) {
+    let value = v[result];
+    v[result] = v[first];
+    adjust_heap(v, first, 0, last - first, value, less);
+}
+
+fn heap_select<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, middle: usize, last: usize, less: &mut F) {
+    make_heap(v, first, middle, less);
+    for i in middle..last {
+        if less(&v[i], &v[first]) {
+            pop_heap(v, first, middle, i, less);
+        }
+    }
+}
+
+fn sort_heap<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], first: usize, mut last: usize, less: &mut F) {
+    while last - first > 1 {
+        last -= 1;
+        pop_heap(v, first, last, last, less);
+    }
+}
+
+/// `std::partial_sort(first, last, last, comp)`: libstdc++'s heapsort (`__heap_select`, then
+/// `__sort_heap`), which `sort_by` falls back on past its depth limit; public for its test.
+pub fn heap_sort_by<T: Copy, F: FnMut(&T, &T) -> bool>(v: &mut [T], mut less: F) {
+    let n = v.len();
+    heap_select(v, 0, n, n, &mut less);
+    sort_heap(v, 0, n, &mut less);
+}
