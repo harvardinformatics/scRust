@@ -234,3 +234,36 @@ Q5 uses no BLAS, so each run is checked from its own PCs whatever the kernel in 
 - No new R runs, fixtures or data files: the tests read M18's and M20's dumps.
 - **Records:** `[scdblfinder.Q5]` in `validation/tolerances.toml`; NOTICE.
 
+
+## M22: xgboost's training calls (Q6)
+
+M22 ports the path of xgboost 3.2.0.1 that scDblFinder reaches into a crate of its own, [`crates/xgboost`](../../crates/xgboost/src/lib.rs), and `.xgbtrain` with the R side of xgboost's cross-validation into [`crates/scdblfinder/src/xgbtrain.rs`](../../crates/scdblfinder/src/xgbtrain.rs). Each is a statement-by-statement port, with every float and double operation in xgboost's order and type. M18's harness supplies the oracle for every call: each round's gradients and margins, every tree, and the evaluation strings.
+
+### Outcome
+
+| Check | Calls | Result |
+|---|---|---|
+| The folds from R's stream (`generate.cv.folds`, stratified), and `.Random.seed` after them | every trained call of T and P | **exact** |
+| From R's folds, teacher-forced on R's feature matrix, exclusions and labels: every round's margins and gradient pairs; the evaluation strings, and R's parsed values; the evaluation log (means and sds); the rounds run, `best`, `nrounds`; every tree of every CV booster and of the final model (children, parents, split features, thresholds, default directions, weights, loss changes, hessians, as float bits) and the base score; the predictions, against the score R handed to the next thresholding | tier T both routes, tier P RNA route, both profiles: 90 calls | **exact** |
+| A call with no training rows (SCT route, cellbender_fromraw_test, rounds 2 and 3) | 4 | stops before any draw, as R's call does |
+| The same at 8 threads, against M18's 8-CPU replays | RNA route, T and P, both profiles: 60 calls | **exact** |
+| `std::sort` and its heapsort, against the R env's libstdc++ | 288 cases | **exact** |
+
+Q6 uses no BLAS, so the runs of both profiles are all checked whatever the kernel in use. `cargo test --workspace` passes in debug and release with no warnings: 338 tests, Q6 on tier T at 1 and 8 threads included. Tier P ran through [`m20_tier_p.sbatch`](../../validation/slurm/m20_tier_p.sbatch) once per kernel: 40 minutes and 4.2 GB at most, with Q6 taking 30 minutes of it. The logs are in `data/scdblfinder/logs/m22/`. The tests ran on the working tree before M22's commit, so the logs record the base commit, `950b507`.
+
+**The decision point (D6) was not reached:** every part is exact, so neither FFI nor a tolerance is needed.
+
+### What the port had to copy
+
+- **The sorted columns.** xgboost sorts each feature column by value with libstdc++'s `std::sort`, which isn't stable, and the order it leaves tied rows in decides the order of ColMaker's sums. Ties are common (`ratio.k*`, `nAbove2`, `lsizes`, `nfeatures`). `rcompat::cxx::sort_by` ports the introsort (median of three, unguarded partition, heapsort past depth `2 floor(log2 n)`, final insertion sort with threshold 16). [`q6_std_sort.cc`](../../validation/cxx/q6_std_sort.cc) checks it against the R env's g++ (`tests/fixtures/rcompat/cxx_sort.tsv`, 18 kB).
+- **The engine.** Each booster seeds xgboost's thread-local `std::mt19937` with 0 at its first update; the five CV boosters then share it fold by fold, and the final fit re-seeds it. Each tree draws one Bernoulli per training row (`generate_canonical`, two outputs per draw), then one output for its column sampler's seed (`MakeColumnSampler`, unused with colsample 1).
+- **The floats.** The gradients come from `Sigmoid` in float with glibc's `expf`. The hessians are floored at `1e-16f`. The base score is the labels' mean, summed per thread in double, rounded to float, and turned into a margin with `logf`. Node statistics are double sums of float pairs. The gains round `G^2` and `H + lambda` to float before a float division. The leaf weights are computed in double, then rounded to float and multiplied by `eta` (0.300000012) in float. The margins add each tree's leaf in float. The logloss sums per row in float and in double over blocks of 2,048 rows. `rcompat::libm` gains `expf` and `logf`, which call glibc as R's xgboost does.
+- **The split search.** The search runs backward on every column. It also runs forward, with the default direction learned, on columns with missing values: the NaN `weighted` rows of cellbender_fromraw_test. The threshold is the midpoint of the two values, or the last value plus `|v| + 1e-6` past the end. Rows move to the children by the sorted columns, then by default direction. New leaves are marked as still expandable. At the last depth, the leaf weights come from the children's own row sums.
+- **The thread count.** The node statistics, the base score and the logloss are summed per thread over OpenMP's static split, then across threads. `Params::threads` reproduces that on one thread of the port's own. The split search doesn't depend on it: `SplitEntry::Update` prefers the larger gain, then the lower feature. That is why M18's 8-CPU runs had the same trees and only their evaluations' last bits differed; the port reproduces those too.
+- **The R side.** `xgb.createFolds` returns positions in the shuffled labels, and xgboost uses them as rows without mapping them back; the port copies this. The evaluations are R's `as.numeric` of the C++ `fixed` strings, combined with `sd` and `rowMeans` (long double, divided before rounding). Early stopping is strict, after 2 rounds without a lower test mean. nrounds is `min(which(mean <= mean[best] + 0.25 sd[best]))`.
+
+### Notes
+
+- No new R runs or data files: the tests read M18's instrumented runs and harness replays. One small fixture was added (`cxx_sort.tsv`).
+- `Booster` keeps a prediction cache per DMatrix, as xgboost does. The final predictions come from the dense matrix, as `XGBoosterPredictFromDense` computes them.
+- **Records:** `[scdblfinder.Q6]` in `validation/tolerances.toml`; NOTICE (xgboost, Apache-2.0; libstdc++'s `std::sort`; R's `rowMeans`); the manifest's M22 section (`validation/python/m22_manifest.py`).

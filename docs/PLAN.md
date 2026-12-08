@@ -1315,6 +1315,8 @@ Q2, Q3, Q5–Q7 are BLAS-free, so teacher-forced they are exact on any machine. 
 
 **Status (2026-12-07): M21 done** ([docs/validation/scdblfinder.md](validation/scdblfinder.md), M21): `scdblfinder::knn` ports `.evaluateKNN` (Annoy by item with knncolle's self-removal, the kNN features with R's recycling of the weights and its long-double `rowSums`), exact from R's PCs on all 30 runs and chained under each kernel (`[scdblfinder.Q5]`).
 
+**Status (2026-12-07): M22 done** ([docs/validation/scdblfinder.md](validation/scdblfinder.md), M22): `crates/xgboost` ports the path of xgboost 3.2.0.1 scDblFinder reaches (the DMatrix and its columns sorted by libstdc++'s `std::sort`, `binary:logistic` and its base score, ColMaker and `prune`, the predictor, `logloss`, the subsample on the global `mt19937`, the reductions at a given thread count) and `scdblfinder::xgbtrain` the R side (`xgb.cv`'s folds, the CV loop, early stopping, nrounds, the final fit); exact on every training call of T and P (90, teacher-forced), and at 8 threads against M18's replays (`[scdblfinder.Q6]`). The decision point was not reached: no part needed FFI or a tolerance.
+
 M19 and M21 need only M18; M20 needs M19; M22 needs M18 and M19; M23 needs M20–M22; M24 needs M23; M25 needs M24; M26 needs M23 (and M25 for the panel's numbers). As in Steps 1 and 2, the parts that use no BLAS (M21, M22) are checked first on R's own inputs, on any machine.
 
 **What belongs in Step 3, and what can follow:**

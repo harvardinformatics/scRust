@@ -1268,3 +1268,18 @@ criterion = "exact under the reference's kernel"
 # own kernel, at 3 threads. NaN where R gives NaN (cellbender_fromraw_test's 71 rows).
 [scdblfinder.Q5]
 criterion = "exact"
+
+# Q6, xgboost's training calls (D5; milestone M22): crates/xgboost (the dense DMatrix and its sorted
+# columns with libstdc++'s std::sort, binary:logistic and its base score, ColMaker's exact split search,
+# prune, the predictor, logloss and EvalOneIter's strings, the subsample on the global mt19937) and
+# scdblfinder::xgbtrain (xgb.cv's folds, the CV loop, the parsed log, early stopping, nrounds, the final
+# fit, the predictions), teacher-forced on each call's own feature matrix, exclusions and labels: the
+# folds from R's stream and .Random.seed after them; then, from R's folds, every round's margins and
+# gradient pairs, the evaluation strings and R's parsed values, the evaluation log, the rounds, best,
+# nrounds, every tree of every CV booster and of the final model with the base score (float bits),
+# and the predictions against the score R handed to the next thresholding. Every call of tier T (both
+# routes, both profiles: 60, the empty training sets included) and tier P (RNA route, both profiles: 30);
+# no BLAS, so whatever the kernel. At 8 threads against M18's 8-CPU replays (RNA route, T and P: 60
+# calls), whose evaluations differ from the 1-CPU runs' in their last bits.
+[scdblfinder.Q6]
+criterion = "exact"
