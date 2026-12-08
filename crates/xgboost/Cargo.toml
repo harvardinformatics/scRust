@@ -1,0 +1,12 @@
+[package]
+name = "xgboost"
+description = "The path of xgboost 3.2.0.1 that scDblFinder reaches (binary:logistic, exact tree method), reimplemented"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rcompat.workspace = true

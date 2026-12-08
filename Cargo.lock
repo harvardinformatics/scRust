@@ -70,6 +70,7 @@ dependencies = [
  "pca",
  "rcompat",
  "scio",
+ "xgboost",
 ]
 
 [[package]]
@@ -96,4 +97,11 @@ version = "0.1.0"
 dependencies = [
  "rcompat",
  "scio",
+]
+
+[[package]]
+name = "xgboost"
+version = "0.1.0"
+dependencies = [
+ "rcompat",
 ]
