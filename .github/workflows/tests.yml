@@ -37,7 +37,7 @@ jobs:
     steps:
       - name: System packages (git for the checkout, bzip2 and tar for micromamba)
         shell: bash
-        run: dnf -y -q install git tar bzip2 which findutils && ldd --version | head -n 1
+        run: dnf -y -q install git tar bzip2 which findutils && ldd --version | sed -n 1p
 
       - uses: actions/checkout@v4
 
@@ -70,7 +70,7 @@ jobs:
           eval "$(/opt/micromamba/bin/micromamba shell hook -s bash)"
           micromamba activate "$GITHUB_WORKSPACE/.envs/rust-dev"
           export CARGO_HOME="$GITHUB_WORKSPACE/.cargo-home"
-          rustc --version; ldd --version | head -n 1; echo "OPENBLAS_CORETYPE=$OPENBLAS_CORETYPE"
+          rustc --version; ldd --version | sed -n 1p; echo "OPENBLAS_CORETYPE=$OPENBLAS_CORETYPE"
           cargo test --workspace --locked
 
       - name: cargo test (release)

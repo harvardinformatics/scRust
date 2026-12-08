@@ -69,6 +69,7 @@ Ask before any of these:
 - **Tests:** `cargo test --workspace` must pass in debug and in release, with no warnings, before every push.
   - Tests whose fixtures depend on BLAS check the kernel and stop under another one.
   - The loaders' tests run through `validation/slurm/m14_tests.sbatch`.
+  - CI ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs the same `cargo test --workspace`, debug and release, warnings as errors, on every push: Rocky Linux 8 (glibc 2.28, as on the cluster), the rust-dev env's exact solve, the Haswell kernel. It has no `data/`, so the tests against R's runs skip there; they stay on the cluster. Clippy is not run: its lints clash with literals and control flow ported verbatim from R and C.
 - **Data:** large data lives in `data/` (gitignored) and is listed in `validation/manifest.toml`. Committed fixtures in `tests/fixtures/` stay small (about 20 MB in all).
 - **Git:**
   - One branch per milestone (`mN_dev`) from `main`, merged by pull request.

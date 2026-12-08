@@ -115,6 +115,7 @@ To rebuild the env exactly as solved, use `conda create -p .envs/rust-dev --file
 - [`envs/rust-dev.yml`](envs/rust-dev.yml): Rust 1.99, the conda GCC as linker, and the exact OpenBLAS and LAPACK builds of the R reference env.
 - [`env.sh`](env.sh): activates the env, keeps cargo's caches in the repository, pins OpenBLAS to one thread and to the `Haswell` kernel (override with `OPENBLAS_CORETYPE=<core>`, or `auto` to let OpenBLAS detect the CPU), and keeps user-level R, Perl and Python libraries out.
 - [`envs/r-reference/`](envs/r-reference/README.md): the R environment the original tools run in.
+- [`.github/workflows/tests.yml`](.github/workflows/tests.yml): CI, `cargo test --workspace` in debug and release on every push, on the committed fixtures (the checks against R's runs in `data/` run on the cluster).
 - [`validation/`](validation/): scripts that make reference data, sbatch wrappers, the dataset manifest and the match criteria. Anything that reads `.rds` files runs through sbatch, never on a login node.
 
 | Crate | Contents |
