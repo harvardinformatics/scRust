@@ -1258,3 +1258,13 @@ criterion = "exact"
 # both reference kernels). Across kernels see [scdblfinder.floor.kernel] (M18).
 [scdblfinder.Q4]
 criterion = "exact under the reference's kernel"
+
+# Q5, the kNN features (D5; milestone M21): scdblfinder::knn (.evaluateKNN: findKNN with AnnoyParam,
+# knncolle's removal of the cell itself, the zero distances replaced, weighted with R's recycling
+# of the weights and its long-double rowSums, the distances to the nearest doublet and real cell,
+# nearestClass, ratio.k), against the instrumented runs' q5_knn_index, q5_knn_distance and
+# q5_table.tsv: teacher-forced from R's own PCs on every run (no BLAS, so whatever the kernel; tier
+# T both routes, tier P RNA route, both profiles), and chained from the port's PCs under each run's
+# own kernel, at 3 threads. NaN where R gives NaN (cellbender_fromraw_test's 71 rows).
+[scdblfinder.Q5]
+criterion = "exact"

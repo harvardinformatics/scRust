@@ -279,6 +279,17 @@ crates/pca port:
   of summation, in crates/scdblfinder/src/features.rs, cxds.rs and
   crates/pca/src/sparse.rs.
 
+crates/scdblfinder's kNN features (milestone M21) port:
+
+- scDblFinder 1.24.10 (GPL-3): .evaluateKNN (R/scDblFinder.R), in
+  crates/scdblfinder/src/knn.rs, with R's recycling of the weights and its
+  rowSums (src/main/array.c's do_colsum: long double, column by column).
+- BiocNeighbors 2.4.0 (GPL-3) and knncolle_annoy (assorthead 1.4.0, MIT):
+  findKNN with AnnoyParam (50 trees, search.mult 50, search_k rounded as
+  knncolle rounds it), and the search by item with the removal of the cell
+  itself (knncolle_annoy.hpp), in crates/scdblfinder/src/knn.rs; the Annoy
+  index and search are crates/neighbors' port (M9).
+
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with

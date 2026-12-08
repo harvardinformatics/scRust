@@ -1,4 +1,4 @@
-//! Q1-Q4 chained (docs/PLAN.md D5; milestone M20; Q4 teacher-forced: q4_tier_t.rs) on tier T (and, ignored by default, tier P) against M18's instrumented runs (both routes, both
+//! Q1-Q5 chained (docs/PLAN.md D5; milestones M20, M21; Q4 teacher-forced: q4_tier_t.rs) on tier T (and, ignored by default, tier P) against M18's instrumented runs (both routes, both
 //! profiles: Q1-Q3 use no BLAS, so every run must match; Q4, the PCA, only the runs of the OpenBLAS kernel in
 //! use, A5b), from `data/scdblfinder/<object>/runs/`:
 //! each stage teacher-forced on R's own input to it, and chained from the export. Skips when data/
@@ -9,7 +9,7 @@
 
 use rcompat::poisson::RPois;
 use rcompat::rng::RRng;
-use scdblfinder::{cxds, doublets, features, processing};
+use scdblfinder::{cxds, doublets, features, knn, processing};
 use scio::json::Json;
 use scio::npy::Npy;
 use scio::sparse::CscMatrix;
@@ -116,6 +116,46 @@ fn runs(obj: &str) -> Vec<(PathBuf, CscMatrix)> {
     out
 }
 
+/// Q5 (M21) against R's dumps: the neighbours, the distances (after the replacement of zeros) and
+/// `.evaluateKNN`'s table, from the PCs given (`n x 20`, column-major).
+fn check_q5(stages: &Path, pca: &[f64], n: usize, ks: &[usize], is_doublet: &[bool], threads: usize, what: &str) {
+    let k = knn::evaluate_knn(pca, n, 20, is_doublet, ks, threads).unwrap();
+    let ir = usizes(&npy(stages, "q5_knn_index"));
+    assert_eq!(k.index, ir, "{what}: knn index");
+    let dr = npy(stages, "q5_knn_distance");
+    let mut dcol = vec![0.0; n * k.kmax];
+    for j in 0..k.kmax {
+        for i in 0..n {
+            dcol[i + j * n] = dr.get(i, j);
+        }
+    }
+    same(&k.distance, &dcol, &format!("{what}: knn distance"));
+    let t = std::fs::read_to_string(stages.join("q5_table.tsv")).unwrap();
+    let mut lines = t.lines();
+    let head: Vec<&str> = lines.next().unwrap().split('\t').collect();
+    let rows: Vec<Vec<&str>> = lines.map(|l| l.split('\t').collect()).collect();
+    assert_eq!(rows.len(), n, "{what}: table rows");
+    let col = |name: &str| -> Vec<f64> {
+        let j = head.iter().position(|h| *h == name).unwrap_or_else(|| panic!("{what}: no column {name}"));
+        rows.iter().map(|r| if r[j] == "NaN" || r[j] == "NA" { f64::NAN } else { r[j].parse::<f64>().unwrap() }).collect()
+    };
+    let same_nan = |a: &[f64], b: &[f64], name: &str| {
+        assert_eq!(a.len(), b.len());
+        for (i, (x, y)) in a.iter().zip(b).enumerate() {
+            assert!(x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()), "{what}: {name}[{i}]: got {x:e}, R {y:e}");
+        }
+    };
+    same_nan(&k.weighted, &col("weighted"), "weighted");
+    same_nan(&k.distance_to_nearest, &col("distanceToNearest"), "distanceToNearest");
+    same_nan(&k.distance_to_nearest_doublet, &col("distanceToNearestDoublet"), "distanceToNearestDoublet");
+    same_nan(&k.distance_to_nearest_real, &col("distanceToNearestReal"), "distanceToNearestReal");
+    let nc: Vec<f64> = k.nearest_class.iter().map(|&v| v as f64).collect();
+    same_nan(&nc, &col("nearestClass"), "nearestClass");
+    for (kk, r) in &k.ratios {
+        same_nan(r, &col(&format!("ratio.k{kk}")), &format!("ratio.k{kk}"));
+    }
+}
+
 fn check_run(stages: &Path, counts: &CscMatrix) -> usize {
     let sc = scalars(stages);
     let what = stages.display().to_string();
@@ -198,6 +238,12 @@ fn check_run(stages: &Path, counts: &CscMatrix) -> usize {
         same(v, &r, &format!("{what}: {name}"));
     }
 
+    // Q5 teacher-forced on R's own PCs: no BLAS, so on every run whatever the kernel
+    let n_all = e.ncol;
+    let is_doublet: Vec<bool> = (0..n_all).map(|j| j >= x.ncol).collect();
+    let pr_r = npy(stages, "q4_pca");
+    check_q5(stages, &col_major(&pr_r), n_all, &ks, &is_doublet, 1, &format!("{what} (R's PCs)"));
+
     // Q4, chained from Q2's RNG state (bpstart draws nothing), under the run's own kernel only
     let summary = Json::parse(&std::fs::read_to_string(stages.join("../summary.json")).unwrap()).unwrap();
     let run_core = summary.get("run").and_then(|r| r.get("fingerprint")).and_then(|f| f.get("openblas_corename"))
@@ -217,7 +263,9 @@ fn check_run(stages: &Path, counts: &CscMatrix) -> usize {
     assert_eq!(pr.irlba.iter.to_string(), s_str(&sc, "q4", "irlba_iter"), "{what}: iter");
     assert_eq!(pr.irlba.mprod.to_string(), s_str(&sc, "q4", "irlba_mprod"), "{what}: mprod");
     assert_eq!(rng.random_seed(), rng_at(stages, "irlba.exit"), "{what}: .Random.seed after irlba");
-    eprintln!("   Q4 too ({run_core})");
+    // Q5 chained on the port's own PCs, at 3 threads (the result does not depend on it)
+    check_q5(stages, &pr.pca, n_all, &ks, &is_doublet, 3, &format!("{what} (chained)"));
+    eprintln!("   Q4, Q5 chained too ({run_core})");
     2
 }
 

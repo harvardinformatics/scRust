@@ -1,7 +1,7 @@
 #!/bin/bash
-# Milestone M20 (docs/PLAN.md D5, D6): scDblFinder's Q1-Q4 on tiers T and P against the instrumented runs, all
+# Milestones M20 and M21 (docs/PLAN.md D5, D6): scDblFinder's Q1-Q5 on tiers T and P against the instrumented runs, all
 # the scdblfinder crate's tests, the ignored tier-P ones included (crates/scdblfinder/tests/), in release. Q1-Q3 use no BLAS and are checked
-# against both profiles' runs; Q4 (the PCA) against the runs of the kernel in use, so submit once per profile:
+# against both profiles' runs (Q5 also, from R's own PCs); Q4 (the PCA, and Q5 chained on it) against the runs of the kernel in use, so submit once per profile:
 #   sbatch validation/slurm/m20_tier_p.sbatch portable
 #   sbatch validation/slurm/m20_tier_p.sbatch production
 # From the repository's top directory. Output: the job log (%x-%j.sbatch.log, or --output).
