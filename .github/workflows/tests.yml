@@ -1,0 +1,81 @@
+# The workspace's tests on every push (AGENTS.md, "Tests and git"): `cargo test --workspace` in debug and
+# in release, with warnings as errors, on the committed fixtures (tests/fixtures/).
+#
+# - Rocky Linux 8, for glibc 2.28 as on the cluster: rcompat calls the system's libm on purpose (R does),
+#   and its fixtures were made against glibc 2.28, whose exp, log, pow, expf and logf a newer glibc may
+#   round differently.
+# - The toolchain and OpenBLAS from the exact solve of envs/rust-dev.yml (envs/rust-dev.linux-64.pin.txt),
+#   as env.sh activates them on the cluster, with its settings: CARGO_HOME in the repository, OpenBLAS's
+#   Haswell kernel (the portable profile) on one thread.
+# - What stays on the cluster: the tests against data/ (the R reference runs, tiers T and P, the
+#   production kernel), which skip when data/ is absent; the loaders' tests
+#   (validation/slurm/m14_tests.sbatch); the documentation checks.
+name: tests
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo-test:
+    runs-on: ubuntu-latest
+    container: rockylinux:8
+    timeout-minutes: 90
+    env:
+      OPENBLAS_CORETYPE: Haswell
+      OPENBLAS_NUM_THREADS: "1"
+      PYTHONNOUSERSITE: "1"
+      RUSTFLAGS: -D warnings
+      MAMBA_ROOT_PREFIX: /opt/micromamba
+    defaults:
+      run:
+        shell: bash -leo pipefail {0}
+    steps:
+      - name: System packages (git for the checkout, bzip2 and tar for micromamba)
+        shell: bash
+        run: dnf -y -q install git tar bzip2 which findutils && ldd --version | head -n 1
+
+      - uses: actions/checkout@v4
+
+      - name: Restore the conda packages
+        uses: actions/cache@v4
+        with:
+          path: /opt/micromamba/pkgs
+          key: conda-pkgs-${{ hashFiles('envs/rust-dev.linux-64.pin.txt') }}
+
+      - name: Install micromamba
+        shell: bash
+        run: |
+          mkdir -p /opt/micromamba/bin
+          curl -fsSL https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /opt/micromamba bin/micromamba
+          /opt/micromamba/bin/micromamba --version
+
+      - name: Create the rust-dev env from its exact solve
+        shell: bash
+        run: /opt/micromamba/bin/micromamba create -y -q -p "$GITHUB_WORKSPACE/.envs/rust-dev" -f envs/rust-dev.linux-64.pin.txt
+
+      - name: Restore the build
+        uses: actions/cache@v4
+        with:
+          path: target
+          key: target-${{ hashFiles('envs/rust-dev.linux-64.pin.txt', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: target-${{ hashFiles('envs/rust-dev.linux-64.pin.txt', 'Cargo.lock') }}-
+
+      - name: cargo test (debug)
+        run: |
+          eval "$(/opt/micromamba/bin/micromamba shell hook -s bash)"
+          micromamba activate "$GITHUB_WORKSPACE/.envs/rust-dev"
+          export CARGO_HOME="$GITHUB_WORKSPACE/.cargo-home"
+          rustc --version; ldd --version | head -n 1; echo "OPENBLAS_CORETYPE=$OPENBLAS_CORETYPE"
+          cargo test --workspace --locked
+
+      - name: cargo test (release)
+        run: |
+          eval "$(/opt/micromamba/bin/micromamba shell hook -s bash)"
+          micromamba activate "$GITHUB_WORKSPACE/.envs/rust-dev"
+          export CARGO_HOME="$GITHUB_WORKSPACE/.cargo-home"
+          cargo test --workspace --locked --release
