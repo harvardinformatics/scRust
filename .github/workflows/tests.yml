@@ -39,10 +39,10 @@ jobs:
         shell: bash
         run: dnf -y -q install git tar bzip2 which findutils && ldd --version | sed -n 1p
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Restore the conda packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /opt/micromamba/pkgs
           key: conda-pkgs-${{ hashFiles('envs/rust-dev.linux-64.pin.txt') }}
@@ -59,7 +59,7 @@ jobs:
         run: /opt/micromamba/bin/micromamba create -y -q -p "$GITHUB_WORKSPACE/.envs/rust-dev" -f envs/rust-dev.linux-64.pin.txt
 
       - name: Restore the build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: target
           key: target-${{ hashFiles('envs/rust-dev.linux-64.pin.txt', 'Cargo.lock') }}-${{ github.sha }}
