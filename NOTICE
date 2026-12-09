@@ -324,6 +324,16 @@ crates/xgboost and crates/scdblfinder's training calls (milestone M22) port:
   of equal values decides the order of xgboost's sums, in
   crates/rcompat/src/cxx.rs.
 
+crates/scdblfinder's rounds, thresholds and entry point (milestone M23) port:
+
+- scDblFinder 1.24.10 (GPL-3): .scDblscore's training features, starting
+  score, rounds, exclusions and calls, and the library entry point's order of
+  scDblFinder()'s stages, messages and warnings, .scDblAddCD's columns
+  (R/scDblFinder.R); doubletThresholding with method "optim",
+  .optimThreshold, .prop.dev, .FNR, .FPR, .estimateHeterotypicDbRate
+  (R/doubletThresholding.R) and .gdbr (R/misc.R), in
+  crates/scdblfinder/src/score.rs, threshold.rs and run.rs.
+
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with

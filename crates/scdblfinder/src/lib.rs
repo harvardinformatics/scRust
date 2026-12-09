@@ -17,5 +17,12 @@ pub mod cxds;
 pub mod doublets;
 pub mod features;
 pub mod knn;
+pub mod output;
 pub mod processing;
+pub mod run;
+pub mod score;
+pub mod threshold;
 pub mod xgbtrain;
+
+/// The original implementation this crate reproduces (docs/PLAN.md D1).
+pub const REFERENCE: &str = "scDblFinder 1.24.10 (single sample, no clusters) with xgboost 3.2.0.1, BiocSingular 1.26.1 (irlba 2.4.1), scuttle 1.20.0, scater 1.38.1, BiocNeighbors 2.4.0 (Annoy), as scdblfinder.R calls it";

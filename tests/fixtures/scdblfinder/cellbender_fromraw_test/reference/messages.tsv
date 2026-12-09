@@ -1,0 +1,10 @@
+warning	Some cells in `sce` have an extremely low read counts; note that these could trigger errors and might best be filtered out
+message	Creating ~1500 artificial doublets...
+message	Dimensional reduction
+message	Evaluating kNN...
+message	Training model...
+message	iter=0, 12 cells excluded from training.
+message	iter=1, 17 cells excluded from training.
+message	iter=2, 16 cells excluded from training.
+message	Threshold found:0.818
+message	19 (6.8%) doublets called

@@ -267,3 +267,62 @@ Q6 uses no BLAS, so the runs of both profiles are all checked whatever the kerne
 - No new R runs or data files: the tests read M18's instrumented runs and harness replays. One small fixture was added (`cxx_sort.tsv`).
 - `Booster` keeps a prediction cache per DMatrix, as xgboost does. The final predictions come from the dense matrix, as `XGBoosterPredictFromDense` computes them.
 - **Records:** `[scdblfinder.Q6]` in `validation/tolerances.toml`; NOTICE (xgboost, Apache-2.0; libstdc++'s `std::sort`; R's `rowMeans`); the manifest's M22 section (`validation/python/m22_manifest.py`).
+
+## M23: the command and the library entry point
+
+M23 adds the last two stages, the rounds (Q7) and the threshold and calls (Q8), and joins every stage into one library function, [`scdblfinder::run::run`](../../crates/scdblfinder/src/run.rs). It goes from the counts in memory to every output in memory, with no file I/O: the table, the per-cell columns, the selected features, the messages, each round's exclusions and training calls, the threshold, the final `.Random.seed`, and the singlets as `scio::Counts`. The command [`scrust scdblfinder`](../../crates/scrust/src/cmd_scdblfinder.rs) reads the counts, calls it, and writes its result:
+- `cells.tsv`, `table.tsv`, `selected_features.tsv` and `messages.tsv`, in the layout of R's reference script, so runs compare byte for byte;
+- `summary.json`, with its manifest;
+- `singlets/`.
+
+[`scrust validate scdblfinder`](../../crates/scrust/src/validate_scdblfinder.rs) compares a run with an R direct run, gated on the OpenBLAS kernel, and with the saved outputs. There are two routes:
+- **RNA route:** the counts as given; the fixed workflow's call.
+- **SCT route** (`--input-assay sct`): SCTransform's corrected counts, made in the same process from the RNA counts, with the workflow's SCTransform parameters (`correct()`, as `scrust cluster` makes them). This is the call from before the workflow's fix. The corrected counts are never written as count data, and `singlets/` holds the RNA counts on both routes.
+
+### Outcome
+
+| Check | Runs | Result |
+|---|---|---|
+| Q7 and Q8 teacher-forced: from R's feature matrix and `.Random.seed` at the first training call, the starting score; each round's call for every row, its excluded rows in R's order, its training rows, whether it trained and its rounds, and the score after it; the final threshold; the table's `include.in.training`, `score` and `class`; `.Random.seed` after the last call | tier T: both routes, both profiles (20); tier P: RNA route, both profiles (10) | **exact** |
+| End to end, from the counts, under the reference's kernel: `cells.tsv`, `table.tsv`, `selected_features.tsv` and `messages.tsv` byte for byte; `summary.json`'s result field by field (the sizes, the artificial doublets, each round's exclusions and training rows, the threshold, the calls, the class levels, the table's columns, the digest of the final `.Random.seed`) | tier T: the RNA route against the 1- and 8-CPU direct runs, the SCT route against its direct runs, both profiles (30); tier P: the RNA route against the 1-CPU direct runs of both profiles and the production profile's 8-CPU runs (15) | **identical** |
+| The saved outputs: the doublet set, the singlets in order, `singlets/` against the saved object's RNA counts (every stored entry and explicit zero, the feature lines); on tier P also scDblFinder's messages in the job's log, line for line | tier T: the RNA route against the test references remade after the fix, the SCT route against those saved before it, both profiles (20); tier P: the rerun's outputs, both profiles (10) | **identical** |
+| `--threads` 1 against 8: every table and `singlets/` file | tier T both routes, tier P, both profiles (30 pairs) | **byte-identical** |
+| In memory: the library's result, written by the library's writers, against the command's files | both routes (`crates/scrust/tests/m23.rs`) | **byte-identical** |
+| From the committed fixtures (R's portable direct runs and the test references of the five tier-T objects), in `cargo test` and CI | 5 | **identical** |
+
+The runs went through [`m23_tiers.sbatch`](../../validation/slurm/m23_tiers.sbatch), once per profile. Both jobs pass; the logs are in `data/scdblfinder/logs/m23/`, and each run's `summary.json` is in the manifest. `cargo test --workspace` passes in debug and release with no warnings: 344 tests, plus 3 ignored that run on compute nodes. The loaders' tests pass with the new roles (`m14_tests.sbatch`).
+
+Time and peak memory on tier P, the RNA route, the portable profile, on Sapphire Rapids:
+
+| Object | Cells | R, 1 CPU | scrust, 1 thread | scrust, 8 threads | Doublets | Threshold |
+|---|---|---|---|---|---|---|
+| soupx_tenx_SRR18256555 | 3,108 | 47 s, 1.43 GiB | 11 s, 0.16 GiB | 10 s, 0.19 GiB | 160 | 0.508 |
+| soupx_tenx_10xmousebrain | 11,831 | 177 s, 3.68 GiB | 73 s, 1.41 GiB | 54 s, 1.67 GiB | 1,079 | 0.427 |
+| soupx_emptydrops_4500871lane | 26,598 | 590 s, 4.54 GiB | 264 s, 1.55 GiB | 229 s, 1.84 GiB | 2,897 | 0.179 |
+| soupx_emptydrops_sscovelli | 79,409 | 647 s, 6.01 GiB | 208 s, 2.25 GiB | 122 s, 2.44 GiB | 20,469 | 0 |
+| cellbender_fromraw_ghirsutum2 | 59,323 | 541 s, 5.35 GiB | 213 s, 2.44 GiB | 146 s, 2.89 GiB | 15,421 | 0 |
+
+R's times are M18's direct runs (`/usr/bin/time`, the whole script). The benchmark proper, with the workflow's jobs, comes with M26 (`docs/benchmarks.md`).
+
+### What the port had to copy
+
+- **An empty exclusion set trains on no rows.** `preds[-integer(0), ]` selects no row, so the training call fails, and `tryCatch` keeps the previous score. This happens on the SCT route of cellbender_fromraw_test, in rounds 2 and 3.
+- **The renaming of the call's levels.** `doubletThresholding(returnType = "call")` makes `as.factor(score > th)`, then sets `levels(ret) <- c("singlet", "doublet")`. When every row falls on one side, that single level becomes "singlet".
+- **The doublet rates.** `.gdbr` computes `sum(dbr * sl) / sum(sl)` rather than `dbr`. `.estimateHeterotypicDbRate` always uses the default rate per 1,000 cells, 0.008. The false-positive term of `.optimThreshold`'s cost is always added, since `which(include.in.training)` is never `NULL`.
+- **The capped exclusions.** When too many cells are excluded, R ranks them with `order()` (the stable radix sort, on two keys) and keeps the first rows.
+- **The class levels.** `relevel(as.factor(class), "singlet")` keeps only the levels present, so a run with no doublet has the single level "singlet". The same call stops when no cell is a singlet; the port stops too.
+- **The messages.** These are R's texts with R's number formatting (`round(th, 3)`, `round(100 * dbr, 1)`, 15 significant digits). This includes the large-input warning, into which `warning(..., immediate=TRUE)` pastes "TRUE".
+- **The training matrix.** `as(as.matrix(d[, prds]), "CsparseMatrix")`, given back by `as.matrix`, turns every zero into `+0`.
+
+### Notes
+
+- No new R runs. M23 reads M18's direct runs, instrumented runs and exports.
+- New committed fixtures: [`tests/fixtures/scdblfinder/`](../../tests/fixtures/scdblfinder), 0.95 MB in all: R's portable direct runs and the saved test references of the five tier-T objects, whose inputs were already committed. With them, CI checks the whole tool under Haswell.
+- The neighbour lists (`n x kmax`) are dropped once the kNN features are computed, since no output holds them.
+- The memory peak is set by the copies of `e` (the selected rows, the doublets, `e`, its normalised values, its transpose); it is lower than R's on every object. Reducing it further belongs with the benchmark (M26).
+- `--recluster` is M24's; the command refuses it for now. `--params` takes scDblFinder's other arguments by R's names, with R's defaults.
+- **Records:**
+  - `[scdblfinder.Q7]`, `[scdblfinder.Q8]`, `[scdblfinder.saved.m23]`, `[scdblfinder.M23_in_memory]` and `[scdblfinder.M23_threads]` in `validation/tolerances.toml`;
+  - NOTICE (scDblFinder's `.scDblscore`, `doubletThresholding` and the entry point's order);
+  - the manifest's M23 section (`validation/python/m23_manifest.py`);
+  - four new roles, `doublet_calls` for scDblFinder's `cells.tsv`, `doublet_table`, `doublet_selected_features` and `messages`, in `docs/output_manifest.md` and the loaders' lists. These are new values, not a schema change.

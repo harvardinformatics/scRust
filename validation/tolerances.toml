@@ -1283,3 +1283,56 @@ criterion = "exact"
 # calls), whose evaluations differ from the 1-CPU runs' in their last bits.
 [scdblfinder.Q6]
 criterion = "exact"
+
+# Q7, the rounds (D5; milestone M23): scdblfinder::score (.scDblscore: the training features, the
+# starting score, each round's doubletThresholding(stringency = 0.7, returnType = "call") with R's
+# renaming of the factor's levels, the exclusions w1 and w2 with their caps, w in R's order, the
+# training call, an empty w training on no rows and keeping the score) and scdblfinder::threshold
+# (.gdbr, .estimateHeterotypicDbRate, .optimThreshold's cost through optimize()), teacher-forced on
+# each run's own feature matrix (stages/q6_preds) and .Random.seed at the first training call: the
+# starting score, every row's call in each round, the excluded rows in order, the training rows,
+# whether each call trained and its rounds, the score after each round, and .Random.seed after the
+# last call (crates/scdblfinder/tests/q78.rs). Tier T: both routes, both profiles (20 runs); tier P:
+# the RNA route, both profiles (10 runs; validation/slurm/m23_tiers.sbatch). No BLAS: whatever the
+# kernel.
+[scdblfinder.Q7]
+criterion = "exact"
+runs = 30
+
+# Q8, the calls (D5; milestone M23): the final threshold (doubletThresholding, stringency 0.5, with
+# the last round's exclusions out of include.in.training), every class and score, and the table
+# (include.in.training, score, class): teacher-forced as Q7 on the same 30 runs, exact; and end to
+# end, from the counts, under the reference's kernel: `scrust scdblfinder` gives cells.tsv, table.tsv,
+# selected_features.tsv and messages.tsv byte for byte as R's direct runs, and summary.json's result
+# field by field (the sizes, the artificial doublets, each round's exclusions and training rows, the
+# threshold, the calls, the class levels, the table's columns, the digest of the final .Random.seed;
+# `scrust validate scdblfinder`). Tier T: the RNA route against the 1- and 8-CPU direct runs and the
+# SCT route (SCTransform's corrected counts made in process) against its direct runs, both profiles
+# (30 comparisons); tier P: the RNA route against the 1-CPU direct runs in both profiles and the
+# production profile's 8-CPU runs (15). Tier T's RNA route also from the committed fixtures, in
+# cargo test and CI (crates/scrust/tests/m23.rs, Haswell).
+[scdblfinder.Q8]
+criterion = "exact under the reference's kernel"
+comparisons = 45
+
+# The saved outputs and the singlets' counts (D5; milestone M23), from `scrust scdblfinder`'s own runs:
+# the doublet set, the singlets in order, singlets/ against the saved object's RNA counts (every
+# stored entry, explicit zeros included, and the feature lines), and on tier P scDblFinder's messages
+# in the job's log line for line. Tier T: the RNA route against the test references remade after
+# the fix, the SCT route against those saved before it (pipeline ea053fa), both profiles (20 runs);
+# tier P: the rerun's outputs, both profiles (10 runs).
+[scdblfinder.saved.m23]
+criterion = "identical"
+runs = 30
+
+# In memory and threads (D5; milestone M23): the library entry point's result written by the
+# library's writers gives the command's files byte for byte (both routes; crates/scrust/tests/m23.rs),
+# and the files do not depend on --threads (1 and 8: every table and singlets/ file, byte for byte;
+# tier T both routes and tier P, both profiles: 30 pairs). xgboost's sums follow --xgb-threads (1, as
+# production ran), not --threads.
+[scdblfinder.M23_in_memory]
+criterion = "byte-identical"
+
+[scdblfinder.M23_threads]
+criterion = "byte-identical"
+pairs = 30

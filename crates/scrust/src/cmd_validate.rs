@@ -8,6 +8,8 @@ pub const USAGE: &str = "\
 Usage: scrust validate doubletfinder --candidate <Rust output dir> [--reference <R run dir>]
                                      [--reference-stages <dir>] [--saved <dir>] [--json <file>]
                                      [--markdown <file>] [--threads N]
+       scrust validate scdblfinder --candidate <Rust output dir> [--reference <R run dir>] [--saved <dir>]
+                                   [--json <file>] [--markdown <file>]
        scrust validate sctransform --input <10x dir> --stages <R stage dir>
                                    [--mode both|teacher|chained] [--contexts <ctx,ctx,...>]
                                    [--json <file>] [--markdown <file>] [--threads N]
@@ -29,6 +31,16 @@ every stage array R dumped (S1-S7) bit for bit, every .Random.seed checkpoint by
 label, every per-context scalar, and S6 and S7 recomputed from R's own S5. With --saved (an
 export's saved/ directory), also the saved workflow output: the doublet set, the kept cells'
 pANN as R wrote them, the column names (pK, nExp).
+
+scdblfinder: compares a scrust scdblfinder run with an R direct run of the workflow's call
+(--reference, validation/R/reference_scdblfinder.R), kernel-gated: cells.tsv, table.tsv,
+selected_features.tsv and messages.tsv byte for byte when both runs recorded the same OpenBLAS
+kernel (otherwise the tables column by column, the scores, weighted and the distances within
+[scdblfinder.floor.kernel], everything else exact), and summary.json's result field by field
+(the artificial doublets, each round's exclusions and training rows, the threshold, the calls,
+the final .Random.seed's digest). With --saved (an export's saved/ directory), also the saved
+workflow output: the doublet set, the singlets in order, the messages in the job's log
+(log.json), and singlets/ against the saved object's RNA counts.
 
 sctransform: runs Rust's SCTransform on the SCT input of every context of an instrumented
 DoubletFinder run (the counts in --input, R's S1 draws from --stages) and compares stage S2
@@ -92,7 +104,7 @@ Exit status 0 when nothing differs beyond what the grading allows, 1 otherwise.
 
 pub fn main(argv: &[String]) -> Result<bool, String> {
     let Some(tool) = argv.first() else {
-        return Err("which tool? (doubletfinder, sctransform, pca, neighbors, cluster)".into());
+        return Err("which tool? (doubletfinder, scdblfinder, sctransform, pca, neighbors, cluster)".into());
     };
     if tool == "neighbors" {
         return neighbors_report(&argv[1..]);
@@ -108,6 +120,7 @@ pub fn main(argv: &[String]) -> Result<bool, String> {
     }
     let report = match tool.as_str() {
         "doubletfinder" => doubletfinder_report(&argv[1..])?,
+        "scdblfinder" => crate::validate_scdblfinder::report(&argv[1..])?,
         "sctransform" => sctransform_report(&argv[1..])?,
         "pca" => pca_report(&argv[1..])?,
         _ => return Err(format!("no validation for '{tool}' yet")),

@@ -25,6 +25,15 @@ The whole tool is checked on them end to end (milestone M6, `crates/doubletfinde
 
 Doubles in the TSV and JSON files have 17 significant digits, so Rust's `str::parse::<f64>` gives back the exact value; `crates/doubletfinder/tests/m2_fixtures.rs` checks this against the `.npy` copies.
 
+## scdblfinder/
+
+The five tier-T objects' references for `scrust scdblfinder` (milestone M23; [`docs/validation/scdblfinder.md`](../../docs/validation/scdblfinder.md#m23-the-command-and-the-library-entry-point)), whose inputs are the `doubletfinder/<object>/input/` fixtures above (the RNA counts the reference runs read). One directory each:
+
+- `reference/`: R's direct run of the fixed workflow's call (`validation/R/reference_scdblfinder.R`, the RNA route, the portable profile, one CPU; copies of `data/scdblfinder/<object>/runs/direct-portable-c1/`): `cells.tsv`, `table.tsv.gz` (gzipped, `gzip -n -9`, to stay within the size budget), `selected_features.tsv`, `messages.tsv`, and `summary.json` (its `result` section; its fingerprint names the kernel, Haswell).
+- `saved/`: the test reference the workflow saved after its fix, as exported (`export_scdblfinder.R`; copies of `data/scdblfinder/<object>/export/testref/saved/`): `cells.tsv` (the singlets and their class) and `doublets.txt`.
+
+`crates/scrust/tests/m23.rs` runs the command on each input and checks the files byte for byte, the threshold and the final `.Random.seed`'s digest, the doublets, the singlets in order, and `singlets/` as the input's counts of the singlets. The PCA's products are OpenBLAS calls, so the test stops unless the kernel in use is Haswell (CI's and env.sh's default).
+
 ## clustering/
 
 Step 2's committed reference data (milestone M8; [`docs/validation/clustering_m8.md`](../../docs/validation/clustering_m8.md)): the K0 vectors of the clustering chain's generators (`k0/`: Seurat's `JavaRandom`, RcppAnnoy's `Kiss64Random`, R's draw in GroupSingletons), and, for seven tier-T objects (the two base objects and the five DoubletFinder inputs, whose counts are the `doubletfinder/` fixtures above), the expected labels and scores of the portable profile and of the saved object and the instrumented optimizer's per-start results; for the two base objects also their counts and the stage references from R's own embeddings (the Annoy index, the neighbours, both graphs, silhouette's and purity's intermediates). Some files are gzipped (`gzip -n -9`) to stay near the size budget. Details in [clustering/README.md](clustering/README.md); the other 20 tier-T objects and the tier-P objects are in `data/clustering/`, listed in `validation/manifest.toml`.
