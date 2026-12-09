@@ -6,7 +6,10 @@
 #   round differently.
 # - The toolchain and OpenBLAS from the exact solve of envs/rust-dev.yml (envs/rust-dev.linux-64.pin.txt),
 #   as env.sh activates them on the cluster, with its settings: CARGO_HOME in the repository, OpenBLAS's
-#   Haswell kernel (the portable profile) on one thread.
+#   Haswell kernel (the portable profile) on one thread, and OPENBLAS_L2_SIZE=256 as env.sh sets it with
+#   that kernel: on GitHub's AMD runners with AVX-512 (Zen 4 and 5), OpenBLAS 0.3.34 otherwise doubles the
+#   Haswell dgemm blocking, which overflows the kernel's stack buffer (SIGSEGV in dgemm_kernel_HASWELL)
+#   and changes the products' bits.
 # - What stays on the cluster: the tests against data/ (the R reference runs, tiers T and P, the
 #   production kernel), which skip when data/ is absent; the loaders' tests
 #   (validation/slurm/m14_tests.sbatch); the documentation checks.
@@ -30,6 +33,7 @@ jobs:
     env:
       OPENBLAS_CORETYPE: Haswell
       OPENBLAS_NUM_THREADS: "1"
+      OPENBLAS_L2_SIZE: "256"
       PYTHONNOUSERSITE: "1"
       RUSTFLAGS: -D warnings
       MAMBA_ROOT_PREFIX: /opt/micromamba
@@ -72,7 +76,7 @@ jobs:
           eval "$(/opt/micromamba/bin/micromamba shell hook -s bash)"
           micromamba activate "$GITHUB_WORKSPACE/.envs/rust-dev"
           export CARGO_HOME="$GITHUB_WORKSPACE/.cargo-home"
-          rustc --version; ldd --version | sed -n 1p; echo "OPENBLAS_CORETYPE=$OPENBLAS_CORETYPE"
+          rustc --version; ldd --version | sed -n 1p; echo "OPENBLAS_CORETYPE=$OPENBLAS_CORETYPE OPENBLAS_L2_SIZE=$OPENBLAS_L2_SIZE"
           lscpu | sed -n 's/^Model name: *//p'
           .github/scripts/cargo_test.sh
 
