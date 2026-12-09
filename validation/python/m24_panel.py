@@ -1,10 +1,11 @@
-"""Milestone M24: the numbers FindClusters logged when the workflow's rerun re-clustered the singlets of the
-tier-P scDblFinder objects, for compare_saved_clustering.py's --panel. From the repository's top directory
+"""Milestones M24 and M25: the numbers FindClusters logged when the workflow's rerun re-clustered the singlets
+of its scDblFinder outputs (M24: the five tier-P objects; M25: all 150), for compare_saved_clustering.py's
+--panel. From the repository's top directory
 (it reads text logs only; a login node is enough):
 
   PYTHONNOUSERSITE=1 .envs/loaders-py/bin/python -I validation/python/m24_panel.py > validation/scdblfinder_recluster_panel.tsv
 
-Reads each tier-P row of validation/scdblfinder_panel.tsv (the rerun's job logs, in the workflow's
+Reads every row of validation/scdblfinder_panel.tsv (the rerun's job logs, in the workflow's
 repository, read only) with the same rules as validation/R/clustering_panel.R: exactly one optimizer
 block; one line each for the nodes, the edges, the maximum modularity (as printed, %.4f) and the
 communities; the singletons and final clusters from the singleton message, or 0 and the communities
@@ -46,9 +47,9 @@ def numbers(path):
 
 def main():
     with open(PANEL, newline="") as f:
-        rows = [r for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE) if r["tier"] == "P"]
-    if len(rows) != 5:
-        sys.exit(f"{PANEL}: {len(rows)} tier-P rows, not 5")
+        rows = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+    if len(rows) != 150:
+        sys.exit(f"{PANEL}: {len(rows)} rows, not 150")
     out = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n", quoting=csv.QUOTE_NONE)
     out.writerow(COLUMNS)
     for r in rows:

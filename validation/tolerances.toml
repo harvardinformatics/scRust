@@ -1368,3 +1368,21 @@ otherwise = { criterion = "floor", floor = "clustering.floor.kernel" }
 # without the export (crates/scrust/tests/m24.rs).
 [scdblfinder.M24_in_memory]
 criterion = "byte-identical"
+
+# The full panel (D4, D5, D6; milestone M25): `scrust scdblfinder --recluster` on each of the 150 outputs of
+# the workflow's rerun after its fix (RNA route), in the production profile on the CPU type every rerun
+# job ran on (Sapphire Rapids; validation/slurm/m25_panel.sbatch, array job 610830, binary
+# scrust-83429b6ee2b4, built from 5a27b0a). Against the saved output (M18's exports; scrust validate
+# scdblfinder --saved): the doublet set, the singlets in order, singlets/ against the saved object's RNA
+# counts (every stored entry, explicit zeros included, and the feature lines), and scDblFinder's
+# messages in the job's log line for line (3,098,491,943 values). Against the saved re-clustering
+# (validation/slurm/m24_export.sbatch's 150 exports): labels and levels, silhouette widths, purities,
+# the RNA columns, and the numbers FindClusters logged (validation/scdblfinder_recluster_panel.tsv;
+# 15,337,090 values). The in-process route against the two-command route (3,750 files), and every
+# manifest (inprocess/run with its nested output, and the second command's output; checked again by
+# validation/slurm/m25_manifests.sbatch, job 616113, after the first array also checked two/run as one
+# output, whose manifest cannot list what the second command wrote there). Identical on all 150.
+[scdblfinder.M25_panel]
+criterion = "identical"
+compare = "saved: the doublet set, the singlets, their RNA counts, the logged messages; b_saved: K12's (b); a_files: K12's (a) without the export; manifests"
+settled = { objects = 150, saved_values = 3098491943, b_values = 15337090, a_files = 3750, manifests = 150 }

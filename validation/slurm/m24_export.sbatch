@@ -11,6 +11,9 @@
 #       tier T: the workflow's test references (tests/reference_outputs/, remade after the fix, RNA route)
 #   sbatch validation/slurm/m24_export.sbatch rerun <object> [...]
 #       the workflow's rerun after its fix (RNA route; validation/scdblfinder_panel.tsv)
+#   sbatch --array=1-150%50 validation/slurm/m24_export.sbatch rerun
+#       the full panel (milestone M25): task i exports the table's data row i; an export already made
+#       (M24's five tier-P objects) is skipped
 # The test references saved before the fix (SCT route) need no export: M8's exports
 # (data/clustering/scdblfinder_<object>/) hold the same singlets.
 # Output: data/clustering/scdblfinder_<kind>_<object>/{input,saved}/, export_run.json and
@@ -42,6 +45,12 @@ RSCRIPT=(env -u R_LIBS_USER -u R_LIBS_SITE -u R_LIBS -u PERL5LIB PYTHONNOUSERSIT
 kind=${1:?usage: m24_export.sbatch <testref|rerun> <object> [...]}
 shift
 status=0
+array_skip=0
+if [ $# -eq 0 ] && [ "$kind" = rerun ] && [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
+    set -- "$(awk -F'\t' -v i="$SLURM_ARRAY_TASK_ID" 'NR == i + 1 { print $1 }' validation/scdblfinder_panel.tsv)"
+    [ -n "$1" ] || { echo "validation/scdblfinder_panel.tsv has no data row $SLURM_ARRAY_TASK_ID" >&2; exit 2; }
+    array_skip=1
+fi
 
 col() {  # table object column-name
     awk -F'\t' -v o="$2" -v c="$3" 'NR == 1 { for (i = 1; i <= NF; i++) h[$i] = i; next }
@@ -69,7 +78,10 @@ for obj in "$@"; do
     for f in "$saved" "$markers" "$counts_from/matrix.mtx.gz"; do
         [ -f "$f" ] || { echo "$obj: no $f" >&2; status=1; continue 2; }
     done
-    [ -e "$out" ] && { echo "$out exists; not overwriting" >&2; status=1; continue; }
+    if [ -e "$out" ]; then
+        if [ $array_skip = 1 ]; then echo "skip $out: exists"; continue; fi
+        echo "$out exists; not overwriting" >&2; status=1; continue
+    fi
     partial=data/clustering/$name.partial.${SLURM_JOB_ID:-$$}
     rm -rf "$partial"
     mkdir -p "$partial"

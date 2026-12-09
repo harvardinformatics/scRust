@@ -368,3 +368,52 @@ The peak is the larger of the two steps', not their sum. On the four larger obje
   - the manifest's M24 section (`validation/python/m24_manifest.py`);
   - the summary, `data/scdblfinder/m24/summary.tsv` (`validation/python/m24_summary.py`).
 - **The output manifest:** no new role. `singlets_clusters/summary.json` is `nested_output`, as in `scrust doubletfinder`.
+
+## M25: the full panel
+
+M25 runs `scrust scdblfinder --recluster` on each of the 150 outputs of the workflow's rerun after its fix (RNA route), from each input's export (M2, M7). It uses the production profile on the CPU type every rerun job ran on (Sapphire Rapids, OpenBLAS's own kernel): [`m25_panel.sbatch`](../../validation/slurm/m25_panel.sbatch), one array task per object, 8 threads. Each object runs in process (`inprocess/`) and as the two commands (`two/`: `scrust scdblfinder`, then `scrust cluster --counts run/singlets`). R is not re-run.
+
+### Outcome
+
+| Check | Objects | Result |
+|---|---|---|
+| The saved outputs (`scrust validate scdblfinder --saved`, M18's exports): the doublet set, the singlets in order, `singlets/` against the saved object's RNA counts (every stored entry, explicit zeros included, and the feature lines), scDblFinder's messages in the job's log, line for line | 150 | **identical** (3,098,491,943 values) |
+| The saved re-clustering ([`m24_export.sbatch`](../../validation/slurm/m24_export.sbatch)'s 150 exports): labels and levels, silhouette widths, purities, the RNA columns, and the numbers FindClusters logged in the job | 150 | **identical** (15,337,090 values) |
+| (a) The in-process route against the two commands: scDblFinder's files and `singlets_clusters/`, byte for byte, the summaries' timings and command line aside | 150 | **identical** (3,750 files) |
+| Every manifest: the in-process run's, with its nested output, and the second command's output | 150 | **pass** |
+
+The per-object table is [`scdblfinder_m25.tsv`](scdblfinder_m25.tsv) ([`m25_summary.py`](../../validation/python/m25_summary.py)). In all, the 150 outputs have 2,571,090 cells, of which 380,270 are called doublets. Six objects' re-clusterings group singletons, as their jobs logged. `cargo test --workspace` passes in debug and release with no warnings (347 tests, plus 3 ignored that run on compute nodes).
+
+Time and peak memory against the workflow's jobs (the whole `scdblfinder.R` job, from `sacct`: R's start-up, `readRDS`, scDblFinder, the re-clustering with `RunUMAP`, and `saveRDS`; scrust's run reads the 10x counts and writes its files):
+
+| Arm | Objects | Workflow / scrust, time (median, range) | scrust / workflow, peak (median, max) | scrust, total | Workflow, total |
+|---|---|---|---|---|---|
+| cellbender_fromraw | 30 | 4.2× (2.4–9.9×) | 0.09 (0.23) | 0.74 h | 2.64 h |
+| decontx_raw_emptydrops | 30 | 4.4× (2.0–15.1×) | 0.09 (0.20) | 0.93 h | 3.10 h |
+| decontx_raw_tenx | 30 | 3.8× (1.7–10.9×) | 0.09 (0.30) | 0.76 h | 2.41 h |
+| soupx_emptydrops | 30 | 3.8× (2.0–17.7×) | 0.10 (0.20) | 0.93 h | 3.15 h |
+| soupx_tenx | 30 | 4.0× (2.1–13.9×) | 0.11 (0.22) | 0.73 h | 2.52 h |
+| all | 150 | 4.1× (1.7–17.7×) | 0.10 (0.30) | 4.08 h | 13.82 h |
+
+The five largest objects:
+
+| Object | Cells | scrust | Workflow job |
+|---|---|---|---|
+| soupx_emptydrops_sscovelli | 79,409 | 196 s, 2.44 GiB | 906 s, 47.18 GiB |
+| decontx_raw_emptydrops_sscovelli | 78,687 | 189 s, 2.32 GiB | 838 s, 45.36 GiB |
+| soupx_emptydrops_amellifera | 72,702 | 158 s, 4.83 GiB | 816 s, 24.67 GiB |
+| decontx_raw_emptydrops_amellifera | 72,676 | 191 s, 4.44 GiB | 847 s, 22.36 GiB |
+| cellbender_fromraw_eberryi | 60,329 | 269 s, 2.26 GiB | 746 s, 29.68 GiB |
+
+scrust ran at 8 threads; the workflow's jobs ran scDblFinder serially (`SerialParam`, xgboost's one thread). R's direct runs of the call alone are M18's and M23's. The benchmark proper, with both at matched settings, is M26's (`docs/benchmarks.md`).
+
+### Notes
+
+- **No new R reference runs.** The 145 exports of the saved re-clusterings that M24 had not made were made by `m24_export.sbatch`'s new array mode, which skips existing exports. FindClusters' logged numbers for all 150 objects were read from the rerun's job logs (`m24_panel.py`, now over every row of the panel table; the five tier-P rows are unchanged).
+- **The manifests check, made twice.** The first array (job 610830) also validated `two/run` as one output. Its manifest is `scrust scdblfinder`'s, made before `scrust cluster` wrote `singlets_clusters/` there, so that check failed on every object by construction, while every other check held. The wrapper now validates the second command's output, `two/run/singlets_clusters`, on its own. [`m25_manifests.sbatch`](../../validation/slurm/m25_manifests.sbatch) made that check again on the 150 finished runs (job 616113): all pass.
+- (a) ran without the export, as M15's panel did. M24 checked it with the export on tiers T and P.
+- **Records:**
+  - `[scdblfinder.M25_panel]` in `validation/tolerances.toml`;
+  - the manifest's M25 section (`validation/python/m25_manifest.py`);
+  - [`scdblfinder_m25.tsv`](scdblfinder_m25.tsv).
+
