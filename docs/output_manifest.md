@@ -78,6 +78,8 @@ A subdirectory can itself be a scrust output, with its own `summary.json` and ma
 - `clusters/`, clustering on the fly: the label files and `metadata.tsv` of `scrust cluster --counts <input>`, and its `summary.json` with the clustering's numbers. It has no `pca/` or `neighbors/`, because only the labels are kept;
 - `singlets_clusters/`, from `--recluster`: what `scrust cluster --counts <out>/singlets` writes, byte for byte.
 
+`scrust scdblfinder --recluster` (M24) writes `singlets_clusters/` the same way, through the same code.
+
 The rules:
 
 - **The parent's entry.** The parent's manifest lists the nested output's `summary.json` alone, with role `nested_output`, format `json`, scale `none`, its size and its SHA-256. It lists none of the nested output's other files. The nested manifest lists them, with paths relative to the nested directory.
@@ -170,7 +172,7 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `messages` | `messages.tsv` (`scdblfinder`): the call's messages and warnings, in order: `message` or `warning`, a tab, the text | tsv without header | |
 | `doublet_sweep_stats`, `doublet_bcmvn` | `sweep_stats.tsv`, `bcmvn.tsv` (`doubletfinder`) | tsv | |
 | `stage_dump`, `stage_index`, `stage_scalars`, `start_partitions` | `stages/` (`--dump-stages`, `--keep-stages`): the instrumented R runs' layout, for validation | npy, tsv, json | |
-| `nested_output` | `clusters/summary.json`, `singlets_clusters/summary.json` (`doubletfinder`, M15): a nested scrust output's own summary, whose manifest lists its files ([Nested outputs](#nested-outputs-m15)) | json, `none` | |
+| `nested_output` | `clusters/summary.json`, `singlets_clusters/summary.json` (`doubletfinder`, M15; `scdblfinder`, M24): a nested scrust output's own summary, whose manifest lists its files ([Nested outputs](#nested-outputs-m15)) | json, `none` | |
 
 In `scrust cluster`'s output these files sit under `sct/`, `pca/` and `neighbors/` as listed; in `scrust sctransform`'s, `scrust pca`'s and `scrust neighbors`' outputs, at the top. A `path` is always the full relative path.
 

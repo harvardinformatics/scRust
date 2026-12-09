@@ -134,7 +134,7 @@ fn scdblfinder_rejects_what_it_does_not_do() {
     let input = fixtures().join("doubletfinder/soupx_tenx_test/input");
     let out = tmp("rejects");
     for (args, msg) in [
-        (vec!["--recluster"], "M24"),
+        (vec!["--recluster-export"], "--recluster-export goes with --recluster"),
         (vec!["--input-assay", "integrated"], "--input-assay"),
         (vec!["--sct-params", "x.toml"], "--sct-params goes with"),
         (vec!["--xgb-threads", "0"], "--xgb-threads"),

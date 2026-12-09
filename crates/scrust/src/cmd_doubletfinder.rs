@@ -31,7 +31,8 @@ use crate::cli::{self, Args, Phases};
 use crate::cmd_cluster::{self, Record, Settings};
 use cluster::chain::{self, Clustered, Options};
 use cluster::chain_output::Writer;
-use cluster::chain_params::{self, ChainParams};
+use crate::recluster::{chain_params_of, equivalent_command, nested_entry, nested_result, Recluster};
+use cluster::chain_params;
 use doubletfinder::chain::{rng_digest, RustSource};
 use doubletfinder::input::{read_counts, read_input};
 use doubletfinder::pann::NeighbourDumps;
@@ -39,7 +40,7 @@ use doubletfinder::record::{DumpLevel, Recorder};
 use doubletfinder::run::{run, Input, Params, PkChoice};
 use doubletfinder::singlets::DIR as SINGLETS;
 use doubletfinder::stages::{stage_dumps, StageSource};
-use scio::manifest::{Entry, Ids, Input as ProvInput, InputFile, Manifest, Provenance};
+use scio::manifest::{Entry, Ids, Input as ProvInput, Manifest, Provenance};
 use scio::Json;
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -47,8 +48,7 @@ use std::path::{Path, PathBuf};
 
 /// Clustering on the fly's directory (C3h).
 pub const CLUSTERS: &str = "clusters";
-/// The singlets' re-clustering's directory (M15).
-pub const SINGLETS_CLUSTERS: &str = "singlets_clusters";
+use crate::recluster::SINGLETS_CLUSTERS;
 
 pub const USAGE: &str = "\
 Usage: scrust doubletfinder --counts <10x dir> [--clusters <tsv> [--cluster-levels <txt>]] --out <dir>
@@ -147,55 +147,11 @@ as stored, in input order, and the input's feature lines. The counts are read ag
 /// The switches (options without a value).
 const SWITCHES: [&str; 2] = ["recluster", "recluster-export"];
 
-/// The clustering's parameters from `--<prefix>-preset` (default: the file's `preset`, else
-/// `workflow`) and `--<prefix>-params`, with `stats` (a `--stats` value) applied last; a relative
-/// `mt_genes` in the file is read from its directory (M15b). Returns the parameters, the preset
-/// applied and the file.
-fn chain_params_of(args: &Args, prefix: &str, stats: Option<&str>) -> Result<(ChainParams, String, Option<String>), String> {
-    let file = args.get(&format!("{prefix}-params")).map(str::to_string);
-    let toml = match &file {
-        Some(p) => Some(std::fs::read_to_string(p).map_err(|e| format!("--{prefix}-params {p}: {e}"))?),
-        None => None,
-    };
-    let file_preset = match &toml {
-        Some(t) => chain_params::read_toml(t).map_err(|e| format!("--{prefix}-params: {e}"))?.0,
-        None => None,
-    };
-    let preset = args.get(&format!("{prefix}-preset")).map(str::to_string).or(file_preset).unwrap_or_else(|| "workflow".into());
-    let flags: Vec<(String, String)> = stats.map(|s| vec![("stats".to_string(), s.to_string())]).unwrap_or_default();
-    let dir = file.as_deref().map(|f| Path::new(f).parent().unwrap_or(Path::new("")).to_path_buf());
-    let p = chain_params::build_in(Some(&preset), toml.as_deref(), dir.as_deref(), &flags).map_err(|e| format!("--{prefix}-preset/--{prefix}-params: {e}"))?;
-    Ok((p, preset, file))
-}
-
 /// Whether a parameter file asks for scores (`[stats] compute`).
 fn file_sets_stats(args: &Args, prefix: &str) -> Result<bool, String> {
     let Some(p) = args.get(&format!("{prefix}-params")) else { return Ok(false) };
     let t = std::fs::read_to_string(p).map_err(|e| format!("--{prefix}-params {p}: {e}"))?;
     Ok(chain_params::read_toml(&t).map_err(|e| format!("--{prefix}-params: {e}"))?.1.iter().any(|(k, _)| k == "stats"))
-}
-
-/// The `scrust cluster` command whose values a nested clustering reproduces (its manifest's
-/// `provenance.command`): `--counts <dir> --preset <p> [--params <file>] [--stats <s>]
-/// [--metadata <tsv>] [--export]`; `--metadata` stays only when its columns are regressed (M15b),
-/// as in `scrust cluster`'s own command.
-fn equivalent_command(counts: &Path, cp: &ChainParams, preset: &str, params: Option<&str>, stats: Option<&str>, metadata: Option<&str>, export: bool) -> String {
-    let mut a: Vec<String> = vec!["--counts".into(), counts.display().to_string(), "--preset".into(), preset.into()];
-    if let Some(p) = params {
-        a.extend(["--params".into(), p.into()]);
-    }
-    if let Some(s) = stats {
-        a.extend(["--stats".into(), s.into()]);
-    }
-    if let Some(m) = metadata {
-        a.extend(["--metadata".into(), m.into()]);
-    }
-    if export {
-        a.push("--export".into());
-    }
-    let mut switches: Vec<&str> = chain_params::PARAM_SWITCHES.to_vec();
-    switches.extend(["keep-stages", "export"]);
-    scio::manifest::canonical_command("cluster", &a, &cmd_cluster::output_only(cp), &switches)
 }
 
 /// Marks each stage of an in-process clustering on the command's clock.
@@ -208,23 +164,6 @@ impl chain::Observer for Marks<'_> {
     fn phase(&mut self, name: &str) {
         self.phases.borrow_mut().mark(&format!("{}{name}", self.prefix));
     }
-}
-
-/// The entry in the parent's manifest for a nested output's own `summary.json`.
-fn nested_entry(dir: &str, what: &str) -> Entry {
-    Entry::new(&format!("{dir}/summary.json"), scio::manifest::NESTED_OUTPUT, "none", "json", what)
-}
-
-/// What the parent's `result` says of a nested clustering: where it is, its cells, clusters and
-/// levels. The clustering's numbers are in the nested output's own `summary.json`.
-fn nested_result(dir: &str, c: &cluster::chain::Chain) -> Json {
-    let levels = &c.clusters.seurat_clusters.levels;
-    Json::obj(vec![
-        ("dir", Json::Str(dir.into())),
-        ("n_cells", Json::Int(c.n_cells as i64)),
-        ("n_clusters", Json::Int(levels.len() as i64)),
-        ("seurat_clusters_levels", Json::strs(levels)),
-    ])
 }
 
 pub fn main(argv: &[String]) -> Result<(), String> {
@@ -288,12 +227,6 @@ pub fn main(argv: &[String]) -> Result<(), String> {
             return Err("--from-stages replays an R run, whose cluster labels it needs: give --clusters".into());
         }
     }
-    let recluster = args.flag("recluster");
-    if !recluster {
-        if let Some(o) = ["recluster-preset", "recluster-params", "recluster-export", "recluster-metadata"].into_iter().find(|o| args.get(o).is_some()) {
-            return Err(format!("--{o} goes with --recluster"));
-        }
-    }
     // the scores of clustering on the fly: none unless asked (C3h: only the labels are kept)
     let hook = if on_the_fly {
         let stats = match args.get("cluster-stats") {
@@ -306,12 +239,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     } else {
         None
     };
-    let re = if recluster {
-        let (p, preset, file) = chain_params_of(&args, "recluster", None)?;
-        Some((p, preset, file, args.flag("recluster-export")))
-    } else {
-        None
-    };
+    let re = Recluster::from_args(&args)?;
     for f in ["cells.tsv", "summary.json", SINGLETS, CLUSTERS, SINGLETS_CLUSTERS] {
         if out.join(f).exists() {
             return Err(format!("{}: holds a previous run; choose another --out", out.display()));
@@ -441,45 +369,10 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     // singlets_clusters/: the singlets, handed over in memory, through the chain's entry point, written as
     // scrust cluster --counts <out>/singlets writes them (doubletfinder.R's steps after the calls)
     let mut re_done: Option<cmd_cluster::Done> = None;
-    if let Some((rp, preset, file, export)) = &re {
+    if let Some(r) = &re {
         // DoubletFinder's own stages are gone; only its result's tables remain
         drop(output);
-        let sdir = out.join(SINGLETS);
-        let rdir = out.join(SINGLETS_CLUSTERS);
-        let (input, entries, export_s) = if *export {
-            // the export's counts/ is singlets/ copied byte for byte, with its checksums
-            cmd_cluster::counts_input(&sdir, &rdir, true)?
-        } else {
-            let files = written.files.iter().map(|f| InputFile { name: f.name.clone(), bytes: f.bytes, sha256: f.sha256.clone() }).collect();
-            (ProvInput { option: "counts".into(), path: sdir.display().to_string(), files }, Vec::new(), 0.0)
-        };
-        let s = Settings { params: rp.clone(), threads, keep: false, export: *export, dumps: None, purity_lists: false, annoy: false };
-        // percent.mt's ids and --recluster-metadata's regressed columns, for the singlets (M15b)
-        let (cov, more) = cmd_cluster::read_covariates(rp, args.get("recluster-metadata"), &singlets.barcodes).map_err(|e| format!("re-clustering the singlets: {e}"))?;
-        let mut provenance_inputs = vec![input];
-        provenance_inputs.extend(more);
-        let rec = Record {
-            command_line: cli::command_line("doubletfinder", argv),
-            command: equivalent_command(&sdir, rp, preset, file.as_deref(), None, args.get("recluster-metadata"), *export),
-            start_time: cli::utc_now(),
-            inputs: vec![("counts", Json::Str(sdir.display().to_string()))],
-            provenance_inputs,
-            counts_entries: entries,
-            export_s,
-            metadata: args.get("recluster-metadata").map(str::to_string),
-            stats_note: Vec::new(),
-            notes: Vec::new(),
-        };
-        let mut p = Phases::new();
-        p.mark("load");
-        let d = cmd_cluster::run_counts(singlets, &rdir, &s, rec, p, Some("doubletfinder"), &cov).map_err(|e| format!("re-clustering the singlets: {e}"))?;
-        // the re-clustering's own phases, on this command's clock
-        let offset = d.started.saturating_duration_since(phases.started()).as_secs_f64();
-        for (name, t, rss) in &d.phases {
-            phases.marks.push((format!("recluster: {name}"), t + offset, *rss));
-        }
-        re_done = Some(d);
-        phases.mark("recluster");
+        re_done = Some(r.run(singlets, &written, &out, SINGLETS, cli::command_line("doubletfinder", argv), "doubletfinder", threads, &mut phases)?);
     } else {
         drop(singlets);
         drop(output);
@@ -514,17 +407,8 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         }
         parameters.push(("clustering", Json::obj(items)));
     }
-    if let Some((rp, preset, file, export)) = &re {
-        let mut items = vec![
-            ("preset", Json::Str(preset.clone())),
-            ("params_file", file.clone().map(Json::Str).unwrap_or(Json::Null)),
-            ("export", Json::Bool(*export)),
-            ("parameters", cmd_cluster::params_json(rp)),
-        ];
-        if let Some(m) = args.get("recluster-metadata") {
-            items.push(("metadata", Json::Str(m.into())));
-        }
-        parameters.push(("recluster", Json::obj(items)));
+    if let Some(r) = &re {
+        parameters.push(("recluster", r.parameters_json()));
     }
     let parameters = Json::obj(parameters);
     let mut reproduces = vec![doubletfinder::REFERENCE, sctransform::REFERENCE, pca::REFERENCE];
@@ -563,7 +447,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         run_items.push(("clustering", Json::obj(vec![("dir", Json::Str(CLUSTERS.into())), ("on_the_fly", Json::Bool(true))])));
     }
     if re.is_some() {
-        run_items.push(("recluster", Json::obj(vec![("dir", Json::Str(SINGLETS_CLUSTERS.into())), ("singlets_from", Json::Str("memory".into()))])));
+        run_items.push(("recluster", Recluster::run_json()));
     }
     run_items.extend([
         ("start_time", Json::Str(start_time)),
@@ -611,8 +495,8 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     if let Some((hp, ..)) = &hook {
         seeds.push(("clustering on the fly", cmd_cluster::seeds_json(hp)));
     }
-    if let Some((rp, ..)) = &re {
-        seeds.push(("re-clustering the singlets", cmd_cluster::seeds_json(rp)));
+    if let Some(r) = &re {
+        seeds.push(("re-clustering the singlets", cmd_cluster::seeds_json(&r.params)));
     }
     let mut m = Manifest::new(
         "doubletfinder",

@@ -1,0 +1,6 @@
+object	log	log_nodes	log_edges	log_max_modularity	log_communities	log_singletons	log_final_clusters
+scdblfinder_rerun_soupx_emptydrops_4500871lane	results/logs/scdblfinder/scdblfinder_soupx_emptydrops_4500871lane.log	23701	620063	0.8856	32	0	32
+scdblfinder_rerun_soupx_tenx_SRR18256555	results/logs/scdblfinder/scdblfinder_soupx_tenx_SRR18256555.log	2948	104403	0.8781	15	0	15
+scdblfinder_rerun_soupx_tenx_10xmousebrain	results/logs/scdblfinder/scdblfinder_soupx_tenx_10xmousebrain.log	10752	318412	0.8938	23	0	23
+scdblfinder_rerun_soupx_emptydrops_sscovelli	results/logs/scdblfinder/scdblfinder_soupx_emptydrops_sscovelli.log	58940	962873	0.8281	48	22	26
+scdblfinder_rerun_cellbender_fromraw_ghirsutum2	results/logs/scdblfinder/scdblfinder_cellbender_fromraw_ghirsutum2.log	43902	580912	0.7325	14	3	11

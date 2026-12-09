@@ -179,7 +179,8 @@ uns[<key>]["connectivities_key"], var_names_make_unique); no code of theirs is
 copied.
 
 scrust doubletfinder's re-clustering of the singlets (milestone M15,
-crates/scrust/src/cmd_doubletfinder.rs) follows the workflow's doubletfinder.R
+crates/scrust/src/cmd_doubletfinder.rs; since milestone M24 in
+crates/scrust/src/recluster.rs) follows the workflow's doubletfinder.R
 (scRNAseq-preprocessing, workflow/scripts/): after DoubletFinder it clusters the
 singlets with the workflow's chain, and its PCA guard gives the message of
 require_min_cells_for_pca(context = "doubletfinder") (silhouette_utils.R),
@@ -333,6 +334,12 @@ crates/scdblfinder's rounds, thresholds and entry point (milestone M23) port:
   .optimThreshold, .prop.dev, .FNR, .FPR, .estimateHeterotypicDbRate
   (R/doubletThresholding.R) and .gdbr (R/misc.R), in
   crates/scdblfinder/src/score.rs, threshold.rs and run.rs.
+
+scrust scdblfinder's re-clustering of the singlets (milestone M24,
+crates/scrust/src/recluster.rs and cmd_scdblfinder.rs) follows the workflow's
+scdblfinder.R (scRNAseq-preprocessing, workflow/scripts/) as M15's follows
+doubletfinder.R: the same chain after scDblFinder, and the PCA guard's message
+of require_min_cells_for_pca(context = "scdblfinder").
 
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
