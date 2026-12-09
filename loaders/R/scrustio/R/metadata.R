@@ -58,15 +58,32 @@
   df
 }
 
-# scrust doubletfinder's calls (role doublet_calls: barcode, pANN, classification), named as
-# DoubletFinder 2.0.6 names its metadata columns (pANN_<pN>_<pK>_<nExp> and
-# DF.classifications_<pN>_<pK>_<nExp>, which the summary gives).
+# The doublet calls (role doublet_calls). scrust doubletfinder's (barcode, pANN, classification) are
+# named as DoubletFinder 2.0.6 names its metadata columns (pANN_<pN>_<pK>_<nExp> and
+# DF.classifications_<pN>_<pK>_<nExp>, which the summary gives). scrust scdblfinder's (M26:
+# barcode, scDblFinder.class, .score, .weighted, .cxds_score) keep the names scDblFinder gives its
+# colData columns, scDblFinder.class a factor with the levels the summary gives (class_levels).
+.SDF_DOUBLE <- c("scDblFinder.score", "scDblFinder.weighted", "scDblFinder.cxds_score")
 .read_doublet_calls <- function(m) {
   e <- .entry(m, "doublet_calls", required = FALSE)
   if (is.null(e)) return(NULL)
   .check_shape(m, e)
-  df <- .read_tsv(.full_path(m, e), numeric = "pANN")
+  path <- .full_path(m, e)
+  hdr <- strsplit(.read_lines_n(path, 1), "\t", fixed = TRUE)[[1]]
   res <- m$summary$result
+  if ("scDblFinder.class" %in% hdr) {
+    want <- c("barcode", "scDblFinder.class", .SDF_DOUBLE)
+    if (!identical(hdr, want)) stop("scrustio: ", path, ": unexpected header", call. = FALSE)
+    df <- .read_tsv(path, numeric = .SDF_DOUBLE)
+    # summary.json is read without simplification: its arrays are lists
+    lv <- unlist(res$class_levels)
+    if (!is.character(lv) || !length(lv)) lv <- c("singlet", "doublet")
+    df[["scDblFinder.class"]] <- .as_factor(df[["scDblFinder.class"]], lv, "scDblFinder.class")
+    rownames(df) <- df$barcode
+    df$barcode <- NULL
+    return(df)
+  }
+  df <- .read_tsv(path, numeric = "pANN")
   pann <- if (is.character(res$pANN_column)) res$pANN_column else "pANN"
   cls <- if (is.character(res$classification_column)) res$classification_column else "DF.classifications"
   out <- data.frame(df$pANN, df$classification, stringsAsFactors = FALSE)

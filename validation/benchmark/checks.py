@@ -3,7 +3,8 @@
 
   PYTHONNOUSERSITE=1 python3 -I scripts/checks.py > checks.tsv
 
-R runs: the number of clusters (and their ids) against the workflow's log (the clustering panel's
+R runs: the number of clusters (and their ids) against the workflow's log (for scdblfinder, M26: the
+rerun's job log, and scDblFinder's messages in it, in order) (the clustering panel's
 log_final_clusters; for DoubletFinder, Rust's clustering of the same singlets), and the size of
 the output .rds against the size of the workflow's saved .rds. For cluster_regress (M15b), the
 number of clusters and their ids against M15b's R reference run of the same chain (case pm; the
@@ -20,6 +21,8 @@ PIPE = "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocess
 
 panel = {r["object"]: r for r in csv.DictReader(open(os.path.join(S, "validation", "clustering_panel.tsv")), delimiter="\t")}
 dfsets = {r["object"]: r for r in csv.DictReader(open(os.path.join(S, "validation", "doubletfinder_datasets.tsv")), delimiter="\t")}
+sdfpanel = {r["object"]: r for r in csv.DictReader(open(os.path.join(S, "validation", "scdblfinder_panel.tsv")), delimiter="\t")}
+sdfclusters = {r["object"]: r for r in csv.DictReader(open(os.path.join(S, "validation", "scdblfinder_recluster_panel.tsv")), delimiter="\t")}
 
 print("\t".join(["side", "tool", "object", "rep", "variant", "check", "value", "reference", "result"]))
 for d in sorted(glob.glob(os.path.join(B, "runs", "r", "*", "*", "rep*"))):
@@ -41,6 +44,18 @@ for d in sorted(glob.glob(os.path.join(B, "runs", "r", "*", "*", "rep*"))):
         want = m.group(2) if m else "?"
         ok = ncl == want and "nclusters: same" in chk
         print("\t".join(["R", tool, obj, rep, "workflow script", "clusters and their ids", ncl, want + " (M15b's R reference run, case pm)", "same" if ok else "DIFFERENT"]))
+        continue
+    if tool == "scdblfinder":
+        # milestone M26: the rerun's saved output (its .rds size), the clusters its job logged, and
+        # scDblFinder's messages in that log (so the doublets called)
+        saved_size = os.path.getsize(os.path.join(PIPE, sdfpanel[obj]["saved"]))
+        for k in rds:
+            print("\t".join(["R", tool, obj, rep, "workflow script", "output .rds bytes", str(outs[k]), str(saved_size),
+                             "same" if outs[k] == saved_size else "differs by %+d" % (outs[k] - saved_size)]))
+        want = sdfclusters["scdblfinder_rerun_" + obj]["log_final_clusters"]
+        print("\t".join(["R", tool, obj, rep, "workflow script", "clusters", ncl, want + " (the rerun's job log)", "same" if ncl == want else "DIFFERENT"]))
+        print("\t".join(["R", tool, obj, rep, "workflow script", "scDblFinder's messages", "-", "the rerun's job log (M18's log.json)",
+                         "same" if "scdblfinder messages: same" in chk else "DIFFERENT"]))
         continue
     saved = panel[obj]["saved"] if tool == "cluster" else dfsets[obj]["saved"]
     saved_size = os.path.getsize(os.path.join(PIPE, saved))

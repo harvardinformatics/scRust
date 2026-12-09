@@ -24,5 +24,6 @@ tail -n +2 validation/benchmark/r_runs.tsv | while IFS=$'\t' read -r tool obj ru
             ${dep:+--dependency=afterany:$dep} validation/benchmark/run_r.sbatch "$tool" "$obj" "$rep")
         printf '%s\tr\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$tool" "$obj" "$rep" "$j" "${dep:--}" | tee -a "$B/logs/submitted.tsv"
         dep=$j
+        sleep 1  # pace the submissions (FASRC: 0.5-1 s apart)
     done
 done

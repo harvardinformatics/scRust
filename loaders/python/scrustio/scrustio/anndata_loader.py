@@ -139,15 +139,35 @@ def read_metadata(m: Manifest) -> pd.DataFrame | None:
     return df
 
 
+SDF_DOUBLE = ["scDblFinder.score", "scDblFinder.weighted", "scDblFinder.cxds_score"]
+
+
 def read_doublet_calls(m: Manifest) -> pd.DataFrame | None:
-    """scrust doubletfinder's calls, named as DoubletFinder 2.0.6 names its metadata columns
-    (pANN_<pN>_<pK>_<nExp> and DF.classifications_<pN>_<pK>_<nExp>, which the summary gives)."""
+    """The doublet calls (role doublet_calls). scrust doubletfinder's are named as DoubletFinder
+    2.0.6 names its metadata columns (pANN_<pN>_<pK>_<nExp> and DF.classifications_<pN>_<pK>_<nExp>,
+    which the summary gives). scrust scdblfinder's (M26) keep the names scDblFinder gives its colData
+    columns: scDblFinder.class, a categorical with the levels the summary gives (class_levels), and
+    scDblFinder.score, .weighted and .cxds_score."""
     e = m.entry("doublet_calls", required=False)
     if e is None:
         return None
     m.check_shape(e)
-    df = read_tsv(m.path(e), numeric=["pANN"])
+    path = m.path(e)
     res = m.summary.get("result") or {}
+    header = read_first_line(path).split("\t")
+    if "scDblFinder.class" in header:
+        if header != ["barcode", "scDblFinder.class"] + SDF_DOUBLE:
+            raise ScrustError(f"{path}: unexpected header")
+        df = read_tsv(path, numeric=SDF_DOUBLE)
+        levels = res.get("class_levels") or ["singlet", "doublet"]
+        bad = set(df["scDblFinder.class"]) - set(levels)
+        if bad:
+            raise ScrustError(f"{path}: scDblFinder.class has values outside its levels: {sorted(bad)}")
+        out = df.drop(columns="barcode")
+        out["scDblFinder.class"] = pd.Categorical(out["scDblFinder.class"], categories=levels)
+        out.index = pd.Index(df["barcode"].tolist(), dtype=object)
+        return out
+    df = read_tsv(path, numeric=["pANN"])
     pann = res.get("pANN_column") or "pANN"
     cls = res.get("classification_column") or "DF.classifications"
     out = pd.DataFrame({pann: df["pANN"].to_numpy(dtype=np.float64), cls: df["classification"].astype(object).to_numpy()},
@@ -187,7 +207,7 @@ def load_anndata(path, check_sha256: bool = False):
     if calls is not None:
         missing = pd.Index(cells).difference(calls.index)
         if len(missing):
-            raise ScrustError(f"{len(missing)} cells have no DoubletFinder call")
+            raise ScrustError(f"{len(missing)} cells have no doublet call")
         calls = calls.loc[cells]
         obs = calls if obs is None else pd.concat([obs, calls], axis=1)
     if obs is None:

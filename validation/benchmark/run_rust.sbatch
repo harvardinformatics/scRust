@@ -24,6 +24,13 @@
 #     has it), at 1 and 32 threads: variants d1, r1, h1, p1, d32, r32, h32, p32, in that order.
 #     VARIANTS="<some of d r h p>" runs only those, into the repeat's existing directory, replacing
 #     them there (a later binary measured for the variants whose code it changes)
+#   SCRUST_BIN=<binary> sbatch --job-name=bench-rust-<tool> run_rust.sbatch scdblfinder <object> <rep>
+#     milestone M26, with one binary: s: scrust scdblfinder --counts data/doubletfinder/<object>/input
+#     (scDblFinder alone; its files against R's direct run in the production profile, M18); r: scrust
+#     cluster --counts <its singlets/> --preset workflow --export (the re-clustering of the singlets
+#     that scdblfinder.R runs after scDblFinder); p: the whole rule in one process, scrust scdblfinder
+#     --recluster --recluster-export (its singlets_clusters/ against r's files), at 1 and 32 threads:
+#     variants s1, r1, p1, s32, r32, p32, in that order (VARIANTS as for doubletfinder_m15)
 #
 # Submit from the repository's top directory (the paths below are the repository's). The binary is
 # $SCRUST_BIN, by default main's code as verified for M13 (data/benchmarks/bin/scrust-b6f6e4e,
@@ -57,7 +64,7 @@ source /n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq-preprocessi
 model=$(lscpu | sed -n 's/^Model name: *//p')
 case $model in *8480CL*) ;; *) echo "$(hostname -s): CPU model '$model', not an 8480CL; not run" >&2; exit 3 ;; esac
 
-[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15 <object> <rep>" >&2; exit 2; }
+[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder <object> <rep>" >&2; exit 2; }
 tool=$1 obj=$2 rep=$3
 S=$(realpath "${SCRUST_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}")  # the repository (submit from its top directory)
 B=$S/data/benchmarks
@@ -69,7 +76,7 @@ if [ -e "$final" ] && [ -z "${VARIANTS:-}" ]; then
     echo "$final exists" >&2
     exit 0
 fi
-want() { [[ " ${VARIANTS:-d r h p} " == *" $1 "* ]]; }
+want() { [[ " ${VARIANTS:-d r h p s} " == *" $1 "* ]]; }
 run=$final.partial.${SLURM_JOB_ID:-local}
 rm -rf "$run"
 mkdir -p "$run"
@@ -227,6 +234,36 @@ doubletfinder_m15)
             fi
         fi
         prune "$out"; prune "$out2"; prune "$out3"; prune "$out4"
+    done
+    ;;
+scdblfinder)
+    input=$S/data/doubletfinder/$obj/input
+    ref=$S/data/scdblfinder/$obj/runs/direct-production-c1
+    files=(cells.tsv table.tsv selected_features.tsv messages.tsv)
+    for t in 1 32; do
+        out=$scratch/s$t
+        out2=$scratch/r$t
+        out3=$scratch/p$t
+        if want s; then
+            measure "s$t" "$input" "$out" -- scdblfinder --counts "$input" --out "$out" --threads "$t"
+            same "s$t" "$out" "$ref" "${files[@]}"
+        fi
+        if want r; then
+            measure "r$t" "$out/singlets" "$out2" -- cluster --counts "$out/singlets" --preset workflow --export --out "$out2" --threads "$t"
+            cp "$out2/nclusters.txt" "$run/r$t/nclusters.txt" 2>/dev/null
+            cp "$out2/cluster_ids.txt" "$run/r$t/cluster_ids.txt" 2>/dev/null
+        fi
+        # the whole rule in one process: R's scDblFinder files, and the two-command route's clustering
+        if want p; then
+            measure "p$t" "$input" "$out3" -- scdblfinder --counts "$input" --out "$out3" --recluster --recluster-export --threads "$t"
+            same "p$t" "$out3" "$ref" "${files[@]}"
+            if want s && want r; then
+                same "p$t" "$out3" "$out" singlets/matrix.mtx.gz
+                same "p$t" "$out3/singlets_clusters" "$out2" seurat_clusters.tsv metadata.tsv pca/embeddings.tsv neighbors/snn.mtx.gz \
+                    sct/corrected_counts.mtx.gz sct/scale_data.npy counts/matrix.mtx.gz
+            fi
+        fi
+        prune "$out"; prune "$out2"; prune "$out3"
     done
     ;;
 *) echo "unknown tool $tool" >&2; exit 2 ;;

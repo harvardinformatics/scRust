@@ -384,6 +384,31 @@ check(identical(levels(with_hook$seurat_clusters), readLines(file.path(df_in, "s
         all(c("silhouette_width", "neighborhood_purity") %in% colnames(with_hook[[]])),
       "nested outputs: clustering on the fly's labels, levels and scores, by add_scrust")
 
+# 6b. scrust scdblfinder (M26) -----------------------------------------------------------------------
+# its calls with scDblFinder's column names, the class a factor with the summary's levels, the scores
+# exactly as written; add_scrust over all the input's cells; its re-clustering loads on its own
+sdf <- file.path(tmp, "scdblfinder")
+run("scdblfinder", "--counts", df_in, "--out", sdf, "--recluster", "--recluster-export", "--threads", "2")
+sres <- read_manifest(sdf)$summary$result
+so_sdf <- load_seurat(sdf)
+s_singlets <- read.delim(gzfile(file.path(sdf, "singlets", "barcodes.tsv.gz")), header = FALSE)$V1
+s_cols <- c("scDblFinder.class", "scDblFinder.score", "scDblFinder.weighted", "scDblFinder.cxds_score")
+check(identical(colnames(so_sdf), s_singlets) && identical(SeuratObject::Assays(so_sdf), "RNA"), "scrust scdblfinder: the singlets in RNA")
+check(all(s_cols %in% colnames(so_sdf[[]])) && is.factor(so_sdf$scDblFinder.class) &&
+        identical(levels(so_sdf$scDblFinder.class), unlist(sres$class_levels)) && all(so_sdf$scDblFinder.class == "singlet"),
+      "scrust scdblfinder: scDblFinder's columns, the class a factor with the summary's levels")
+s_text <- read.delim(file.path(sdf, "cells.tsv"), colClasses = "character")
+rownames(s_text) <- s_text$barcode
+check(all(vapply(s_cols[-1], function(c) identical(sprintf("%.17g", so_sdf[[c, drop = TRUE]]), sprintf("%.17g", as.numeric(s_text[s_singlets, c]))), TRUE)),
+      "scrust scdblfinder: the scores exactly as written")
+s_all <- add_scrust(CreateSeuratObject(Read10X(df_in)), sdf)
+check(sum(s_all$scDblFinder.class == "doublet") == sres$n_doublets, "add_scrust: scDblFinder's doublets")
+s_sce <- load_sce(sdf)
+check(identical(colnames(s_sce), s_singlets) && "scDblFinder.score" %in% colnames(colData(s_sce)), "scrust scdblfinder as an SCE")
+s_rc <- load_seurat(file.path(sdf, "singlets_clusters"))
+check(identical(colnames(s_rc), s_singlets) && identical(DefaultAssay(s_rc), "SCT") && is.factor(s_rc$seurat_clusters),
+      "scrust scdblfinder: the re-clustering loads on its own, with the export")
+
 # 7. percent.mt and vars.to.regress (M15b) -----------------------------------------------------------
 # an export with percent.mt (its mitochondrial features given by id: a stand-in list on the test data,
 # which has none) regressed with nCount_RNA: percent.mt loads as a double column, exactly as written,

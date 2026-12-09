@@ -6,6 +6,10 @@
 # workflow's commit 8d34de1, with SCTransform(vars.to.regress = "percent.mt")
 # (validation/benchmark/workflow_regress/), and checks the clusters against M15b's R reference run
 # of the same chain (validation/slurm/m15b_references.sbatch, case pm).
+# Tool scdblfinder (milestone M26) runs scdblfinder.R as the workflow's rerun after its fix ran it
+# (validation/benchmark/workflow_scdblfinder/, the pipeline at eafeafe), and checks scDblFinder's
+# messages against the rerun's job log (M18's export, log.json) and the clusters against the numbers
+# that job logged (validation/scdblfinder_recluster_panel.tsv).
 #
 #   sbatch --mem=<mem> --time=<time> --job-name=bench-r-<tool> run_r.sbatch <tool> <object> <rep>
 #   (submit_r.sh takes <mem> and <time> from r_runs.tsv)
@@ -61,6 +65,7 @@ rm -rf "$run"
 mkdir -p "$run/out" "$run/work"
 wf=workflow
 [ "$tool" = cluster_regress ] && wf=workflow_regress
+[ "$tool" = scdblfinder ] && wf=workflow_scdblfinder
 ln -s "$S/validation/benchmark/$wf" "$run/work/workflow"
 args=${args//\{out\}/$run/out}
 
@@ -122,6 +127,22 @@ cat "$run/outputs.tsv"
         echo "M15b's R reference run's final clusters ($refrun): $want"
         [ "$ncl" = "$want" ] && cmp -s <(paste -sd, "$run"/out/*_cluster_ids.txt) <(paste -sd, "$refrun/cluster_ids.txt") \
             && echo "nclusters: same" || echo "nclusters: DIFFERENT"
+    fi
+    if [ "$tool" = scdblfinder ]; then
+        want=$(awk -F'\t' -v o="scdblfinder_rerun_$obj" 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $1 == o {print $c["log_final_clusters"]}' \
+            $S/validation/scdblfinder_recluster_panel.tsv)
+        echo "the rerun's final clusters (scdblfinder_recluster_panel.tsv): $want"
+        [ "$ncl" = "$want" ] && echo "nclusters: same" || echo "nclusters: DIFFERENT"
+        # scDblFinder's messages, in order, as the rerun's job logged them (so the doublets called)
+        $PY -c 'import json, sys
+want = json.load(open(sys.argv[1]))["messages"]
+got = [l.rstrip("\n") for l in open(sys.argv[2])]
+i = 0
+for l in got:
+    if i < len(want) and l == want[i]:
+        i += 1
+print("scdblfinder messages: same" if i == len(want) else "scdblfinder messages: DIFFERENT (%d of %d found in order)" % (i, len(want)))' \
+            "$S/data/scdblfinder/$obj/export/rerun/saved/log.json" "$run/stderr.txt"
     fi
 } > "$run/check.txt" 2>&1
 cat "$run/check.txt"

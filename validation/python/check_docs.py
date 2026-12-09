@@ -57,11 +57,12 @@ PROFILES = ("portable", "production")
 PAGES = {
     "cluster.md": ("cluster", ["cl", "export", "cl_regress", "cl_sct", "cl_pca", "cl_snn", "cl_snn_only", "cl_res",
                                "cl_dump", "df_singlets_cl", "df_fly_hook", "df_fly_recl", "df_fly/clusters",
-                               "df_fly/singlets_clusters"]),
+                               "df_fly/singlets_clusters", "sdf_recl/singlets_clusters", "sdf_recl_cl"]),
     "sctransform.md": ("sctransform", ["sct", "sct_cc"]),
     "pca.md": ("pca", ["pca"]),
     "neighbors.md": ("neighbors", ["nn"]),
     "doubletfinder.md": ("doubletfinder", ["df", "df_fly"]),
+    "scdblfinder.md": ("scdblfinder", ["sdf", "sdf_sct", "sdf_recl"]),
     "knn.md": ("knn", []),
     "validate.md": ("validate", []),
 }
@@ -490,7 +491,15 @@ def toml_keys():
         src = f.read()
     body = src[src.index("const TOML_KEYS"):]
     body = body[:body.index("];")]
-    return set(re.findall(r'\("(\w+)", "(\w+)", "[\w-]+"\)', body))
+    keys = set(re.findall(r'\("(\w+)", "(\w+)", "[\w-]+"\)', body))
+    # scrust scdblfinder --params (M26): the [scdblfinder] section's keys, by R's names, as
+    # params_from_toml matches them
+    with open(os.path.join(ROOT, "crates", "scrust", "src", "cmd_scdblfinder.rs")) as f:
+        src = f.read()
+    body = src[src.index("pub fn params_from_toml"):]
+    body = body[:body.index("\n}\n")]
+    keys |= {("scdblfinder", k) for k in re.findall(r'^\s*"([\w.]+)" =>', body, re.M)}
+    return keys
 
 
 def check_toml(rep, page, text):

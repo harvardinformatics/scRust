@@ -60,6 +60,14 @@ DF_OBJECTS = [o for o in OBJECTS if o.startswith(("soupx_", "cellbender_"))]
 DF_M15 = "doubletfinder_m15"
 DF_TOOLS = ("doubletfinder", DF_M15)
 
+# M26's scDblFinder runs (run_r.sbatch and run_rust.sbatch scdblfinder): scDblFinder alone (s), the
+# two-command route's clustering of singlets/ (r), and the whole rule in one process (p). Its R
+# script, like doubletfinder.R, re-clusters the singlets after the call; its Rust `singlets` phase
+# keeps the singlets in memory (compute), and singlets/ is written in the write phase
+SDF = "scdblfinder"
+RULE_TOOLS = DF_TOOLS + (SDF,)
+ALONE = {"doubletfinder": "DoubletFinder alone", SDF: "scDblFinder alone"}
+
 # M15b's clustering with SCTransform's vars.to.regress = "percent.mt" (run_r.sbatch and
 # run_rust.sbatch cluster_regress): the clustering's phases and variants
 CLUSTER_TOOLS = ("cluster", "cluster_regress")
@@ -248,7 +256,7 @@ def output_phase(tool, rel, mode, late=False):
         return "recluster: write"
     if "w" not in mode:
         return "(tail)"
-    if rel.startswith("singlets/"):
+    if rel.startswith("singlets/") and tool != SDF:
         return "singlets"
     return "write"
 
@@ -270,7 +278,7 @@ def parse_rust(var_dir, tool):
     out_paths = {os.path.abspath(out_dir).rstrip("/"), os.path.realpath(out_dir).rstrip("/")}
     roots = pm["watch"]
     out_ix = {i for i, r in enumerate(roots) if r in out_paths}
-    sub = "cluster" if cmd[1] == "cluster" else "doubletfinder"
+    sub = cmd[1] if cmd[1] in ("cluster", SDF) else "doubletfinder"
     late = STAGE_WRITER not in env.get("binary", "")
 
     # the timeline: the fork (t = 0), the samples, the end (getrusage's CPU and peak; io and RSS
@@ -341,6 +349,8 @@ def parse_rust(var_dir, tool):
     phases.append(("(tail)", prev, wall))
 
     def kind_of(name):
+        if sub == SDF and name == "singlets":
+            return "compute"  # Counts::keep_cells in memory; singlets/ is written in the write phase
         return RUST_KIND.get(name, "compute")
 
     def span(flags, a, b):
@@ -407,7 +417,7 @@ def parse_rust(var_dir, tool):
             w = span(write_flags, a + GUARD, b)
             if w is not None and w[0] > a:
                 cuts.append((a, w[0], "read", name + ":read"))
-        elif sub == "doubletfinder" and name == "(tail)":
+        elif sub in ("doubletfinder", SDF) and name == "(tail)":
             # after the singlets mark: the inputs' digests (read again), then the outputs' shapes
             # and digests and summary.json: read = up to the last sample with an input open
             r_span = span(only_in, a, b)
@@ -621,7 +631,7 @@ def main():
             continue
         env, pm, segs, whole, inputs = parse_r(run_dir)
         included = {"startup", "read", "compute", "write", "exit"}
-        if tool in DF_TOOLS:
+        if tool in RULE_TOOLS:
             included = included | {"recluster"}
         ks = kind_summary(segs, whole, "R", included)
         meta = collections.OrderedDict([
@@ -633,16 +643,17 @@ def main():
         add_rows(meta, segs, whole, ks)
         target = per if meta["included"] == "yes" else other
         target[(tool, obj, "R", "R")].append((meta, ks, whole))
-        if tool == "doubletfinder":
+        if tool in ALONE:
             # DoubletFinder alone: R's startup, readRDS and its DoubletFinder phases (paramSweep ..
             # the subset to the singlets); R writes nothing in this part (its outputs are saved
-            # after the re-clustering)
+            # after the re-clustering). scDblFinder alone likewise (M26): readRDS,
+            # as.SingleCellExperiment, the call, the subset
             segs_a = [x for x in segs if x["kind"] in ("startup", "read", "compute")]
             whole_a = {"wall_s": sum(x["wall_s"] for x in segs_a), "cpu_s": sum(x["cpu_s"] for x in segs_a),
                        "peak_kib": max(x["rss_peak_kib"] for x in segs_a)}
             ks_a = kind_summary(segs_a, whole_a, "R", {"startup", "read", "compute"})
             m_a = collections.OrderedDict(meta)
-            m_a["variant"] = "DoubletFinder alone"
+            m_a["variant"] = ALONE[tool]
             target[(tool, obj, "R", "R-alone")].append((m_a, ks_a, whole_a))
 
     # Rust
@@ -679,8 +690,10 @@ def main():
 
     # doubletfinder in Rust: `scrust doubletfinder` then `scrust cluster` on its singlets/ (the
     # workflow's doubletfinder.R clusters the singlets after DoubletFinder), as one pipeline
+    # scdblfinder likewise (M26): `scrust scdblfinder` (s) then `scrust cluster` (r)
     for (tool, obj, repn, variant), (meta, segs, whole) in sorted(parsed.items()):
-        if tool not in DF_TOOLS or not variant.startswith("d"):
+        first = "s" if tool == SDF else "d"
+        if tool not in RULE_TOOLS or not variant.startswith(first):
             continue
         t = variant[1:]
         rrun = parsed.get((tool, obj, repn, "r" + t))
@@ -695,7 +708,7 @@ def main():
                    "load_peak_kib": max(whole["load_peak_kib"] or 0.0, whole2["load_peak_kib"] or 0.0)}
         ks = kind_summary(segs_c, whole_c, "Rust", {"startup", "read", "compute", "write", "exit"})
         m = collections.OrderedDict(meta)
-        m["variant"] = "d%s+r%s" % (t, t)
+        m["variant"] = "%s%s+r%s" % (first, t, t)
         m["job"] = meta["job"]
         per[(tool, obj, "Rust", m["variant"])].append((m, ks, whole_c))
 
@@ -709,7 +722,7 @@ def main():
 
     # co-location: the other measured runs of this benchmark on the same node, overlapping in time
     allruns = [(m, ks, w) for tab in (per, other) for lst in tab.values() for (m, ks, w) in lst
-               if "+" not in m["variant"] and m["variant"] != "DoubletFinder alone"]
+               if "+" not in m["variant"] and m["variant"] not in ALONE.values()]
     for lst in list(per.values()) + list(other.values()):
         for m, ks, w in lst:
             ids = set()
@@ -760,7 +773,7 @@ def stats(vals):
 
 def write_table(per):
     rows = []
-    for tool in ("cluster", "cluster_regress", "doubletfinder", DF_M15):
+    for tool in ("cluster", "cluster_regress", "doubletfinder", DF_M15, SDF):
         objs = OBJECTS if tool in CLUSTER_TOOLS else DF_OBJECTS
         variants = {
             "cluster": [("without --export", "n"), ("with --export", "x")],
@@ -772,9 +785,11 @@ def write_table(per):
             # hand-off's (inprocess against rule)
             DF_M15: [("DoubletFinder alone", "alone"), ("DoubletFinder, clustering its own input", "hook"),
                      ("whole rule", "rule"), ("whole rule, in process", "inprocess")],
+            # M26: scDblFinder alone (s), the whole rule as two commands (s + r) and in one process (p)
+            SDF: [("scDblFinder alone", "alone"), ("whole rule", "rule"), ("whole rule, in process", "inprocess")],
         }[tool]
         for obj in objs:
-            if tool in (DF_M15, "cluster_regress") and not any(k[0] == tool and k[1] == obj for k in per):
+            if tool in (DF_M15, "cluster_regress", SDF) and not any(k[0] == tool and k[1] == obj for k in per):
                 continue
             for label, v in variants:
                 # R's DoubletFinder runs serve both DoubletFinder tools (no new R runs for M15)
@@ -782,6 +797,8 @@ def write_table(per):
                 r_runs = per.get((r_tool, obj, "R", "R-alone" if v in ("alone", "hook") else "R"), [])
                 v1, v32 = {"n": ("n1", "n32"), "x": ("x1", "x32"), "b": ("b1", "b32"), "alone": ("d1", "d32"), "rule": ("d1+r1", "d32+r32"),
                            "hook": ("h1", "h32"), "inprocess": ("p1", "p32")}[v]
+                if tool == SDF and v in ("alone", "rule"):
+                    v1, v32 = {"alone": ("s1", "s32"), "rule": ("s1+r1", "s32+r32")}[v]
                 units = {"R": r_runs, "Rust1": per.get((tool, obj, "Rust", v1), []),
                          "Rust32": per.get((tool, obj, "Rust", v32), [])}
                 cells, genes, nnz = input_info(obj)

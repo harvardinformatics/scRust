@@ -25,7 +25,7 @@ load_sce <- function(dir, check_sha256 = FALSE) {
   calls <- .read_doublet_calls(m)
   if (!is.null(calls)) {
     missing <- setdiff(cells, rownames(calls))
-    if (length(missing)) stop("scrustio: ", length(missing), " cells have no DoubletFinder call", call. = FALSE)
+    if (length(missing)) stop("scrustio: ", length(missing), " cells have no doublet call", call. = FALSE)
     calls <- calls[cells, , drop = FALSE]
     md <- if (is.null(md)) calls else cbind(md, calls)
   }
