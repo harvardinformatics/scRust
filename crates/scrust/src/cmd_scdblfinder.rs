@@ -2,8 +2,14 @@
 //! D1, D3; milestone M23): `set.seed(12345)`, then `scDblFinder(sce, BPPARAM = SerialParam())`, every
 //! stage computed by Rust, through the library entry point [`scdblfinder::run::run`]. The command
 //! reads the counts, calls it and writes its result: a thin read-call-write layer (A3).
+//!
+//! With `--recluster` (milestone M24), the singlets then go from memory to the clustering chain,
+//! as `scdblfinder.R` re-clusters them before saving, and `singlets_clusters/` gets what
+//! `scrust cluster --counts <out>/singlets` writes ([`crate::recluster`], shared with
+//! `scrust doubletfinder`).
 
 use crate::cli::{self, Args, Phases};
+use crate::recluster::{nested_entry, nested_result, Recluster, SINGLETS_CLUSTERS};
 use scdblfinder::output;
 use scdblfinder::run::{run, Called, Observer, Params, Route};
 use scio::manifest::{Entry, Ids, Input as ProvInput, Manifest, Provenance};
@@ -17,6 +23,8 @@ pub const SINGLETS: &str = "singlets";
 pub const USAGE: &str = "\
 Usage: scrust scdblfinder --counts <10x dir> --out <dir> [--input-assay rna|sct] [--sct-params <file.toml>]
                           [--params <file.toml>] [--seed 12345] [--xgb-threads 1] [--threads N]
+                          [--recluster [--recluster-preset workflow] [--recluster-params <file.toml>]
+                                       [--recluster-export] [--recluster-metadata <tsv>]]
 
 scDblFinder 1.24.10 as the workflow's scdblfinder.R calls it (docs/PLAN.md D1): set.seed(12345),
 then scDblFinder(sce, BPPARAM = SerialParam()) on the single-sample, cluster-free path, with the
@@ -53,6 +61,20 @@ OpenBLAS kernel R ran with (OPENBLAS_CORETYPE; see env.sh).
   --threads N             threads for the port's own work (default: SLURM_CPUS_PER_TASK, else
                           1); the results do not depend on it
 
+Re-clustering the singlets (--recluster; M24): after the calls, the singlets are clustered in
+this process, from memory, as the workflow's scdblfinder.R re-clusters them before saving
+(SCTransform, require_min_cells_for_pca(context = \"scdblfinder\"), RunPCA, FindNeighbors,
+FindClusters, add_silhouette_to_metadata; RunUMAP changes nothing downstream and is left out).
+singlets_clusters/ holds what scrust cluster --counts <out>/singlets writes, byte for byte, apart
+from the timings and the command line in its summary.json. The workflow's nclusters.txt and
+cluster_ids.txt are its levels (seurat_clusters_levels.txt).
+  --recluster-preset <name>   workflow (default) or seurat
+  --recluster-params <file>   a parameter file, as scrust cluster --params reads it
+  --recluster-export          also the export, as scrust cluster --export writes it (counts/: a
+                              copy of singlets/; sct/: SCTransform's normalised data; README.txt)
+  --recluster-metadata <tsv>  scrust cluster's --metadata for the singlets (by barcode), as
+                              percent.mt or other columns for vars.to.regress
+
 Outputs: cells.tsv (barcode, scDblFinder.class, .score, .weighted and .cxds_score per cell, the
 columns the call adds), table.tsv (returnType = \"table\"'s table, the artificial doublets
 included), selected_features.tsv (rowData's scDblFinder.selected), messages.tsv (the call's
@@ -61,9 +83,13 @@ R's reference script records, each round's exclusions, training rows and rounds,
 the calls and the files' digests; \"run\": parameters, versions, timings and peak memory per
 phase; \"files\": the manifest), and singlets/: the RNA counts without the cells called doublets,
 as a new 10x directory (matrix.mtx.gz, barcodes.tsv.gz, features.tsv.gz), every kept column
-exactly as stored, in input order. The doubles are written as %.17g, as R's reference script
-writes them, so runs compare file to file.
+exactly as stored, in input order. With --recluster, singlets_clusters/ (a nested scrust
+cluster output, listed in the manifest by its own summary.json). The doubles are written as
+%.17g, as R's reference script writes them, so runs compare file to file.
 ";
+
+/// The switches (options without a value).
+const SWITCHES: [&str; 2] = ["recluster", "recluster-export"];
 
 /// The phases of the run, on the command's clock.
 struct Marks<'a> {
@@ -149,11 +175,9 @@ pub fn write_outputs(c: &Called, out: &Path, threads: usize) -> Result<(Vec<(&'s
 }
 
 pub fn main(argv: &[String]) -> Result<(), String> {
-    let args = Args::parse_with_flags(argv, &["recluster", "recluster-export"])?;
-    args.only(&["counts", "out", "input-assay", "sct-params", "params", "seed", "xgb-threads", "threads", "recluster", "recluster-preset", "recluster-params", "recluster-export"])?;
-    if let Some(o) = ["recluster", "recluster-preset", "recluster-params", "recluster-export"].into_iter().find(|o| args.get(o).is_some() || args.flag(o)) {
-        return Err(format!("--{o}: the singlets' re-clustering comes with milestone M24"));
-    }
+    let args = Args::parse_with_flags(argv, &SWITCHES)?;
+    args.only(&["counts", "out", "input-assay", "sct-params", "params", "seed", "xgb-threads", "threads", "recluster", "recluster-preset", "recluster-params", "recluster-export", "recluster-metadata"])?;
+    let re = Recluster::from_args(&args)?;
     let mut phases = Phases::new();
     let start_time = cli::utc_now();
     let counts_dir = args.path("counts")?;
@@ -192,7 +216,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         }
         other => return Err(format!("--input-assay: rna or sct, not '{other}'")),
     };
-    for f in [output::CELLS, output::TABLE, "summary.json", SINGLETS] {
+    for f in [output::CELLS, output::TABLE, "summary.json", SINGLETS, SINGLETS_CLUSTERS] {
         if out.join(f).exists() {
             return Err(format!("{}: holds a previous run; choose another --out", out.display()));
         }
@@ -205,19 +229,41 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     let (digests, written) = write_outputs(&called, &out, threads)?;
     phases.mark("write");
 
-    let result = output::result_json(&called, &digests);
+    let mut result = output::result_json(&called, &digests);
+    let rounds: Vec<String> = called.scored.rounds.iter().map(|r| r.excluded.len().to_string()).collect();
+    let (route_name, n_real, n_artificial, threshold, n_doublets) = (called.route, called.table.n_real, called.n_artificial, called.scored.threshold, called.n_doublets());
+    // singlets_clusters/: the singlets, handed over in memory, through the chain's entry point, written as
+    // scrust cluster --counts <out>/singlets writes them (scdblfinder.R's steps after the calls); the
+    // rest of the call's result is freed first, so the peak is the larger of the two steps'
+    let re_done = match &re {
+        Some(r) => {
+            let singlets = called.singlets;
+            Some(r.run(singlets, &written, &out, SINGLETS, cli::command_line("scdblfinder", argv), "scdblfinder", threads, &mut phases)?)
+        }
+        None => {
+            drop(called);
+            None
+        }
+    };
     let fingerprint = Json::parse(&crate::fingerprint::json()).unwrap_or(Json::Null);
     let mut reproduces = vec![scdblfinder::REFERENCE];
-    if matches!(route, Route::Sct(_)) {
+    if matches!(route, Route::Sct(_)) || re.is_some() {
         reproduces.push(sctransform::REFERENCE);
     }
-    let parameters = Json::obj(vec![
-        ("input_assay", Json::Str(called.route.into())),
+    if re.is_some() {
+        reproduces.extend([pca::REFERENCE, neighbors::REFERENCE, cluster::REFERENCE]);
+    }
+    let mut parameters = vec![
+        ("input_assay", Json::Str(route_name.into())),
         ("scdblfinder", params_json(&params)),
         ("params_file", args.get("params").map(|s| Json::Str(s.into())).unwrap_or(Json::Null)),
         ("sct_params_file", args.get("sct-params").map(|s| Json::Str(s.into())).unwrap_or(Json::Null)),
-    ]);
-    let run_info = Json::obj(vec![
+    ];
+    if let Some(r) = &re {
+        parameters.push(("recluster", r.parameters_json()));
+    }
+    let parameters = Json::obj(parameters);
+    let mut run_items = vec![
         ("kind", Json::Str("scrust scdblfinder".into())),
         ("scrust_version", Json::Str(env!("CARGO_PKG_VERSION").into())),
         ("reproduces", Json::strs(&reproduces)),
@@ -235,6 +281,11 @@ pub fn main(argv: &[String]) -> Result<(), String> {
                 ("field", Json::Str(written.field.into())),
             ]),
         ),
+    ];
+    if re.is_some() {
+        run_items.push(("recluster", Recluster::run_json()));
+    }
+    run_items.extend([
         ("start_time", Json::Str(start_time)),
         ("slurm_job_id", cli::env_json("SLURM_JOB_ID")),
         ("elapsed_s", Json::Num(phases.elapsed())),
@@ -242,6 +293,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         ("peak_rss_kib", cli::peak_rss_kib().map(|v| Json::Int(v as i64)).unwrap_or(Json::Null)),
         ("fingerprint", fingerprint),
     ]);
+    let run_info = Json::obj(run_items);
 
     // the manifest (C3f, M13)
     let mut inputs = vec![ProvInput::digest("counts", &counts_dir, &scio::tenx::input_files(&counts_dir).map_err(|e| e.to_string())?.iter().map(|p| p.as_path()).collect::<Vec<_>>()).map_err(|e| e.to_string())?];
@@ -251,16 +303,22 @@ pub fn main(argv: &[String]) -> Result<(), String> {
             inputs.push(ProvInput::digest(option, p.parent().unwrap_or(Path::new("")), &[p]).map_err(|e| e.to_string())?);
         }
     }
+    if let Some(r) = &re {
+        inputs.extend(r.inputs()?);
+    }
     let mut seeds = vec![("set.seed before scDblFinder", Json::Int(params.seed as i64)), ("xgboost seed (every booster)", Json::Int(0))];
     if let Route::Sct(p) = &route {
         seeds.push(("SCTransform seed.use", p.seed_use.map(|s| Json::Int(s as i64)).unwrap_or(Json::Null)));
+    }
+    if let Some(r) = &re {
+        seeds.push(("re-clustering the singlets", crate::cmd_cluster::seeds_json(&r.params)));
     }
     let mut m = Manifest::new(
         "scdblfinder",
         Provenance {
             scrust_version: env!("CARGO_PKG_VERSION").into(),
             command_line: cli::command_line("scdblfinder", argv),
-            command: scio::manifest::canonical_command("scdblfinder", argv, &["out", "threads"], &[]),
+            command: scio::manifest::canonical_command("scdblfinder", argv, &["out", "threads"], &SWITCHES),
             inputs,
             reproduces: reproduces.iter().map(|s| s.to_string()).collect(),
             parameters,
@@ -285,22 +343,28 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     m.push(digest("matrix.mtx.gz", Entry::new(&mf, "raw_counts", "raw_counts", "matrix_market", "the singlets' counts: the input RNA counts without the cells called doublets, every kept column exactly as stored (a new 10x directory, Cell Ranger's layout)").shape(&[written.nrow, written.ncol]).nnz(written.nnz).rows(Ids::numbered("features", &ff, 2)).columns(Ids::numbered("cells", &bf, 1))));
     m.push(digest("barcodes.tsv.gz", Entry::new(&bf, "raw_counts_cells", "none", "tsv", "the singlets' barcodes, one per line, in input order").header(false)));
     m.push(digest("features.tsv.gz", Entry::new(&ff, "raw_counts_features", "none", "tsv", "the input's feature lines: id, name, type").header(false)));
+    if re.is_some() {
+        m.push(nested_entry(SINGLETS_CLUSTERS, "the singlets re-clustered, as scdblfinder.R does before saving: what scrust cluster --counts singlets/ writes; a nested scrust output, whose own manifest (this file) lists its files"));
+    }
     m.fill_shapes(&out).map_err(|e| e.to_string())?;
     let files = cli::finish_manifest(&out, &mut m, threads)?;
+    if let (Json::Object(items), Some(d)) = (&mut result, &re_done) {
+        items.push(("recluster".into(), nested_result(SINGLETS_CLUSTERS, &d.chain)));
+    }
     let summary = Json::obj(vec![("result", result), ("run", run_info), ("files", files)]);
     std::fs::write(out.join("summary.json"), scio::json::to_file_text(&summary)).map_err(|e| e.to_string())?;
-    let rounds: Vec<String> = called.scored.rounds.iter().map(|r| r.excluded.len().to_string()).collect();
     eprintln!(
-        "scrust scdblfinder: {} route, {} cells, {} artificial doublets; excluded per round {}; threshold {}; {} doublets; {}/: {} singlets, {} entries; {:.1} s, {} threads, peak RSS {:.2} GiB",
-        called.route,
-        called.table.n_real,
-        called.n_artificial,
+        "scrust scdblfinder: {} route, {} cells, {} artificial doublets; excluded per round {}; threshold {}; {} doublets; {}/: {} singlets, {} entries;{} {:.1} s, {} threads, peak RSS {:.2} GiB",
+        route_name,
+        n_real,
+        n_artificial,
         rounds.join(", "),
-        scio::fmt17(called.scored.threshold),
-        called.n_doublets(),
+        scio::fmt17(threshold),
+        n_doublets,
         SINGLETS,
         written.ncol,
         written.nnz,
+        re_done.as_ref().map(|d| format!(" {SINGLETS_CLUSTERS}/: {} clusters;", d.chain.clusters.seurat_clusters.levels.len())).unwrap_or_default(),
         phases.elapsed(),
         threads,
         cli::peak_rss_kib().unwrap_or(0) as f64 / 1048576.0

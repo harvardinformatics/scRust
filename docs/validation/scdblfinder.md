@@ -320,9 +320,51 @@ R's times are M18's direct runs (`/usr/bin/time`, the whole script). The benchma
 - New committed fixtures: [`tests/fixtures/scdblfinder/`](../../tests/fixtures/scdblfinder), 0.95 MB in all: R's portable direct runs and the saved test references of the five tier-T objects, whose inputs were already committed. With them, CI checks the whole tool under Haswell.
 - The neighbour lists (`n x kmax`) are dropped once the kNN features are computed, since no output holds them.
 - The memory peak is set by the copies of `e` (the selected rows, the doublets, `e`, its normalised values, its transpose); it is lower than R's on every object. Reducing it further belongs with the benchmark (M26).
-- `--recluster` is M24's; the command refuses it for now. `--params` takes scDblFinder's other arguments by R's names, with R's defaults.
+- `--recluster` came with M24 (below); M23's command refused it. `--params` takes scDblFinder's other arguments by R's names, with R's defaults.
 - **Records:**
   - `[scdblfinder.Q7]`, `[scdblfinder.Q8]`, `[scdblfinder.saved.m23]`, `[scdblfinder.M23_in_memory]` and `[scdblfinder.M23_threads]` in `validation/tolerances.toml`;
   - NOTICE (scDblFinder's `.scDblscore`, `doubletThresholding` and the entry point's order);
   - the manifest's M23 section (`validation/python/m23_manifest.py`);
   - four new roles, `doublet_calls` for scDblFinder's `cells.tsv`, `doublet_table`, `doublet_selected_features` and `messages`, in `docs/output_manifest.md` and the loaders' lists. These are new values, not a schema change.
+
+## M24: re-clustering the singlets (`--recluster`)
+
+The workflow's `scdblfinder.R` re-clusters the singlets before saving them, with the same calls as `doubletfinder.R`: `subset()`, then `SCTransform(seed.use)`, `require_min_cells_for_pca(context = "scdblfinder")`, `RunPCA`, `RunUMAP` (left out, C1), `FindNeighbors(dims = 1:30)`, `FindClusters` and `add_silhouette_to_metadata`. `scrust scdblfinder --recluster` does the same in process. The singlets go from the call's result to the clustering chain in memory. The rest of the result is freed first. `singlets_clusters/` gets what `scrust cluster --counts <out>/singlets` writes, as a nested output.
+
+M15's code for `scrust doubletfinder --recluster` moved into a module both commands share, [`crates/scrust/src/recluster.rs`](../../crates/scrust/src/recluster.rs). Only the PCA guard's context differs. The options are M15's: `--recluster-preset`, `--recluster-params`, `--recluster-export` and `--recluster-metadata`. `scrust doubletfinder`'s outputs are unchanged, as M15's and M15b's tests check.
+
+### Outcome
+
+The checks are K12's ([clustering.md](clustering.md), M15), run through [`m24_recluster.sbatch`](../../validation/slurm/m24_recluster.sbatch) on tier T (both routes) and tier P (RNA route), in both profiles: 30 runs.
+
+| Check | Runs | Result |
+|---|---|---|
+| (a) The in-process route against the two-command route (`scrust scdblfinder`, then `scrust cluster --counts <out>/singlets --preset workflow`), with and without the export: every file, and the summaries apart from their timings and command line; every manifest checks | 30 | **identical** |
+| (c) Without `--recluster`, the command's files against M23's run of the same object, route and profile, and the summary's result | 30 | **identical** |
+| (a) and (c) together | 2,430 files | **identical** |
+| (b) Against the saved objects' re-clustering: the labels and levels, silhouette widths, purities, the RNA and SCT columns (1,286,742 values per profile); on tier P also the numbers FindClusters logged in the rerun's jobs. The RNA route is compared with the test references remade after the fix and the rerun's outputs; the SCT route with the test references saved before the fix | 15 per profile | **identical in the production profile**. In the portable profile, within the kernel floor: labels, levels and the RNA and SCT columns identical; silhouette widths differ in their last bits (at most 6.95e-14; floor 3.3e-13); 2 purities differ on decontx_raw_emptydrops_test (RNA route; at most 0.0094; floor 19 cells and 0.019), the median pair the certificate flags |
+| In memory, in `cargo test` and CI: the in-process route against the two commands, both routes, with and without the export; the PCA guard's message with scdblfinder's context; the options refused without `--recluster` | tier T (`crates/scrust/tests/m24.rs`) | **identical** |
+
+`cargo test --workspace` passes in debug and release with no warnings: 347 tests, plus 3 ignored that run on compute nodes.
+
+Tier P, the production profile, 8 threads, on Sapphire Rapids. The two-command route is shown for comparison:
+
+| Object | Singlets | Clusters | `--recluster` | `scrust scdblfinder` | `scrust cluster --counts singlets/` |
+|---|---|---|---|---|---|
+| soupx_tenx_SRR18256555 | 2,948 | 15 | 12 s, 0.22 GiB | 10 s, 0.19 GiB | 3 s, 0.17 GiB |
+| soupx_tenx_10xmousebrain | 10,752 | 23 | 63 s, 1.67 GiB | 54 s, 1.67 GiB | 14 s, 1.24 GiB |
+| soupx_emptydrops_4500871lane | 23,701 | 32 | 246 s, 1.83 GiB | 228 s, 1.83 GiB | 23 s, 1.21 GiB |
+| soupx_emptydrops_sscovelli | 58,940 | 26 | 168 s, 2.45 GiB | 122 s, 2.44 GiB | 50 s, 2.14 GiB |
+| cellbender_fromraw_ghirsutum2 | 43,902 | 11 | 185 s, 2.90 GiB | 145 s, 2.89 GiB | 46 s, 1.84 GiB |
+
+The peak is the larger of the two steps', not their sum. On the four larger objects it is scDblFinder's, within 0.01 GiB. On SRR18256555 and tier T, it is up to 0.04 GiB above the larger step's.
+
+### Notes
+
+- **No new R reference runs.** [`m24_export.sbatch`](../../validation/slurm/m24_export.sbatch) exported the re-clustering of 10 saved objects (`export_clustering.R` at level `labels`, reading the `.rds` files): the five tier-T test references remade after the fix, and the rerun's five tier-P outputs. Each export checks the saved object's RNA counts against M18's export of its singlets, slot for slot. The test references saved before the fix needed no export: M8's exports of them hold exactly the singlets the SCT route reproduces. M17's panel rows for the scDblFinder outputs date from before the rerun, so the rerun's logged numbers were read again from its job logs ([`m24_panel.py`](../../validation/python/m24_panel.py), into `validation/scdblfinder_recluster_panel.tsv`).
+- **The full panel's re-clustering check** (the rerun's 150 outputs) belongs to M25. It needs the other 145 exports.
+- **Records:**
+  - `[scdblfinder.M24_recluster]` and `[scdblfinder.M24_in_memory]` in `validation/tolerances.toml`;
+  - the manifest's M24 section (`validation/python/m24_manifest.py`);
+  - the summary, `data/scdblfinder/m24/summary.tsv` (`validation/python/m24_summary.py`).
+- **The output manifest:** no new role. `singlets_clusters/summary.json` is `nested_output`, as in `scrust doubletfinder`.

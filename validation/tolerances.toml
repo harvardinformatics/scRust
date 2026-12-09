@@ -1336,3 +1336,35 @@ criterion = "byte-identical"
 [scdblfinder.M23_threads]
 criterion = "byte-identical"
 pairs = 30
+
+# Re-clustering the singlets (D5 "Re-clustering" and "In memory"; milestone M24): `scrust scdblfinder
+# --recluster`, as scdblfinder.R re-clusters the singlets before saving them, through the code
+# `scrust doubletfinder --recluster` uses (crates/scrust/src/recluster.rs). K12's terms
+# ([clustering.K12_recluster]), on tier T (both routes) and tier P (RNA route), both profiles
+# (validation/slurm/m24_recluster.sbatch, array jobs 579158 portable and 579163 production; 30 runs):
+# (a) the in-process route against the two-command route (scrust scdblfinder, then scrust cluster
+# --counts <out>/singlets), with and without the export, and every manifest; (c) without --recluster,
+# against M23's runs (data/scdblfinder/m23/); together 2,430 files, byte for byte, the summaries but
+# their timings and command line. (b) against the saved objects' re-clustering: the labels and
+# levels, silhouette widths, purities, the RNA and SCT columns, and on P the numbers the rerun's jobs
+# logged; RNA route against the test references remade after the fix and the rerun's outputs
+# (validation/slurm/m24_export.sbatch's exports), SCT route against those saved before the fix (M8's
+# exports, whose singlets the SCT route reproduces); 1,286,742 values per profile. Identical in the
+# production profile. In the portable profile graded against [clustering.floor.kernel], the saved
+# objects being SapphireRapids runs; measured (portable_b): the labels, levels, RNA and SCT columns
+# identical; silhouette widths in their last bits (K8_silhouette_width); 2 purities, on one object,
+# the median pair the certificate flags (K9_purity). The peak memory (checks/memory.tsv) is about the
+# larger of the two steps' (M23's run, then the chain), not their sum: on the four larger tier-P
+# objects within 0.01 GiB of M23's run; on SRR18256555 and tier T up to 0.04 GiB above the larger step's.
+[scdblfinder.M24_recluster]
+criterion = "exact"
+compare = "(a) files byte for byte, summary.json but its timings and command line; (b) metadata columns as %.17g text and levels byte for byte, logged numbers; (c) M23's files byte for byte, the summary's result"
+settled = { runs = 30, a_c_files = 2430, b_values_per_profile = 1286742, b_production_runs = 15 }
+portable_b = { silhouette_max_abs = 6.95e-14, purity_cells_differing = 2, purity_objects = 1, purity_max_abs = 0.0094, purity_cells = "the median pair, flagged by the certificate" }
+otherwise = { criterion = "floor", floor = "clustering.floor.kernel" }
+
+# In memory (D5; milestone M24): the singlets handed from scDblFinder's result to the chain in memory
+# give the two-command route's files (above, (a)); in cargo test and CI on tier T, both routes, with and
+# without the export (crates/scrust/tests/m24.rs).
+[scdblfinder.M24_in_memory]
+criterion = "byte-identical"

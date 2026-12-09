@@ -20,6 +20,7 @@ mod cmd_scdblfinder;
 mod cmd_sctransform;
 mod cmd_validate;
 mod fingerprint;
+mod recluster;
 mod validate_scdblfinder;
 
 use std::process::ExitCode;
