@@ -10,6 +10,8 @@
 # - What stays on the cluster: the tests against data/ (the R reference runs, tiers T and P, the
 #   production kernel), which skip when data/ is absent; the loaders' tests
 #   (validation/slurm/m14_tests.sbatch); the documentation checks.
+# - .github/scripts/cargo_test.sh runs the tests (--no-fail-fast) and, when a test binary dies on a
+#   signal, runs it again under gdb and prints every thread's backtrace; the step prints the CPU model.
 name: tests
 
 on:
@@ -35,9 +37,9 @@ jobs:
       run:
         shell: bash -leo pipefail {0}
     steps:
-      - name: System packages (git for the checkout, bzip2 and tar for micromamba)
+      - name: System packages (git for the checkout, bzip2 and tar for micromamba, gdb for crashes)
         shell: bash
-        run: dnf -y -q install git tar bzip2 which findutils && ldd --version | sed -n 1p
+        run: dnf -y -q install git tar bzip2 which findutils gdb && ldd --version | sed -n 1p
 
       - uses: actions/checkout@v7
 
@@ -71,11 +73,12 @@ jobs:
           micromamba activate "$GITHUB_WORKSPACE/.envs/rust-dev"
           export CARGO_HOME="$GITHUB_WORKSPACE/.cargo-home"
           rustc --version; ldd --version | sed -n 1p; echo "OPENBLAS_CORETYPE=$OPENBLAS_CORETYPE"
-          cargo test --workspace --locked
+          lscpu | sed -n 's/^Model name: *//p'
+          .github/scripts/cargo_test.sh
 
       - name: cargo test (release)
         run: |
           eval "$(/opt/micromamba/bin/micromamba shell hook -s bash)"
           micromamba activate "$GITHUB_WORKSPACE/.envs/rust-dev"
           export CARGO_HOME="$GITHUB_WORKSPACE/.cargo-home"
-          cargo test --workspace --locked --release
+          .github/scripts/cargo_test.sh --release
