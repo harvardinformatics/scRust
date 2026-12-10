@@ -1,0 +1,110 @@
+# emptyDrops (Step 4)
+
+Validation of the emptyDrops port (docs/PLAN.md Part E), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M27"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[emptydrops.*]`).
+
+## M27: reference data
+
+M27 builds the R reference data the port (M28–M32) is checked against (PLAN E4, E6). It ports nothing to Rust, so `cargo test` was not rerun. The new R runs were approved by the user on 2026-12-10. One row per run: [`emptydrops_m27.tsv`](emptydrops_m27.tsv).
+
+### Outcome
+
+| E6 criterion | Result |
+|---|---|
+| Sources | Fetched while planning: DropletUtils 1.30.0, dqrng 0.3.2, edgeR 4.8.2, beachmat 2.26.0, BH 1.90.0-1. |
+| P1: the installed functions are the tarballs' | **Yes, 514 of 514** R functions of DropletUtils, edgeR, dqrng, beachmat and scuttle (formals and body). The installed dqrng and BH headers are byte-identical to the tarballs'. |
+| `colBlockApply`'s blocks and `nzwhich`'s order | **One block** on every object (a `dgCMatrix` of all tested droplets, up to 93,711 columns and 132 M entries), entries in column-major order with rows increasing within each column. So each column's sum runs over its entries in stored order. |
+| `emptyDrops` prints nothing and draws exactly 60,000 uniforms | **Yes, on all 21 runs**: no output, message or warning. `.Random.seed` after the call equals `set.seed(12345); runif(60000)`. |
+| The panel table | [`validation/emptydrops_panel.tsv`](../../validation/emptydrops_panel.tsv): the rerun's 30 jobs (2026-12-03), all completed on the first attempt, with dimensions, cells, nodes, CPU type, time and peak RSS. |
+| `export_emptydrops.R` for T, P and the 30 | **Yes**: tier T's test reference and the 30 saved objects (tier P among them), production profile. |
+| Direct runs on T and P in both profiles, instrumented runs in one | **Yes**: 7 objects × 2 profiles direct (with the chain), 7 instrumented (portable): 21 runs, all complete. |
+| Every direct run reproduces its saved cells and counts | **Yes, 14 of 14**: `cells/` equals the saved `_filtered_matrix/` (barcodes, `matrix.mtx`, `features.tsv`, decompressed) byte for byte. |
+| The harness reproduces R's `n.above` on T and P | **Yes, 7 of 7**, every tested barcode, all 10,000 iterations ([below](#the-monte-carlo-harness)). |
+| emptyDrops' files are the same under both kernels | **Yes, 7 of 7** (13 files each: the table, the ambient proportions, the cells at both cuts, the stream, `cells/`, and the object's `data` layer and metadata before the chain). |
+| R's memory and time | **Measured** ([below](#memory-and-time)). |
+| Fixtures in the manifest | **Yes**: every run, export, harness output and build, probe, comparison and log. |
+
+The instrumented runs change nothing: their emptyDrops files equal the direct runs' in all 14 pairs. Each also checks its own dumps against the call's result: `LogProb = obs.P + rest.P`, `PValue = (n.above + 1)/10001`, `FDR = p.adjust(p, "BH")` with `p = 0` at `Total >= retain`, and the ambient vector equals the metadata's. All four checks hold on all seven.
+
+### What was run
+
+**The call** ([`lib/emptydrops.R`](../../validation/R/lib/emptydrops.R)) is the workflow's `emptydrops.R` at the pipeline's checkout (`eafeafe`, unchanged since `9dbbf1e`), read-only:
+- its libraries;
+- `read10xCounts(raw)` with the barcodes and `make.unique(Symbol)` as names;
+- `set.seed(12345)`, then `emptyDrops(counts(...))` with every default;
+- `FDR < 0.001`;
+- the 10x directory it writes, verbatim;
+- then `logNormCounts`, `as.Seurat(counts = "counts", data = "logcounts")`, `$Sample`, `RenameAssays(originalexp = "RNA")`, `percent.mt` by the pattern (no sample has an `mt_genes` list), and the chain (C1).
+
+It ran in the production R env (R 4.5.3, DropletUtils 1.30.0, edgeR 4.8.2, dqrng 0.3.2, BH 1.90.0-1, beachmat 2.26.0, scuttle 1.20.0) on `sapphire` nodes, one CPU, in both profiles (A5b). Each job checked the kernel before running.
+
+**The instrumented runs** put recording wrappers in DropletUtils' namespace around `.intColSums`, `.get_putative_empty`, `.compute_ambient_stats`, `.compute_multinom_prob_data`, `.compute_multinom_prob_rest`, `.permute_counter`, `.setup_pcg_state`, `montecarlo_pval` and `.interpolate_on_curve`. The call itself runs unchanged. Every stage of E1 goes to `stages/`:
+- the totals, the dropped genes, the empty droplets and the ambient profile;
+- Good–Turing's internals and proportions, before and after `.safe_good_turing`;
+- the blocks, `obs.P` and `rest.P`;
+- the order, the runs, the sorted `LogProb`, the seeds, the streams, `.Random.seed` after the seeds, and `montecarlo_pval`'s counts and `n.above`;
+- the knee's curve, its window ends and midpoints;
+- the p-values handed to BH.
+
+**The objects:**
+
+| object | tier | barcodes | tested | limited | retained | cells | at FDR < 0.01 | knee |
+|---|---|---|---|---|---|---|---|---|
+| test | T | 20,000 | 277 | 234 | 197 | 267 | 268 | 423.59499293961039 |
+| SRR18256555 | P | 318,803 | 19,386 | 3,599 | 792 | 3,880 | 4,416 | 2799.9287467763579 |
+| sc109 | P | 2,247,864 | 93,711 | 8,838 | 1,122 | 1,122 | 9,558 | 40664.573890285865 |
+| 10xmousebrain | P | 1,872,742 | 51,599 | 12,187 | 7,398 | 12,289 | 12,797 | 7920.3996690621652 |
+| sscovelli | P | 2,222,933 | 79,989 | 79,057 | 1,346 | 79,409 | 79,611 | 24554.941413189845 |
+| amellifera | P | 3,345,311 | 93,357 | 69,410 | 773 | 72,702 | 76,744 | 42237.018600331008 |
+| ghirsutum2 | P | 3,130,002 | 59,854 | 6,895 | 427 | 6,895 | 8,121 | 30589.241085815673 |
+
+The numbers are identical in both profiles and in the instrumented runs. Every call equals the saved output's cell count. On sc109 every called cell is above the knee: the Monte Carlo calls no cell there at the default cut. On sscovelli and amellifera most tested droplets are `Limited` (`n.above = 0`, the smallest p-value 10,000 iterations can give).
+
+### The Monte Carlo harness
+
+[`validation/emptydrops_harness/`](../../validation/emptydrops_harness/) runs DropletUtils' `montecarlo_pval`, statement for statement, on R's own dumped inputs. Only the Rcpp vectors are replaced by `std::vector`:
+- the inputs are the runs, the sorted `LogProb`, the ambient proportions, and the seeds and streams;
+- the RNG is dqrng 0.3.2's `pcg32` and `convert_seed`;
+- the sampler is BH 1.90's `discrete_distribution`;
+- it is built with the R env's compiler (conda-forge GCC 16.2.0) and Makeconf's flags (`-O2 -march=nocona -mtune=haswell`, C++17), as `R CMD INSTALL` builds the package.
+
+A second pass on a counting engine dumps, per iteration, the engine calls and draws, and full traces of iterations 1, 2, 5,000 and 10,000: each engine output, each chosen gene, `curp` and `lower_bound`'s position at each run. The alias table is dumped once.
+
+| object | runs | tested | genes | result |
+|---|---|---|---|---|
+| test | 245 | 277 | 1,104 | identical |
+| SRR18256555 | 2,519 | 19,386 | 20,703 | identical |
+| sc109 | 5,966 | 93,711 | 31,974 | identical |
+| 10xmousebrain | 10,001 | 51,599 | 25,156 | identical |
+| sscovelli | 10,909 | 79,989 | 22,800 | identical |
+| amellifera | 16,507 | 93,357 | 12,017 | identical |
+| ghirsutum2 | 5,309 | 59,854 | 63,536 | identical |
+
+On tier T, 27,210,000 draws took 54,420,006 engine calls: two per draw (`uniform_int`, then `uniform_01`), plus 6 rejections.
+
+**A correction to Part E (E1 step 5).** The walk adds each molecule to `curp` in two steps, `curp += logprob[chosen]` and then `curp -= std::log(++count)`. `logprob` is `std::log` of each proportion, computed once before the iterations. That is two roundings per molecule, not the single `log(p) − log(n)` the planning text said. PLAN E1 now says so.
+
+### The saved outputs
+
+**Cells and counts.** Every direct run's `cells/` equals the saved `<sample>_emptydrops_filtered_matrix/` byte for byte after decompression: barcodes, the `writeMM` matrix, and the three-column features. That holds for 14 of 14 runs, tier T's test reference included. While planning, PLAN E1 and E7 said the test reference's `features.tsv` predated `9dbbf1e`. In fact `9dbbf1e` refreshed it too, so it lists the gene IDs in column 1. PLAN now says so.
+
+**The objects.** The exports of the 30 saved objects and tier T's test reference hold their RNA counts, the chain's labels, and option A's parts: the RNA `data` layer and every metadata column (`nCount_originalexp`, `nFeature_originalexp`, `Sample`, `Barcode`, `sizeFactor`, `nCount_RNA`, `nFeature_RNA`, `percent.mt`, and the chain's columns).
+- **Production profile:** every direct run, chain included, reproduces its saved object on all 7: every metadata column (the silhouette widths and purities too), the `data` layer, and the levels and cluster ids, identical.
+- **Portable profile:** the clusters are identical; the silhouette widths (7 objects) and the neighbourhood purities (2) differ in the last bits. That is Part C's floor; emptyDrops' own files do not differ.
+
+**For M31 (option A).** The saved `data` layer is scuttle's `logcounts`, and R's `log2(x/sf + 1)` on the stored values does not give it bit for bit (the export records `data_is_log2_counts_over_sf: false` on tier T). The port must follow scuttle's `normalizeCounts`, as M20 already does for scDblFinder.
+
+### Memory and time
+
+R's own call and the whole direct run, against the workflow's job (sacct, the rerun of 2026-12-03). The direct runs write the chain's results at level `full`, which the workflow does not, so their totals exceed the job's.
+
+| object | `emptyDrops` call (s) | direct run (s, production) | peak RSS (GiB, production) | workflow job | workflow peak (GiB) |
+|---|---|---|---|---|---|
+| test | 1.4 | 18.5 | 1.06 | | |
+| SRR18256555 | 18.7 | 108 | 3.6 | 00:01:40 | 2.6 |
+| sc109 | 139 | 293 | 5.4 | 00:03:54 | 4.5 |
+| 10xmousebrain | 66.5 | 1,004 | 14.0 | 00:05:44 | 10.2 |
+| sscovelli | 209 | 1,691 | 62.9 | 00:19:15 | 56.2 |
+| amellifera | 166 | 2,782 | 39.3 | 00:17:55 | 34.3 |
+| ghirsutum2 | 163 | 560 | 16.6 | 00:06:37 | 14.6 |
+
+Without the chain, the instrumented runs peak at 0.9–15.5 GiB. Amellifera, with the most entries, is the highest.

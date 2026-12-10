@@ -1402,3 +1402,47 @@ criterion = "byte-identical"
 criterion = "identical"
 compare = "saved: the doublet set, the singlets, their RNA counts, the logged messages; b_saved: K12's (b); a_files: K12's (a) without the export; manifests"
 settled = { objects = 150, saved_values = 3098491943, b_values = 15337090, a_files = 3750, manifests = 150 }
+
+# emptyDrops (Step 4, docs/PLAN.md Part E; milestone M27: reference data; docs/validation/emptydrops.md). Settled by
+# M27's runs on tier T and the six tier-P samples, both profiles, one CPU. The criteria of E5 (R0-R5) are exact; these
+# entries record what the reference itself showed.
+#
+# The direct runs of the workflow's call reproduce the rerun's saved <sample>_emptydrops_filtered_matrix/ (barcodes,
+# matrix, features, decompressed) byte for byte: 14 runs (7 objects x 2 profiles).
+[emptydrops.saved_cells]
+criterion = "identical"
+runs = 14
+
+# emptyDrops uses no BLAS: its files (emptydrops.tsv.gz, ambient.tsv, the cells at both cuts, .Random.seed after the
+# call, cells/, the RNA data layer and the metadata before the chain) are identical under Haswell and SapphireRapids
+# on all 7 objects; the instrumented runs' files equal the direct runs' (7 objects, both profiles).
+[emptydrops.kernels]
+criterion = "identical"
+objects = 7
+
+[emptydrops.instrumented]
+criterion = "identical"
+pairs = 14
+
+# R3's oracle: the Monte Carlo harness (validation/emptydrops_harness/: montecarlo_pval with dqrng 0.3.2's PCG32 and
+# BH 1.90's discrete_distribution, the R env's compiler and flags) on R's own inputs gives R's n.above for every
+# tested barcode, 10,000 iterations, on all 7 instrumented runs.
+[emptydrops.R3_harness]
+criterion = "exact"
+objects = 7
+
+# The call draws exactly 60,000 uniforms from R's stream (set.seed(12345) then runif(60000) leaves the same
+# .Random.seed) and prints nothing (no output, message or warning), on every run (21).
+[emptydrops.rng]
+criterion = "exact"
+uniforms = 60000
+runs = 21
+
+# The chain on the called cells, production profile, against the saved objects (export_emptydrops.R): every metadata
+# column (sizeFactor, Sample, percent.mt, the clusters, silhouette widths, purities), the RNA data layer (option A)
+# and the cluster levels identical on all 7. Portable profile: the clusters identical, silhouette widths (7) and
+# neighbourhood purities (2) differ in the last bits: Part C's floor.
+[emptydrops.saved_object]
+criterion = "identical"
+objects = 7
+profile = "production"
