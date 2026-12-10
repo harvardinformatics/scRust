@@ -235,6 +235,30 @@ def test_doubletfinder_output(outputs):
     assert set(a.obs[res["classification_column"]].astype(str)) == {"Singlet"}
 
 
+def test_scdblfinder_output(outputs):
+    """M26: scrust scdblfinder's calls load with scDblFinder's column names, the class as a
+    categorical with the summary's levels and the scores exactly as written; its re-clustering
+    (singlets_clusters/) loads on its own."""
+    d = outputs["scdblfinder"]
+    a = scrustio.load_anndata(d)
+    m = scrustio.read_manifest(d)
+    res = m.summary["result"]
+    singlets = gzip.open(os.path.join(d, "singlets", "barcodes.tsv.gz"), "rt").read().split()
+    assert list(a.obs_names) == singlets
+    assert a.X is None and "counts" in a.layers
+    cols = ["scDblFinder.class", "scDblFinder.score", "scDblFinder.weighted", "scDblFinder.cxds_score"]
+    assert [c for c in a.obs.columns if c.startswith("scDblFinder.")] == cols
+    assert list(a.obs["scDblFinder.class"].cat.categories) == res["class_levels"]
+    assert set(a.obs["scDblFinder.class"].astype(str)) == {"singlet"}
+    calls = pd.read_csv(os.path.join(d, "cells.tsv"), sep="\t", dtype=str).set_index("barcode").loc[singlets]
+    for c in cols[1:]:
+        assert [repr(float(x)) for x in calls[c]] == [repr(x) for x in a.obs[c]], c
+    assert len(pd.read_csv(os.path.join(d, "cells.tsv"), sep="\t")) - len(singlets) == res["n_doublets"]
+    r = scrustio.load_anndata(os.path.join(d, "singlets_clusters"))
+    assert list(r.obs_names) == singlets
+    assert "X_pca" in r.obsm and r.X is not None and "seurat_clusters" in r.obs.columns
+
+
 def test_nested_outputs(outputs):
     """M15: scrust doubletfinder's clusters/ and singlets_clusters/ are nested outputs. The
     DoubletFinder output loads as before, by its own files' roles, the nested_output role ignored;

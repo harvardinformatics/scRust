@@ -19,5 +19,6 @@ for spec in "$@"; do
             validation/benchmark/run_rust.sbatch "$tool" "$obj" "$rep")
         printf '%s\trust\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$tool" "$obj" "$rep" "$j" "${dep:--}" | tee -a "$B/logs/submitted.tsv"
         dep=$j
+        sleep 1  # pace the submissions (FASRC: 0.5-1 s apart)
     done
 done

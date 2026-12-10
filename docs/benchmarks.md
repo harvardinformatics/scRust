@@ -4,9 +4,9 @@ This page compares each Rust port with the workflow's R step it replaces. It rep
 
 It grows with the ports. Each new tool adds its rows, with the same method and columns, and the findings are updated (docs/PLAN.md, A7's cycle, step 6).
 
-**Last updated:** 2026-11-19. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`.
+**Last updated:** 2026-12-09. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule.
 
-## Findings (2026-11-19)
+## Findings (2026-11-19; scDblFinder 2026-12-09)
 
 - **CPU time:** at one thread, Rust uses 2.1–7.1× less CPU time than R:
   - the clustering chain: 2.6–7.1× without `--export`, 2.1–4.6× with it;
@@ -29,20 +29,26 @@ It grows with the ports. Each new tool adds its rows, with the same method and c
   - The hand-off saves the second command's start and its reading of `singlets/`. That is under 2% of the rule, within the spread of DoubletFinder's own runs.
   - At 32 threads it finishes 3–12% sooner.
   - Against R's whole rule: 2.7–3.0× less CPU time, 9–38× less memory.
+- **scDblFinder (M26):** against `scdblfinder.R` as the workflow's rerun ran it:
+  - **scDblFinder alone:** 1.3–4.9× less CPU time than R at one thread, and 3.6–9.7× less memory.
+  - **The whole rule** (scDblFinder, then the singlets' re-clustering), in one process: 1.7–4.2× less CPU time at one thread, 1.6–4.1× at 32 threads; 2.4–9.0× sooner at 32 threads; 7.4–31× less memory. R peaks at 2.9–75 GiB, Rust at 0.17–2.9 GiB.
+  - **Where Rust's time goes:** xgboost's training, 39–79% of `scrust scdblfinder`'s CPU time at one thread (210 of 265 s on soupx_emptydrops_4500871lane). It runs on one thread at any `--threads`: xgboost's sums follow `--xgb-threads`, 1 as production ran, so that its trees are R's. The rest of the run uses the threads. At 32 threads `scrust scdblfinder` alone therefore finishes only 1.5–6.5× sooner than R; a training that splits its work across threads without changing any sum would lift this.
+  - **In one process** the whole rule takes the two commands' CPU time and peak (0.96–0.99× the CPU, 1.0–1.1× the peak), as DoubletFinder's did.
 - **The chain with `vars.to.regress` (M15b):** against R's scripts as they ran with the regression, Rust takes 2.7–6.7× less CPU time at one thread (2.1–3.7× with `--export`), 8.8–44× less memory, and finishes 14–20× sooner at 32 threads. The regression costs Rust nothing measurable (0.98–1.01× on the same node) and raises R's peak by up to 12%.
 
 ## Method
 
-- **R** runs copies of the workflow's own scripts, with phase-marker lines added and nothing else changed (checked byte for byte; sources at pipeline commit `ea053fa`; for M15b's rows, at `8d34de1^`, when they still regressed `percent.mt`).
+- **R** runs copies of the workflow's own scripts, with phase-marker lines added and nothing else changed (checked byte for byte; sources at pipeline commit `ea053fa`; for M15b's rows, at `8d34de1^`, when they still regressed `percent.mt`; for M26's, `scdblfinder.R` and its two helpers at `eafeafe`, as the workflow's rerun after its fix ran them).
   - It runs as the workflow's jobs do: 1 CPU, the six `*_NUM_THREADS` set to 1, the production R env, seed 12345, the production inputs.
   - Steps not yet ported are timed but left out of the comparison: SoupX, emptyDrops with `logNormCounts` and `as.Seurat`, and RunUMAP. Their cost is in the [last table](#workflow-steps-not-yet-ported).
-- **Rust** runs `scrust` (binary built from `b6f6e4e`; M15's rows, `8ab8fc8` and `49e8be7`, [below](#doubletfinder-clustering-its-own-input-and-the-whole-rule-in-one-process-m15); M15b's, `25fe846`, [below](#the-chain-with-sctransforms-varstoregress-m15b)) in the production profile, at `--threads 1` and `--threads 32`.
+- **Rust** runs `scrust` (binary built from `b6f6e4e`; M15's rows, `8ab8fc8` and `49e8be7`, [below](#doubletfinder-clustering-its-own-input-and-the-whole-rule-in-one-process-m15); M15b's, `25fe846`, [below](#the-chain-with-sctransforms-varstoregress-m15b); M26's, `a92100a`, [below](#scdblfinder-m26)) in the production profile, at `--threads 1` and `--threads 32`.
 - **Repeats and nodes:** each case runs 3 times, and the tables give the median. All runs are on Xeon Platinum 8480CL nodes of the `sapphire` partition.
   - Inputs are evicted from the page cache before each run, so every read is cold.
   - Most R runs shared a node with other benchmark runs, as the workflow's 1-CPU jobs do. Repeats vary by up to 25% in CPU time for R and 13% for Rust.
 - **Checks:** every run was checked before it was counted.
   - Every Rust output is byte-identical to the reference runs.
-  - Every R run reproduces the workflow's number of clusters, and its `.rds` is within 10 bytes of the workflow's saved one. M15b's R runs, which have no saved object, reproduce the clusters and cluster ids of M15b's R reference runs of the same chain.
+  - Every R run reproduces the workflow's number of clusters, and its `.rds` is within 10 bytes of the workflow's saved one. M15b's R runs, which have no saved object, reproduce the clusters and cluster ids of M15b's R reference runs of the same chain. M26's R runs also reproduce scDblFinder's messages in the rerun's job log, line for line (so its doublets), and their `.rds` is within 3 bytes of the rerun's.
+  - `checks.tsv`'s rows of the earlier runs are kept as they were made: the workflow's rerun has since rewritten the saved objects their `.rds` sizes were compared with.
 - **The harness** is in [`validation/benchmark/`](../validation/benchmark/README.md) (since M15): the sampler `procmon.py`, the R script copies, the jobs (`run_r.sbatch`, `run_rust.sbatch`, with the binary as `SCRUST_BIN`), and the analysis and report scripts. Moved from `data/benchmarks/scripts/` and run again over the first benchmark's runs, it gives the first tables, `checks.tsv` and `benchmark.md`'s tables byte for byte (the notes `report.py` appends are now the harness's README); the copy in `data/benchmarks/scripts/` is kept as it ran.
 - **Data** are in `data/benchmarks/`, which is not in git:
   - `benchmark.md`: the full tables, with ranges, the read and write parts and the 32-thread columns;
@@ -182,6 +188,40 @@ At 32 threads (Rust's columns; R runs on 1 CPU):
 - **What the regression costs Rust: nothing measurable.** Run on the same node, the regressed chain took 0.98–1.01× the CPU time of the same binary's chain without it (seven pairs of repeats). The medians across nodes, 0.99–1.12× at one thread and 1.01–1.18× at 32 threads, reflect the nodes: repeats of one variant on different nodes differ by up to 15% (soupx_emptydrops_sscovelli's 1.12 comes from two repeats on a slower node, 301 s against 263 s for the third). The peak is the same (1.000–1.006×; 1.04× on the smallest object, 6 MB). The regression itself is one QR and a few passes over `scale.data`'s rows, against SCTransform's model fits.
 - **What it costs R:** R's peak rises by up to 12% with the regression (cellbender_fromraw_ghirsutum2: 118 GiB against 105 GiB; 1.05–1.09× on the five medium and large objects; 0.98× on the smallest). R's CPU time moves by −11% to +15%, within its repeats' spread (up to 25%); its runs without the regression are the first benchmark's.
 
+### scDblFinder (M26)
+
+R runs `scdblfinder.R` as the workflow's rerun after its fix ran it (the RNA counts, `SerialParam`), on 1 CPU. Rust runs one binary, `scrust-a92100a`, for every row:
+
+- **scDblFinder alone:** R's startup, `readRDS`, `as.SingleCellExperiment`, the call and the subset to the singlets, against `scrust scdblfinder`. R writes nothing in this part.
+- **Rule, two commands:** `scrust scdblfinder`, then `scrust cluster --counts <its singlets/> --preset workflow --export`. CPU times are added; the peak is the larger of the two.
+- **Rule, one process:** `scrust scdblfinder --recluster --recluster-export`, the singlets re-clustered from memory. Against R's whole script without RunUMAP.
+
+Every Rust run's `cells.tsv`, `table.tsv`, `selected_features.tsv` and `messages.tsv` equal R's direct runs (M18, the production profile), and the one-process route's `singlets_clusters/` equals the two commands' files.
+
+CPU s / wall s / peak GiB at one thread:
+
+| object | input cells | R: scDblFinder | Rust: scDblFinder | R ÷ Rust: CPU · peak | R: whole rule | Rust: two commands | Rust: one process | R ÷ one process: CPU · peak |
+|---|---|---|---|---|---|---|---|---|
+| soupx_tenx_SRR18256555 | 3,108 | 55.9 / 62.6 / 1.53 | 11.3 / 11.5 / 0.157 | 4.9× · 9.7× | 103 / 114 / 2.86 | 24.5 / 24.8 / 0.157 | 24.3 / 24.5 / 0.174 | 4.2× · 16× |
+| soupx_tenx_10xmousebrain | 11,831 | 144 / 145 / 6.03 | 73.3 / 73.7 / 1.41 | 2.0× · 4.3× | 321 / 325 / 12.4 | 142 / 143 / 1.41 | 138 / 138 / 1.42 | 2.3× · 8.8× |
+| soupx_emptydrops_4500871lane | 26,598 | 333 / 335 / 5.56 | 265 / 266 / 1.55 | 1.3× · 3.6× | 582 / 586 / 21.4 | 351 / 353 / 1.55 | 349 / 350 / 1.55 | 1.7× · 14× |
+| soupx_emptydrops_sscovelli | 79,409 | 397 / 441 / 10.4 | 205 / 205 / 2.25 | 1.9× · 4.6× | 1,004 / 1,054 / 47.6 | 435 / 437 / 2.27 | 431 / 432 / 2.40 | 2.3× · 20× |
+| cellbender_fromraw_ghirsutum2 | 59,323 | 275 / 302 / 8.93 | 217 / 218 / 2.44 | 1.3× · 3.7× | 942 / 973 / 74.5 | 480 / 482 / 2.44 | 462 / 464 / 2.44 | 2.0× · 31× |
+
+At 32 threads (CPU s / wall s / peak GiB):
+
+| object | Rust: scDblFinder | R ÷ Rust: wall | Rust: one process | R ÷ one process: wall · peak |
+|---|---|---|---|---|
+| soupx_tenx_SRR18256555 | 11.8 / 9.69 / 0.188 | 6.5× | 25.2 / 12.6 / 0.362 | 9.0× · 7.9× |
+| soupx_tenx_10xmousebrain | 74.5 / 52.5 / 1.67 | 2.8× | 141 / 63.1 / 1.67 | 5.2× · 7.4× |
+| soupx_emptydrops_4500871lane | 268 / 231 / 1.84 | 1.5× | 361 / 245 / 1.84 | 2.4× · 12× |
+| soupx_emptydrops_sscovelli | 201 / 117 / 2.44 | 3.8× | 491 / 164 / 2.59 | 6.4× · 18× |
+| cellbender_fromraw_ghirsutum2 | 221 / 143 / 2.89 | 2.1× | 500 / 178 / 2.89 | 5.5× · 26× |
+
+- **xgboost's training sets Rust's time.** In `scrust scdblfinder`'s own phases at one thread (medians), the training (`classifier`) takes 8 of 11 CPU s on soupx_tenx_SRR18256555, 38 of 73 on soupx_tenx_10xmousebrain, 210 of 265 on soupx_emptydrops_4500871lane, 80 of 205 on soupx_emptydrops_sscovelli and 111 of 217 on cellbender_fromraw_ghirsutum2. R's call takes 24, 93, 289, 327 and 231 s (its marker does not split the call into stages). The training runs on one thread at any `--threads`, because xgboost sums its node statistics per thread and `--xgb-threads` (1, as production ran) fixes those sums, so that the trees are R's. The other phases (reading, cxds, the PCA, the kNN features, writing) use the threads: on sscovelli the kNN features take 85.6 s at one thread and 10.1 s at 32.
+- **R's peak** is set by the re-clustering's SCTransform, not by scDblFinder: 21.6 GiB on soupx_emptydrops_4500871lane against 5.6 GiB in the call. Rust's peak is `scrust scdblfinder`'s own, and the re-clustering in one process adds nothing on the larger objects.
+- **In one process** the whole rule takes the two commands' CPU time (0.96–0.99×) and peak (1.0–1.1×): the hand-off saves the second command's start and its reading of `singlets/`.
+
 ### Workflow steps not yet ported
 
 R's CPU seconds for the steps inside the benchmarked scripts that no port covers yet (median of the same 3 runs). This is today's cost for the ports still to come; each port moves its rows into a table of its own above.
@@ -191,9 +231,9 @@ R's CPU seconds for the steps inside the benchmarked scripts that no port covers
 | SoupX | `soupx`, `soupx_emptydrops` (soupx.R) | SRR18256555 13.2; 10xmousebrain 90.5; 4500871lane 96.6; sscovelli 137.6 |
 | reading SoupX's own inputs (the raw matrix and the base `.rds`) | the same | 9.6–68.3 (shown in R's read share above) |
 | emptyDrops, with `logNormCounts` and `as.Seurat` | `emptydrops` (emptydrops.R) | sscovelli 215.6 |
-| RunUMAP | every clustering rule; the DoubletFinder rules | clustering 9.4–95.7; DoubletFinder 7.6–81.4 |
+| RunUMAP | every clustering rule; the DoubletFinder and scDblFinder rules | clustering 9.4–95.7; DoubletFinder 7.6–81.4; scDblFinder 11.1–93.3 |
 
-Not measured yet: decontX, scDblFinder, CellBender (GPU), the marker steps (FindMarkers) and the post-hoc filtering.
+Not measured yet: decontX, CellBender (GPU), the marker steps (FindMarkers) and the post-hoc filtering.
 
 ## Updating this page
 

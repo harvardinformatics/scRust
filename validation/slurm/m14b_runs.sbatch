@@ -51,7 +51,7 @@ mkdir -p "$tmp"/{bin,help,input}
 ln -s "$bin" "$tmp/bin/scrust"
 echo "binary=$bin sha256=$(sha256sum "$bin" | cut -d' ' -f1) $("$bin" --version)" | tee "$tmp/binary.txt"
 "$bin" fingerprint > "$tmp/fingerprint.json"
-for c in "" doubletfinder sctransform pca neighbors cluster knn validate; do
+for c in "" doubletfinder scdblfinder sctransform pca neighbors cluster knn validate; do
     "$bin" $c --help > "$tmp/help/${c:-scrust}.txt"
 done
 
@@ -83,6 +83,9 @@ $py "$root/validation/python/compare_runs.py" df_fly_hook df_fly/clusters --only
 $py "$root/validation/python/compare_runs.py" df_fly_recl df_fly/singlets_clusters --ignore summary.json:run.outdir \
     --json checks/inprocess_recluster.json > checks/inprocess_recluster.txt 2>&1 \
     || { cat checks/inprocess_recluster.txt >&2; echo "singlets_clusters/ differs from scrust cluster's" >&2; exit 1; }
+$py "$root/validation/python/compare_runs.py" sdf_recl_cl sdf_recl/singlets_clusters --ignore summary.json:run.outdir \
+    --json checks/inprocess_sdf_recluster.json > checks/inprocess_sdf_recluster.txt 2>&1 \
+    || { cat checks/inprocess_sdf_recluster.txt >&2; echo "scdblfinder's singlets_clusters/ differs from scrust cluster's" >&2; exit 1; }
 tail -n 1 checks/inprocess_*.txt
 cd "$root"
 mv "$tmp" "$out"

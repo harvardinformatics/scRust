@@ -417,3 +417,54 @@ scrust ran at 8 threads; the workflow's jobs ran scDblFinder serially (`SerialPa
   - the manifest's M25 section (`validation/python/m25_manifest.py`);
   - [`scdblfinder_m25.tsv`](scdblfinder_m25.tsv).
 
+## M26: the benchmark and the guide
+
+M26 is A7's steps 6 and 7 for scDblFinder: its rows in the benchmark, its page in the user guide, and what the loaders read. With it, Step 3 is complete.
+
+### The benchmark
+
+[docs/benchmarks.md](../benchmarks.md#scdblfinder-m26) has the tables, made by the harness in [`validation/benchmark/`](../../validation/benchmark/README.md) with its method unchanged:
+- five tier-P objects, three repeats each, inputs evicted from the page cache, the production profile, 8480CL nodes;
+- R runs `scdblfinder.R` as the workflow's rerun after its fix ran it (pipeline `eafeafe`; marker-annotated copies in `validation/benchmark/workflow_scdblfinder/`, checked byte for byte against the sources), on 1 CPU;
+- Rust runs `scrust-a92100a` at 1 and 32 threads: `scrust scdblfinder`, `scrust cluster --export` on its `singlets/`, and the whole rule in one process (`--recluster --recluster-export`).
+
+| Check | Runs | Result |
+|---|---|---|
+| R: the clusters against the rerun's job log; scDblFinder's messages in that log, in order (so the doublets called); the `.rds` size against the rerun's | 15 | **same**; `.rds` within 3 bytes |
+| Rust: exit code; `cells.tsv`, `table.tsv`, `selected_features.tsv` and `messages.tsv` against R's production direct runs (M18); the one-process route's `singlets_clusters/` against the two commands' files | 90 runs, 60 comparisons | **identical** |
+
+At one thread, scDblFinder alone takes 1.3–4.9× less CPU time than R and 3.6–9.7× less memory. The whole rule in one process takes 1.7–4.2× less CPU time and 7.4–31× less memory (R peaks at 2.9–75 GiB, Rust at 0.17–2.9 GiB), and finishes 2.4–9.0× sooner at 32 threads.
+
+**Where scrust's time goes.** The CPU gain is smaller than DoubletFinder's because of xgboost's training, which takes 39–79% of `scrust scdblfinder`'s CPU time at one thread (210 of 265 s on soupx_emptydrops_4500871lane). The training runs on one thread at any `--threads`: xgboost sums its node statistics per thread, and `--xgb-threads` (1, as production ran) fixes those sums so that the trees are R's. The rest of the run uses the threads (on soupx_emptydrops_sscovelli the kNN features take 85.6 s at one thread and 10.1 s at 32), so at 32 threads `scrust scdblfinder` alone finishes only 1.5–6.5× sooner than R. A training that splits its work across threads without changing any sum would lift this. It is not part of Step 3.
+
+### The guide
+
+- **New page:** [`docs/guide/scdblfinder.md`](../guide/scdblfinder.md): the inputs and every option, every output file with its role, format and columns, `summary.json`, the SCT route, the re-clustering, and how to read each file with standard readers and with the loaders.
+- **Updated pages:** [`chaining.md`](../guide/chaining.md) (which outputs feed which tools, the whole rule in one process with its schematic, the route for `scdblfinder.R`), the guide's index and its two schematics, and [`validate.md`](../guide/validate.md) (`scrust validate scdblfinder`).
+- **The checks,** as M14b set them up:
+  - [`m14b_runs.sbatch`](../../validation/slurm/m14b_runs.sbatch) ran every command line the guide shows, 49 in all, in both profiles (label `m26-a92100a`), with the in-process re-clustering against the two commands: 31 of 31 files identical in both;
+  - [`m14b_examples.sbatch`](../../validation/slurm/m14b_examples.sbatch) ran its R, Python and shell examples as written;
+  - [`render_mermaid.sh`](../../validation/docs/render_mermaid.sh) rendered its diagrams;
+  - [`check_docs.py`](../../validation/python/check_docs.py) passes all 1,244 checks, none failing ([`scdblfinder_m26_guide.tsv`](scdblfinder_m26_guide.tsv)).
+- **The checker's additions:**
+  - the page and its runs (`sdf`, `sdf_sct`, `sdf_recl`) in `PAGES`;
+  - the new nested output and the second command's output on `cluster.md`;
+  - `[scdblfinder]`'s keys for the page's TOML block, read from `params_from_toml`.
+
+### The loaders
+
+M23 reused the role `doublet_calls` for `scrust scdblfinder`'s `cells.tsv` without teaching the loaders its columns, so `load_seurat`, `load_sce`, `add_scrust` and `load_anndata` would have refused a scDblFinder output.
+- **The fix:** both loaders now tell the two tools' calls apart by their header. They read scDblFinder's with the names scDblFinder gives its `colData` columns: `scDblFinder.class`, a factor (categorical) with the summary's `class_levels`, and the three scores exactly as written.
+- **Tests:** new ones in both packages, on a `scrust scdblfinder --recluster --recluster-export` output of the committed fixtures, check the columns, the levels, the scores against `cells.tsv`, `add_scrust`'s doublets over all the input's cells, the SCE, and the re-clustering loaded on its own. They pass (R 93, Python 15; `m14_tests.sbatch`).
+- **No schema change:** the roles are unchanged.
+
+### Notes
+
+- **No new R reference runs.** The benchmark's R runs are timings of the workflow's script, checked against the rerun's saved outputs, as the earlier benchmark's were.
+- **`checks.tsv`** keeps the earlier runs' rows as they were made. The rerun has since rewritten the saved objects their `.rds` sizes were compared with, so `checks.py`, run again, compares those runs with the new sizes. The earlier tools' rows of `benchmark_table.tsv`, `benchmark_kinds.tsv` and `benchmark_runs.tsv` are byte-identical after the analysis's changes.
+- `submit_r.sh` and `submit_rust.sh` now pause 1 s between submissions.
+- **Records:**
+  - the manifest's M26 section (`validation/python/m26_manifest.py`);
+  - [`scdblfinder_m26_guide.tsv`](scdblfinder_m26_guide.tsv);
+  - `docs/benchmarks.md` and the harness's README.
+

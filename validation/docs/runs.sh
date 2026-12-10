@@ -35,9 +35,16 @@ scrust cluster --counts df/singlets --preset workflow --out df_singlets_cl --thr
 scrust cluster --counts input --preset workflow --params hook.toml --metadata metadata.tsv --stats silhouette,purity --out df_fly_hook --threads 4
 scrust cluster --counts df_fly/singlets --preset workflow --params re.toml --metadata metadata.tsv --export --out df_fly_recl --threads 4
 
+# scDblFinder (scdblfinder.md, chaining.md): the RNA route, the SCT route, and the whole rule in one process
+scrust scdblfinder --counts input --out sdf --threads 4
+scrust scdblfinder --counts input --input-assay sct --out sdf_sct --threads 4
+scrust scdblfinder --counts input --out sdf_recl --recluster --recluster-export --threads 4
+# the in-process route against the commands (chaining.md): singlets_clusters/
+scrust cluster --counts sdf_recl/singlets --preset workflow --export --out sdf_recl_cl --threads 4
+
 # knn (knn.md), on the final run's embeddings of df_fly's stage dumps: 300 real cells
 scrust knn --from-stages df_fly/stages --context final --queries 300 --neighbours 20 --output count --out knn_count.npy
 
 # validate manifest (validate.md), on every output
 scrust validate manifest --dir cl
-for d in cl export cl_regress sct pca nn cl_sct cl_pca cl_snn cl_snn_only cl_res cl_dump sct_cc df df_fly df_fly/clusters df_fly/singlets_clusters df_singlets_cl df_fly_hook df_fly_recl; do scrust validate manifest --dir "$d"; done
+for d in cl export cl_regress sct pca nn cl_sct cl_pca cl_snn cl_snn_only cl_res cl_dump sct_cc df df_fly df_fly/clusters df_fly/singlets_clusters df_singlets_cl df_fly_hook df_fly_recl sdf sdf_sct sdf_recl sdf_recl/singlets_clusters sdf_recl_cl; do scrust validate manifest --dir "$d"; done

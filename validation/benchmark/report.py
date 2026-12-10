@@ -98,7 +98,7 @@ def side_cells(r, side):
     if r.get(p + "reps", "0") in ("", "0"):
         return "–", "–"
     main = "%s / %s / %s" % (f_s(num(r[p + "cpu_total_s"])), f_s(num(r[p + "wall_total_s"])), f_gib(num(r[p + "peak_gib"])))
-    no_write = side == "R" and r["rust_variant"] == "DoubletFinder alone"
+    no_write = side == "R" and r["rust_variant"] in ("DoubletFinder alone", "scDblFinder alone")
     io = "%s + %s = %s%% · %s%%, %s" % (
         f_pct(num(r[p + "cpu_read_pct"])), "none" if no_write else f_pct(num(r[p + "cpu_write_pct"])),
         f_pct(num(r[p + "cpu_io_pct"])), f_pct(num(r[p + "mem_read_pct"])),
@@ -120,7 +120,47 @@ TOOL_LABEL = {
     ("doubletfinder_m15", "DoubletFinder, clustering its own input"): "M15: DoubletFinder clustering its own input",
     ("doubletfinder_m15", "whole rule"): "M15: DoubletFinder rule, two commands",
     ("doubletfinder_m15", "whole rule, in process"): "M15: DoubletFinder rule, one process",
+    # M26, one binary for the three rows
+    ("scdblfinder", "scDblFinder alone"): "M26: scDblFinder alone",
+    ("scdblfinder", "whole rule"): "M26: scDblFinder rule, two commands (no RunUMAP)",
+    ("scdblfinder", "whole rule, in process"): "M26: scDblFinder rule, one process (no RunUMAP)",
 }
+
+
+def m26_table(tab, t):
+    """M26's rows at t threads: scDblFinder alone and the whole rule (two commands, one process),
+    against R's scDblFinder phases and R's whole rule."""
+    by = {(r["object"], r["rust_variant"]): r for r in tab if r["tool"] == "scdblfinder"}
+    objs = []
+    for r in tab:
+        if r["tool"] == "scdblfinder" and r["object"] not in objs:
+            objs.append(r["object"])
+    side = "Rust%s" % t
+
+    def cell(r, s=side):
+        if r is None or r.get(s + "_reps", "0") in ("", "0"):
+            return "–"
+        return "%s / %s / %s" % (f_s(num(r[s + "_cpu_total_s"])), f_s(num(r[s + "_wall_total_s"])), f_gib(num(r[s + "_peak_gib"])))
+
+    def ratio(a, b, ka, kb=None):
+        if a is None or b is None:
+            return float("nan")
+        x, y = num(a.get(ka)), num(b.get(kb or ka))
+        return x / y if x == x and y == y and y else float("nan")
+
+    out = ["| object | R: scDblFinder phases, CPU s / wall s / peak GiB | Rust `scdblfinder` | R ÷ Rust: CPU, wall, peak "
+           "| R: whole rule (no RunUMAP) | Rust: two commands | Rust: one process | one ÷ two: CPU, wall, peak | R ÷ one process: CPU, wall, peak |",
+           "|" + "---|" * 9]
+    for obj in objs:
+        a, two, one = by.get((obj, "scDblFinder alone")), by.get((obj, "whole rule")), by.get((obj, "whole rule, in process"))
+        out.append("| %s | %s | %s | %s, %s, %s | %s | %s | %s | %s, %s, %s | %s, %s, %s |" % (
+            obj, cell(a, "R"), cell(a), f_x(ratio(a, a, "R_cpu_total_s", side + "_cpu_total_s")),
+            f_x(ratio(a, a, "R_wall_total_s", side + "_wall_total_s")), f_x(ratio(a, a, "R_peak_gib", side + "_peak_gib")),
+            cell(one, "R"), cell(two), cell(one),
+            f_x(ratio(one, two, side + "_cpu_total_s")), f_x(ratio(one, two, side + "_wall_total_s")), f_x(ratio(one, two, side + "_peak_gib")),
+            f_x(ratio(one, one, "R_cpu_total_s", side + "_cpu_total_s")), f_x(ratio(one, one, "R_wall_total_s", side + "_wall_total_s")),
+            f_x(ratio(one, one, "R_peak_gib", side + "_peak_gib"))))
+    return "\n".join(out)
 
 
 def m15_table(tab, t):
@@ -325,6 +365,8 @@ for o in ORDER:
     RULE.setdefault(("doubletfinder", o), "doubletfinder")
     # M15b: the same rules' scripts as they were before the pipeline's commit 8d34de1
     RULE[("cluster_regress", o)] = RULE[("cluster", o)] + ", at 8d34de1^ (vars.to.regress)"
+    # M26: scdblfinder.R as the rerun after the workflow's fix ran it
+    RULE[("scdblfinder", o)] = ("scdblfinder_cellbender" if o.startswith("cellbender_") else "scdblfinder") + " (scdblfinder.R, at eafeafe)"
 
 
 def df_alone_table(runs, kinds):
@@ -493,6 +535,10 @@ def main():
         for t in ("1", "32"):
             md.append("\n## M15b: the chain with SCTransform's vars.to.regress, %s thread%s\n" % (t, "" if t == "1" else "s"))
             md.append(m15b_table(tab, t))
+    if any(r["tool"] == "scdblfinder" for r in tab):
+        for t in ("1", "32"):
+            md.append("\n## M26: scDblFinder, alone and the whole rule, %s thread%s\n" % (t, "" if t == "1" else "s"))
+            md.append(m26_table(tab, t))
     md.append("\n## Ranges\n")
     md.append(ranges_table(tab))
     md.append("\n## R's scripts, whole, and the workflow's jobs\n")

@@ -20,6 +20,7 @@ It checks that `summary.json`'s manifest describes the directory: every file lis
 | subcommand | compares |
 |---|---|
 | `scrust validate doubletfinder --candidate <dir> [--reference <R run>] [--reference-stages <dir>] [--saved <dir>]` | a `scrust doubletfinder` run with an R run (its files byte for byte, its `result` field by field), with an instrumented R run's stage dumps (every stage bit for bit), and with the workflow's saved output (`--saved`) |
+| `scrust validate scdblfinder --candidate <dir> [--reference <R run>] [--saved <dir>]` | a `scrust scdblfinder` run with an R run of the workflow's call (`cells.tsv`, `table.tsv`, `selected_features.tsv` and `messages.tsv` byte for byte, or column by column against the floor across kernels; its `result` field by field), and with the workflow's saved output (`--saved`: the doublet set, the singlets, their counts, and scDblFinder's messages in the job's log) |
 | `scrust validate sctransform --input <10x dir> --stages <R stage dir> [--mode both\|teacher\|chained] [--contexts <ctx,...>]` | SCTransform in every context of an instrumented DoubletFinder run, teacher-forced and chained |
 | `scrust validate pca --input <10x dir> --stages <R stage dir> [--mode ...] [--contexts ...]` | RunPCA the same way |
 | `scrust validate neighbors --reference <R run> --candidate <dir>` | a `scrust neighbors --annoy yes` run with R's FindNeighbors (the index byte for byte, every neighbour, both graphs) |

@@ -6,6 +6,7 @@ This guide is for people who run `scrust` and read its outputs. For each command
 |---|---|
 | [formats.md](formats.md) | The formats every command shares: 10x directories, TSV tables, Matrix Market, `.npy`, levels files, `summary.json` and its manifest, nested outputs; feature names (Seurat's, AnnData's, scrust's) |
 | [doubletfinder.md](doubletfinder.md) | `scrust doubletfinder`: DoubletFinder 2.0.6; clustering on the fly (`clusters/`) and the singlets' re-clustering (`singlets_clusters/`) |
+| [scdblfinder.md](scdblfinder.md) | `scrust scdblfinder`: scDblFinder 1.24.10, on the RNA counts or (`--input-assay sct`) SCTransform's corrected counts; the singlets' re-clustering (`singlets_clusters/`) |
 | [cluster.md](cluster.md) | `scrust cluster`: the workflow's clustering chain from the counts or any stage; the export (`--export`); `vars.to.regress` and `percent.mt` |
 | [sctransform.md](sctransform.md) | `scrust sctransform`: SCTransform v2, with its corrected counts (`--corrected-counts`) |
 | [pca.md](pca.md) | `scrust pca`: RunPCA |
@@ -29,12 +30,14 @@ flowchart LR
 
     cl["scrust cluster"]
     df["scrust doubletfinder"]
+    sdf["scrust scdblfinder"]
 
     counts --> sct
     counts -->|"--counts"| cl
     staged -->|"--sct, --pca or --snn"| cl
     counts -->|"--counts"| df
     cl -->|"seurat_clusters.tsv<br/>as --clusters"| df
+    counts -->|"--counts"| sdf
 
     cl --> clout["labels and scores<br/>seurat_clusters.tsv, metadata.tsv,<br/>pca/, neighbors/"]
     cl -->|"--export"| export["export: counts/ (raw, 10x),<br/>sct/ (normalised, never 10x)"]
@@ -42,12 +45,15 @@ flowchart LR
     df --> singlets[("singlets/<br/>10x, raw counts")]
     df -.->|"no --clusters"| fly["clusters/"]
     df -.->|"--recluster"| recl["singlets_clusters/"]
+    sdf --> sdfcalls["cells.tsv, table.tsv,<br/>selected_features.tsv, messages.tsv"]
+    sdf --> singlets
+    sdf -.->|"--recluster"| recl
 
     singlets -->|"--counts"| cl
     singlets --> reader["any 10x reader:<br/>Read10X, read_10x_mtx"]
 ```
 
-Solid arrows are files you pass from one command to the next. Dotted arrows are outputs `scrust doubletfinder` makes in the same process: `clusters/` and `singlets_clusters/` are each a complete `scrust cluster` output, nested in DoubletFinder's ([chaining.md](chaining.md#in-one-process-scrust-doubletfinder)). Every output directory also holds a `summary.json` whose manifest lists its files.
+Solid arrows are files you pass from one command to the next. Dotted arrows are outputs `scrust doubletfinder` and `scrust scdblfinder` make in the same process: `clusters/` and `singlets_clusters/` are each a complete `scrust cluster` output, nested in the doublet tool's ([chaining.md](chaining.md#in-one-process-scrust-doubletfinder), [chaining.md](chaining.md#in-one-process-scrust-scdblfinder)). Every output directory also holds a `summary.json` whose manifest lists its files.
 
 ## Where R and Python steps join
 
@@ -55,7 +61,7 @@ Solid arrows are files you pass from one command to the next. Dotted arrows are 
 flowchart LR
     subgraph outputs["scrust outputs"]
         export["scrust cluster --export"]
-        dfout["scrust doubletfinder<br/>(singlets/, cells.tsv)"]
+        dfout["scrust doubletfinder,<br/>scrust scdblfinder<br/>(singlets/, cells.tsv)"]
         recl["singlets_clusters/<br/>(--recluster-export)"]
         labels["seurat_clusters.tsv<br/>metadata.tsv"]
     end
@@ -81,7 +87,7 @@ The loaders put each matrix only into a slot meant for its scale: raw counts int
 
 ## Two design rules
 
-**1. Every output of the original tool, plus count data out.** A port keeps every output of the tool it reimplements, and in addition writes the counts it filtered or corrected as a new count directory in 10x format, which any 10x reader can take for the next step. The directory is named after what it holds. For the doublet tools it holds the cells kept, the singlets, so `scrust doubletfinder` writes `singlets/` (and a later scDblFinder port will do the same). Later ports will name theirs after their own result: for example the ambient-corrected counts of decontX, SoupX or CellBender, or the cells emptyDrops keeps. The directory is gzipped 10x Matrix Market in Cell Ranger v3's layout, with each kept value exactly as stored and the input's feature lines carried over unchanged ([formats.md](formats.md#10x-count-directories)).
+**1. Every output of the original tool, plus count data out.** A port keeps every output of the tool it reimplements, and in addition writes the counts it filtered or corrected as a new count directory in 10x format, which any 10x reader can take for the next step. The directory is named after what it holds. For the doublet tools it holds the cells kept, the singlets, so `scrust doubletfinder` and `scrust scdblfinder` write `singlets/`. Later ports will name theirs after their own result: for example the ambient-corrected counts of decontX, SoupX or CellBender, or the cells emptyDrops keeps. The directory is gzipped 10x Matrix Market in Cell Ranger v3's layout, with each kept value exactly as stored and the input's feature lines carried over unchanged ([formats.md](formats.md#10x-count-directories)).
 
 **2. Normalised data is never written as 10x count data.** SCTransform's corrected counts are integers, so a tool given them as a 10x directory would take them for raw counts without complaint. They, their log1p and the residuals therefore go into the export's `sct/` directory, under names no 10x reader looks for, each Matrix Market file saying in its comment lines that it is **not** raw counts. Seurat's `Read10X` and scanpy's `read_10x_mtx` refuse `sct/` and the export's top directory by design; the export's only 10x directory is `counts/`, a byte-for-byte copy of the input. The loaders read the normalised files and put each into a slot meant for its scale ([cluster.md](cluster.md#the-export---export), [docs/output_manifest.md](../output_manifest.md#the-naming-rules)).
 

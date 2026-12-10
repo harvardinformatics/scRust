@@ -13,7 +13,10 @@ Sources: <pipeline>/workflow/scripts/<name> at the pipeline repo's HEAD (read on
 --rev, the blob at that revision (git show, read only). Milestone M15b's benchmark of SCTransform
 with vars.to.regress uses the clustering scripts at 8d34de1^, the commit before the workflow
 dropped vars.to.regress = "percent.mt" (they differ from HEAD's in that call and its comment
-lines only: `git log 8d34de1^..ea053fa` touches them only in 8d34de1).
+lines only: `git log 8d34de1^..ea053fa` touches them only in 8d34de1). Milestone M26's benchmark of
+scDblFinder uses scdblfinder.R as the workflow's rerun after its fix ran it, with its two helpers:
+  PYTHONNOUSERSITE=1 python3 -I make_workflow_copies.py --rev eafeafe --out workflow_scdblfinder \
+      --only scdblfinder.R silhouette_utils.R regression_utils.R
 Copies:  validation/benchmark/<out>/scripts/<name> (out: workflow), plus SOURCES.tsv.
 """
 
@@ -82,10 +85,24 @@ SCRIPTS = {
         ("classifier_colname <- paste(", 'bench_phase("df_subset", "compute")'),
     ] + [(a, l.replace('"compute"', '"recluster"')) for a, l in chain_markers("seurat_singlets")] + write_markers(
         "saveRDS(seurat_singlets,file=output)", "write_cluster_metadata(seurat_singlets,"),
+    # milestone M26: scDblFinder (the call, then the subset), then the re-clustering of the singlets
+    "scdblfinder.R": [
+        ("seurat <- readRDS(seurat)", 'bench_phase("read", "read")'),
+        ("sce <- as.SingleCellExperiment(seurat, assay = \"RNA\")", 'bench_phase("sdf_convert", "compute")'),
+        ("training_calls <- watch_scdblfinder_training()", 'bench_phase("sdf_call", "compute")'),
+        ("seurat_singlets <- subset(", 'bench_phase("sdf_subset", "compute")'),
+        ("seurat_singlets <- add_percent_mt(", 'bench_phase("percent_mt", "recluster")'),
+    ] + [(a, l.replace('"compute"', '"recluster"')) for a, l in chain_markers("seurat_singlets")[1:]] + write_markers(
+        "saveRDS(seurat_singlets,file=output)", "write_cluster_metadata(seurat_singlets,"),
     "silhouette_utils.R": [
         ("  purity <- bluster::neighborPurity(", '  bench_subphase("purity")'),
     ],
+    # a helper scdblfinder.R sources: copied as it is (no marker)
+    "regression_utils.R": [],
 }
+
+# helpers: sourced by the scripts, not run; no start or end marker
+HELPERS = {"silhouette_utils.R", "regression_utils.R"}
 
 # anchors that occur more than once: which occurrence (1-based) gets the marker
 OCCURRENCE = {
@@ -146,7 +163,7 @@ def main():
         if missing:
             sys.exit("%s: anchors not found: %s" % (name, missing))
         body = "\n".join(out)
-        if name != "silhouette_utils.R":
+        if name not in HELPERS:
             body = HEAD + body
             if not body.endswith("\n"):
                 body += "\n"
@@ -163,8 +180,8 @@ def main():
             fh.write(body)
         os.rename(tmp, dst)  # atomic: an R process that has the old file open keeps reading it
         rows.append((name, src if args.rev == "HEAD" else "%s:workflow/scripts/%s" % (args.rev, name), git_blob(src, args.rev), hashlib.sha256(raw).hexdigest(),
-                     hashlib.sha256(body.encode()).hexdigest(), str(inserted + (0 if name == "silhouette_utils.R" else 3))))
-        print("%-22s %2d marker lines" % (name, inserted + (0 if name == "silhouette_utils.R" else 3)))
+                     hashlib.sha256(body.encode()).hexdigest(), str(inserted + (0 if name in HELPERS else 3))))
+        print("%-22s %2d marker lines" % (name, inserted + (0 if name in HELPERS else 3)))
     if args.out != "workflow":
         # the markers' helper, as the HEAD copies have it
         import shutil

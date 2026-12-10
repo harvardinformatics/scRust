@@ -33,7 +33,8 @@ def _run(*args):
 @pytest.fixture(scope="session")
 def outputs(tmp_path_factory):
     d = tmp_path_factory.mktemp("scrust")
-    out = {k: str(d / k) for k in ("export", "sctransform", "cluster", "doubletfinder", "doubletfinder_nested", "export_percent_mt")}
+    out = {k: str(d / k) for k in ("export", "sctransform", "cluster", "doubletfinder", "doubletfinder_nested", "export_percent_mt",
+                                   "scdblfinder")}
     _run("cluster", "--counts", COUNTS_IN, "--preset", "workflow", "--export", "--out", out["export"], "--threads", "2")
     _run("sctransform", "--counts", COUNTS_IN, "--seed", "12345", "--corrected-counts", "--out", out["sctransform"], "--threads", "2")
     _run("cluster", "--counts", COUNTS_IN, "--preset", "workflow", "--out", out["cluster"], "--threads", "2")
@@ -43,6 +44,8 @@ def outputs(tmp_path_factory):
     # (singlets_clusters/), nested outputs
     _run("doubletfinder", "--counts", DF_IN, "--out", out["doubletfinder_nested"], "--cluster-stats", "silhouette,purity",
          "--recluster", "--recluster-export", "--threads", "2")
+    # M26: scrust scdblfinder, with the singlets' re-clustering and its export (singlets_clusters/)
+    _run("scdblfinder", "--counts", DF_IN, "--out", out["scdblfinder"], "--recluster", "--recluster-export", "--threads", "2")
     # M15b: an export with percent.mt (a stand-in list of ids: the test data has no mitochondrial
     # gene), regressed with nCount_RNA
     import gzip

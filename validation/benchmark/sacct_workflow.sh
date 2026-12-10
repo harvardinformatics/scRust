@@ -8,6 +8,9 @@ awk -F'\t' 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $c["tier"] == "P
     "$S/validation/clustering_panel.tsv" > /tmp/bench_jobs.$$
 awk -F'\t' 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $c["tier"] == "P" {print "doubletfinder", $c["object"], $c["workflow_job"]}' \
     "$S/validation/doubletfinder_datasets.tsv" >> /tmp/bench_jobs.$$
+# M26: the rerun's scDblFinder jobs (after the workflow's fix)
+awk -F'\t' 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $c["tier"] == "P" {print "scdblfinder", $c["object"], $c["workflow_job"]}' \
+    "$S/validation/scdblfinder_panel.tsv" >> /tmp/bench_jobs.$$
 while read -r tool obj job; do
     case $obj in soupx_tenx_SRR18256555|soupx_tenx_10xmousebrain|filtered_seurat_tenx_10xmousebrain|soupx_emptydrops_4500871lane|soupx_emptydrops_sscovelli|filtered_seurat_emptydrops_sscovelli|cellbender_fromraw_ghirsutum2) ;; *) continue ;; esac
     sacct -j "$job" -P -n --format=JobID,NodeList,Partition,AllocCPUS,ReqMem,Elapsed,TotalCPU,UserCPU,SystemCPU,MaxRSS,Start,End,State |
