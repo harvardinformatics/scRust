@@ -58,8 +58,9 @@ OpenBLAS kernel R ran with (OPENBLAS_CORETYPE; see env.sh).
   --xgb-threads N         the thread count whose sums xgboost's port reproduces: xgboost's
                           node statistics are summed per thread, so its trees depend on it
                           (default 1, as every production job ran)
-  --threads N             threads for the port's own work (default: SLURM_CPUS_PER_TASK, else
-                          1); the results do not depend on it
+  --threads N             threads for the port's own work, xgboost's training included (the
+                          five CV folds at once, the split search by feature, the rows; default:
+                          SLURM_CPUS_PER_TASK, else 1); the results do not depend on it
 
 Re-clustering the singlets (--recluster; M24): after the calls, the singlets are clustered in
 this process, from memory, as the workflow's scdblfinder.R re-clusters them before saving

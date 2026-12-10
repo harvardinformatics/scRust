@@ -4,7 +4,7 @@
 //! OpenMP's static split, then across threads), rounded to float, as a margin through `ProbToMargin`.
 
 use crate::colmaker::GradPair;
-use crate::threads::static_ranges;
+use crate::threads::{for_chunks_mut, static_ranges};
 use crate::RT_EPS;
 use rcompat::libm::{expf, logf};
 
@@ -43,20 +43,22 @@ pub fn base_score(labels: &[f32], threads: usize) -> f32 {
 }
 
 /// `RegLossObj::GetGradient` without weights (`scale_pos_weight = 1`): from the margins, the gradient
-/// `p - y` and the hessian `max(p (1 - p), 1e-16)`, in float.
-pub fn gradient(margins: &[f32], labels: &[f32]) -> Vec<GradPair> {
+/// `p - y` and the hessian `max(p (1 - p), 1e-16)`, in float; each row on its own, the rows on up to
+/// `jobs` threads.
+pub fn gradient(margins: &[f32], labels: &[f32], jobs: usize) -> Vec<GradPair> {
     assert_eq!(margins.len(), labels.len());
     let eps = 1e-16f64 as f32;
-    margins
-        .iter()
-        .zip(labels)
-        .map(|(&m, &y)| {
+    let mut out = vec![(0.0f32, 0.0f32); margins.len()];
+    for_chunks_mut(&mut out, jobs, 8192, |start, chunk| {
+        for (k, g) in chunk.iter_mut().enumerate() {
+            let (m, y) = (margins[start + k], labels[start + k]);
             let p = sigmoid(m);
             let mut w = 1.0f32;
             if y == 1.0 {
                 w *= 1.0f32; // scale_pos_weight
             }
-            ((p - y) * w, (p * (1.0f32 - p)).max(eps) * w)
-        })
-        .collect()
+            *g = ((p - y) * w, (p * (1.0f32 - p)).max(eps) * w);
+        }
+    });
+    out
 }

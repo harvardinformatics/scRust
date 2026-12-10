@@ -4,14 +4,20 @@
 //! summed in double; gains and weights rounded to float where xgboost rounds them).
 //!
 //! What depends on the thread count is reproduced for `Params::threads`: the node statistics, summed per
-//! thread over OpenMP's static split of the rows, then across threads. The split search runs feature
-//! by feature on one thread: each thread's best split is combined by `SplitEntry::Update`, which prefers
-//! the larger loss change and, on a tie, the lower feature index, so its result does not depend on which
-//! thread searched which feature.
+//! thread over OpenMP's static split of the rows, then across threads.
+//!
+//! The split search does not depend on it, and runs on the port's own threads (`jobs`): each feature's
+//! sorted column is scanned on one thread, in xgboost's order, from a fresh entry per node, and the
+//! features' best splits are combined in feature order by `SplitEntry::Update`. That equals xgboost's
+//! scan of every feature on one thread with one entry per node: within a feature every candidate has the
+//! same index, so the entry keeps the first candidate of the largest loss change, and it replaces the
+//! earlier features' best (of a lower index) only when strictly larger; an entry left at its default
+//! (no candidate above 0) replaces nothing. The result therefore does not depend on `jobs`.
 
 use crate::dmatrix::{DMatrix, SortedColumns};
 use crate::param::Params;
-use crate::threads::static_ranges;
+use crate::threads::{for_each_mut, static_ranges};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::tree::RegTree;
 use crate::RT_EPS;
 use rcompat::cxx::{bernoulli, Mt19937};
@@ -179,9 +185,40 @@ fn decode(x: i32) -> i32 {
     }
 }
 
+/// Below this many column entries per depth the split search stays on one thread (thread start-up would
+/// cost more than the scan).
+const MIN_PARALLEL_ENTRIES: usize = 1 << 15;
+
+/// The start of `ColMaker::Builder::InitData`: each row's position (0, the root; `~0` for a row left out),
+/// with the subsample's draws: a Bernoulli per row of non-negative hessian, then the column sampler's seed
+/// (`MakeColumnSampler`: `common::GlobalRandom()()`, unused with every colsample 1). These are a tree's
+/// only draws on the engine, made before it grows, and their number depends only on the rows.
+pub fn sample(p: &Params, gpair: &[GradPair], rng: &mut Mt19937) -> Vec<i32> {
+    let mut position = vec![0; gpair.len()];
+    for (r, g) in gpair.iter().enumerate() {
+        if g.1 < 0.0 {
+            position[r] = !position[r];
+        }
+    }
+    if p.subsample < 1.0 {
+        let q = p.subsample as f64;
+        for (r, g) in gpair.iter().enumerate() {
+            if g.1 < 0.0 {
+                continue;
+            }
+            if !bernoulli(rng, q) {
+                position[r] = !position[r];
+            }
+        }
+    }
+    rng.next_u32();
+    position
+}
+
 /// One tree's `Builder`.
 struct Builder<'a> {
     p: &'a Params,
+    jobs: usize,
     densities: &'a [f32],
     position: Vec<i32>,
     stemp: Vec<Vec<ThreadEntry>>,
@@ -190,26 +227,9 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn init_data(&mut self, gpair: &[GradPair], rng: &mut Mt19937) {
-        self.position = vec![0; gpair.len()];
-        for (r, g) in gpair.iter().enumerate() {
-            if g.1 < 0.0 {
-                self.position[r] = !self.position[r];
-            }
-        }
-        if self.p.subsample < 1.0 {
-            let p = self.p.subsample as f64;
-            for (r, g) in gpair.iter().enumerate() {
-                if g.1 < 0.0 {
-                    continue;
-                }
-                if !bernoulli(rng, p) {
-                    self.position[r] = !self.position[r];
-                }
-            }
-        }
-        // MakeColumnSampler: `std::uint32_t seed = common::GlobalRandom()();` (all colsample = 1: unused)
-        rng.next_u32();
+    /// The rest of `InitData`, from the positions [`sample`] drew.
+    fn init_data(&mut self, position: Vec<i32>) {
+        self.position = position;
         self.stemp = vec![Vec::new(); self.p.threads.max(1)];
         self.qexpand = vec![0];
     }
@@ -307,29 +327,60 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn update_solution(&mut self, cols: &SortedColumns, ncol: usize, gpair: &[GradPair]) {
-        let mut temp = std::mem::take(&mut self.stemp[0]);
-        for fid in 0..ncol {
-            let c = cols.col(fid);
-            let ind = !c.is_empty() && c[0].fvalue == c[c.len() - 1].fvalue;
-            // NeedForwardSearch (default_direction "learn", opt_dense_col 1), NeedBackwardSearch
-            if self.densities[fid] < 1.0 && !ind {
-                self.enumerate_split(c, 1, fid as u32, gpair, &mut temp);
-            }
-            self.enumerate_split(c, -1, fid as u32, gpair, &mut temp);
+    /// One feature's scans (`UpdateSolution`'s body for `fid`), from a fresh entry per node: the best
+    /// split of each node of `qexpand`, in its order.
+    fn search_feature(&self, cols: &SortedColumns, fid: usize, gpair: &[GradPair], temp: &mut [ThreadEntry]) -> Vec<SplitEntry> {
+        for &nid in &self.qexpand {
+            temp[nid as usize] = ThreadEntry::default();
         }
-        self.stemp[0] = temp;
+        let c = cols.col(fid);
+        let ind = !c.is_empty() && c[0].fvalue == c[c.len() - 1].fvalue;
+        // NeedForwardSearch (default_direction "learn", opt_dense_col 1), NeedBackwardSearch
+        if self.densities[fid] < 1.0 && !ind {
+            self.enumerate_split(c, 1, fid as u32, gpair, temp);
+        }
+        self.enumerate_split(c, -1, fid as u32, gpair, temp);
+        self.qexpand.iter().map(|&nid| temp[nid as usize].best).collect()
+    }
+
+    /// `UpdateSolution` then `SyncBestSolution`: every feature searched (on up to `jobs` threads, features
+    /// taken in turn), the bests combined into each node's in feature order.
+    fn update_solution(&mut self, cols: &SortedColumns, ncol: usize, gpair: &[GradPair], n_nodes: usize) {
+        let entries = cols.data.len();
+        let workers = if entries < MIN_PARALLEL_ENTRIES { 1 } else { self.jobs.min(ncol).max(1) };
+        let mut found: Vec<Vec<SplitEntry>> = vec![Vec::new(); ncol];
+        if workers == 1 {
+            let mut temp = vec![ThreadEntry::default(); n_nodes];
+            for (fid, out) in found.iter_mut().enumerate() {
+                *out = self.search_feature(cols, fid, gpair, &mut temp);
+            }
+        } else {
+            let next = AtomicUsize::new(0);
+            let this = &*self;
+            let mut parts: Vec<Vec<(usize, Vec<SplitEntry>)>> = vec![Vec::new(); workers];
+            for_each_mut(&mut parts, workers, |_, part, _| {
+                let mut temp = vec![ThreadEntry::default(); n_nodes];
+                loop {
+                    let fid = next.fetch_add(1, Ordering::Relaxed);
+                    if fid >= ncol {
+                        break;
+                    }
+                    part.push((fid, this.search_feature(cols, fid, gpair, &mut temp)));
+                }
+            });
+            for (fid, b) in parts.into_iter().flatten() {
+                found[fid] = b;
+            }
+        }
+        for bests in &found {
+            for (k, &nid) in self.qexpand.iter().enumerate() {
+                self.snode[nid as usize].best.update_from(&bests[k]);
+            }
+        }
     }
 
     fn find_split(&mut self, cols: &SortedColumns, ncol: usize, gpair: &[GradPair], tree: &mut RegTree) {
-        self.update_solution(cols, ncol, gpair);
-        // SyncBestSolution
-        for &nid in &self.qexpand {
-            for tid in 0..self.stemp.len() {
-                let b = self.stemp[tid][nid as usize].best;
-                self.snode[nid as usize].best.update_from(&b);
-            }
-        }
+        self.update_solution(cols, ncol, gpair, tree.num_nodes());
         let lr = self.p.learning_rate;
         for &nid in &self.qexpand {
             let e = self.snode[nid as usize];
@@ -394,11 +445,20 @@ impl<'a> Builder<'a> {
 
 /// `ColMaker::Update` on one tree: grows `tree` (a new single leaf) from the gradient pairs of `dmat`'s
 /// rows, drawing the subsample and the column sampler's seed from `rng` (xgboost's global engine).
-pub fn grow(p: &Params, dmat: &DMatrix, cols: &SortedColumns, densities: &[f32], gpair: &[GradPair], rng: &mut Mt19937, tree: &mut RegTree) {
+#[allow(clippy::too_many_arguments)]
+pub fn grow(p: &Params, dmat: &DMatrix, cols: &SortedColumns, densities: &[f32], gpair: &[GradPair], rng: &mut Mt19937, tree: &mut RegTree, jobs: usize) {
+    let position = sample(p, gpair, rng);
+    grow_sampled(p, dmat, cols, densities, gpair, position, tree, jobs);
+}
+
+/// [`grow`] from the positions [`sample`] drew, the split search on up to `jobs` threads.
+#[allow(clippy::too_many_arguments)]
+pub fn grow_sampled(p: &Params, dmat: &DMatrix, cols: &SortedColumns, densities: &[f32], gpair: &[GradPair], position: Vec<i32>, tree: &mut RegTree, jobs: usize) {
     assert_eq!(gpair.len(), dmat.nrow);
+    assert_eq!(position.len(), dmat.nrow);
     assert!(p.max_depth > 0, "exact tree method doesn't support unlimited depth.");
-    let mut b = Builder { p, densities, position: Vec::new(), stemp: Vec::new(), snode: Vec::new(), qexpand: Vec::new() };
-    b.init_data(gpair, rng);
+    let mut b = Builder { p, jobs: jobs.max(1), densities, position: Vec::new(), stemp: Vec::new(), snode: Vec::new(), qexpand: Vec::new() };
+    b.init_data(position);
     let q0 = b.qexpand.clone();
     b.init_new_node(&q0, gpair, tree);
     for _depth in 0..p.max_depth {

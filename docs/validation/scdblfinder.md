@@ -468,3 +468,54 @@ M23 reused the role `doublet_calls` for `scrust scdblfinder`'s `cells.tsv` witho
   - [`scdblfinder_m26_guide.tsv`](scdblfinder_m26_guide.tsv);
   - `docs/benchmarks.md` and the harness's README.
 
+
+## After Step 3: xgboost's training on `--threads`
+
+M26 found that xgboost's training takes 39–79% of `scrust scdblfinder`'s CPU time and ran on one thread at any `--threads`. The training now runs on `--threads` (the port's own threads), with every output byte for byte as before. `--xgb-threads` (xgboost's per-thread sums, 1 as production ran) is unchanged, and so is every sum and its order.
+
+### Where the training's time went
+
+Timers around each part of [`crates/xgboost`](../../crates/xgboost/src/lib.rs) (a temporary build, not committed), on one `scrust scdblfinder` run per object, production profile:
+
+| Part | soupx_emptydrops_4500871lane (3 calls, 44,000 rows) | soupx_emptydrops_sscovelli (3 calls, 81,000 rows) |
+|---|---|---|
+| ColMaker's split search (`UpdateSolution`) | 187.4 s | 69.2 s |
+| updating the prediction caches | 5.1 s | 2.5 s |
+| moving rows to the children (`ResetPosition`) | 4.5 s | 0.8 s |
+| the node statistics (`InitNewNode`) | 1.8 s | 0.7 s |
+| the subsample's draws | 1.4 s | 0.8 s |
+| sorting the columns | 1.4 s | 2.6 s |
+| gradients, `logloss`, final predictions, pruning | 1.7 s | 0.8 s |
+
+The split search is 92% and 90% of the training. It does not depend on xgboost's thread count (M22).
+
+### What runs on the threads
+
+Only work whose result does not depend on how it is split:
+- **The five CV folds at once.** The folds' boosters share xgboost's engine, in fold order. A tree's draws (a Bernoulli per training row, then the column sampler's seed) all come before it grows, and their number depends only on its rows. So each round, [`Booster::begin_iter`](../../crates/xgboost/src/learner.rs) makes the five folds' draws fold by fold on one thread, in xgboost's order, with each booster's re-seeding at its first update. Then the five trees grow, are pruned and are evaluated at once, each fold touching only its own booster, data and caches. The evaluation strings are combined in fold order, as before.
+- **The split search by feature.** Each feature's sorted column is scanned on one thread, in xgboost's order, from a fresh entry per node; the features' best splits are combined in feature order by `SplitEntry::Update`. This equals xgboost's scan of all features in turn with one entry per node. Within a feature every candidate has the same index, so the entry keeps the first candidate of the largest gain. It replaces the earlier features' best (of a lower index) only when strictly larger, as one running entry does; an entry left at its default (no gain above 0) replaces nothing. The threads take features in turn; the result depends on none of this.
+- **By row or column:** the prediction caches, the gradients, the final predictions, the sorting of each column.
+- **Unchanged, on one thread:** the node statistics, the base score and `logloss`, which follow `--xgb-threads`'s static split; the draws; the rows' moves to the children.
+
+Each fold gets its share of `--threads` for its split search; the final fit gets all of them.
+
+### Outcome
+
+| Check | Runs | Result |
+|---|---|---|
+| Q6 teacher-forced, every training call against R's (folds, every round's margins and gradient pairs, the evaluation strings and log, nrounds, every tree, the predictions; at 8 threads against M18's replays) | tier T both routes, both profiles: 60 calls on 1 and 8 jobs, and 30 at 8 threads on 3 jobs; tier P RNA route, both profiles: 30 calls at 1 thread on 1 and 8 jobs, and at 8 threads on 8 jobs | **exact** |
+| Q7 and Q8 teacher-forced | tier T 20 runs, tier P 10 runs, each on 1 and 8 jobs | **exact** |
+| End to end (`m23_tiers.sbatch`, as M23 ran it): every file against R's direct runs under the reference's kernel; the saved outputs; `--threads` 8 against 1 | tier T both routes, tier P, both profiles: 45 comparisons, 30 saved-output checks, 30 pairs | **identical** |
+| The benchmark's runs: `--threads` 1 and 32, against R's production direct runs and against M26's binary's files at the same thread count | five tier-P objects, three repeats: 60 runs, 450 file comparisons | **identical** |
+| The guide's runs and examples (`m14b_runs.sbatch`, `m14b_examples.sbatch`, label `xgbpar-436f7fd`), `check_docs.py` | both profiles | 31 of 31 in-process files identical in each; **1,244 checks, none failing** |
+
+Timing (docs/benchmarks.md, "scDblFinder: xgboost's training on `--threads`"): at 32 threads the training takes 3.1–13× less wall time than with M26's binary on the same node, and `scrust scdblfinder` alone finishes 2.0–6.7× sooner, 5.4–13× sooner than R. At one thread nothing changes, and the peak is the same.
+
+`cargo test --workspace` passes in debug and release with no warnings (`RUSTFLAGS=-D warnings`). The Q6 test now runs tier T on 1 and 8 jobs, and the 8-thread replays on 3 jobs (fewer than the folds); the Q7/Q8 test runs on 1 and 8 jobs. The tier jobs ran [`m23_tiers.sbatch`](../../validation/slurm/m23_tiers.sbatch) with `M23_OUT=data/scdblfinder/xgb_parallel/m23`, so M23's runs are left as they were, and [`m20_tier_p.sbatch`](../../validation/slurm/m20_tier_p.sbatch) with 8 CPUs; the logs are in `data/scdblfinder/logs/xgb_parallel/`. The full panel (M25) was not run again.
+
+### Notes
+
+- **No new R runs, no tolerance changed.** Every check is the one M22, M23 and M26 made, at more thread counts.
+- **The API:** `Booster::update_one_iter`, `eval_one_iter`, `predict_dense`, `DMatrix::sorted_columns`, `colmaker::grow` and `objective::gradient` take the number of threads (`jobs`); `colmaker::sample` and `grow_sampled` split a tree's draws from its growth. `scdblfinder::xgbtrain::xgbtrain` and `scdblfinder::score::score` take `jobs`; `scdblfinder::run::run` passes its `threads`.
+- **Below 32,768 column entries** (tier T's smallest calls) the split search and the column sorts stay on one thread, and below 4,096 rows per thread so do the row loops: starting threads would cost more than the work.
+- **Records:** `[scdblfinder.xgb_threads]` in `validation/tolerances.toml`; the manifest's xgb_parallel section (`validation/python/xgb_parallel_manifest.py`); `docs/benchmarks.md` and the harness's README.

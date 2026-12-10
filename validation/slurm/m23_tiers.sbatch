@@ -10,7 +10,7 @@
 #   sbatch validation/slurm/m23_tiers.sbatch portable
 #   sbatch validation/slurm/m23_tiers.sbatch production
 # From the repository's top directory. Output: the job log (%x-%j.sbatch.log, or --output); the runs in
-# data/scdblfinder/m23/<profile>/.
+# data/scdblfinder/m23/<profile>/, or $M23_OUT/<profile>/ (a later check that must leave M23's runs as they are).
 #
 #SBATCH --job-name=scrust-m23-tiers
 #SBATCH -A informatics
@@ -36,7 +36,7 @@ echo "host=$(hostname) cpu='$(lscpu | sed -n 's/^Model name: *//p')' $(ldd --ver
      "commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown) OPENBLAS_CORETYPE=${OPENBLAS_CORETYPE:-auto}"
 cargo build --release -p scrust 2>&1 | tail -n 2
 bin=target/release/scrust
-base=data/scdblfinder/m23/$profile
+base=${M23_OUT:-data/scdblfinder/m23}/$profile
 rm -rf "$base"
 mkdir -p "$base"
 fail=0

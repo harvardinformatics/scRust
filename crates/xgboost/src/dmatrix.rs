@@ -4,6 +4,7 @@
 //! columns ColMaker reads (`SortedCSCPage`: `GetTranspose`, each column in row order, then
 //! `SortRows` with libstdc++'s `std::sort` by value).
 
+use crate::threads::for_each_mut;
 use rcompat::cxx::sort_by;
 
 /// `xgboost::Entry`: a column (in a row) or a row (in a column), and the value.
@@ -80,8 +81,8 @@ impl DMatrix {
     }
 
     /// The sorted columns: the transpose (each column's entries in row order), each column sorted by
-    /// value with `std::sort` and `Entry::CmpValue`.
-    pub fn sorted_columns(&self) -> SortedColumns {
+    /// value with `std::sort` and `Entry::CmpValue`; the columns sorted on up to `jobs` threads, each on one.
+    pub fn sorted_columns(&self, jobs: usize) -> SortedColumns {
         let mut count = vec![0usize; self.ncol];
         for e in &self.data {
             count[e.index as usize] += 1;
@@ -100,9 +101,15 @@ impl DMatrix {
                 fill[j] += 1;
             }
         }
+        let mut columns: Vec<&mut [Entry]> = Vec::with_capacity(self.ncol);
+        let mut rest = &mut data[..];
         for j in 0..self.ncol {
-            sort_by(&mut data[offset[j]..offset[j + 1]], |a, b| a.fvalue < b.fvalue);
+            let (c, tail) = rest.split_at_mut(offset[j + 1] - offset[j]);
+            columns.push(c);
+            rest = tail;
         }
+        let jobs = if self.data.len() < 1 << 15 { 1 } else { jobs };
+        for_each_mut(&mut columns, jobs, |_, c, _| sort_by(c, |a, b| a.fvalue < b.fvalue));
         SortedColumns { offset, data }
     }
 

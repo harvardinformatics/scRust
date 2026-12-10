@@ -4,9 +4,9 @@ This page compares each Rust port with the workflow's R step it replaces. It rep
 
 It grows with the ports. Each new tool adds its rows, with the same method and columns, and the findings are updated (docs/PLAN.md, A7's cycle, step 6).
 
-**Last updated:** 2026-12-09. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule.
+**Last updated:** 2026-12-10. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule. On 2026-12-10, scDblFinder alone again, with xgboost's training on `--threads`.
 
-## Findings (2026-11-19; scDblFinder 2026-12-09)
+## Findings (2026-11-19; scDblFinder 2026-12-09 and 2026-12-10)
 
 - **CPU time:** at one thread, Rust uses 2.1–7.1× less CPU time than R:
   - the clustering chain: 2.6–7.1× without `--export`, 2.1–4.6× with it;
@@ -32,7 +32,8 @@ It grows with the ports. Each new tool adds its rows, with the same method and c
 - **scDblFinder (M26):** against `scdblfinder.R` as the workflow's rerun ran it:
   - **scDblFinder alone:** 1.3–4.9× less CPU time than R at one thread, and 3.6–9.7× less memory.
   - **The whole rule** (scDblFinder, then the singlets' re-clustering), in one process: 1.7–4.2× less CPU time at one thread, 1.6–4.1× at 32 threads; 2.4–9.0× sooner at 32 threads; 7.4–31× less memory. R peaks at 2.9–75 GiB, Rust at 0.17–2.9 GiB.
-  - **Where Rust's time goes:** xgboost's training, 39–79% of `scrust scdblfinder`'s CPU time at one thread (210 of 265 s on soupx_emptydrops_4500871lane). It runs on one thread at any `--threads`: xgboost's sums follow `--xgb-threads`, 1 as production ran, so that its trees are R's. The rest of the run uses the threads. At 32 threads `scrust scdblfinder` alone therefore finishes only 1.5–6.5× sooner than R; a training that splits its work across threads without changing any sum would lift this.
+  - **Where Rust's time goes:** xgboost's training, 39–79% of `scrust scdblfinder`'s CPU time at one thread (210 of 265 s on soupx_emptydrops_4500871lane), 90–92% of it in ColMaker's split search. In M26's binary it ran on one thread at any `--threads`, so at 32 threads `scrust scdblfinder` alone finished only 1.5–6.5× sooner than R.
+  - **xgboost's training on `--threads` (2026-12-10):** the training now splits across the threads only work whose result does not depend on the split (the five CV folds at once, the split search by feature, the rows), with `--xgb-threads 1`'s sums and every output unchanged. At 32 threads the training takes 3.1–13× less wall time, and `scrust scdblfinder` alone finishes 2.0–6.7× sooner than with M26's binary on the same node, so 5.4–13× sooner than R. At one thread nothing changes (0.99–1.04× the wall time). [Below](#scdblfinder-xgboosts-training-on---threads-2026-12-10).
   - **In one process** the whole rule takes the two commands' CPU time and peak (0.96–0.99× the CPU, 1.0–1.1× the peak), as DoubletFinder's did.
 - **The chain with `vars.to.regress` (M15b):** against R's scripts as they ran with the regression, Rust takes 2.7–6.7× less CPU time at one thread (2.1–3.7× with `--export`), 8.8–44× less memory, and finishes 14–20× sooner at 32 threads. The regression costs Rust nothing measurable (0.98–1.01× on the same node) and raises R's peak by up to 12%.
 
@@ -41,7 +42,7 @@ It grows with the ports. Each new tool adds its rows, with the same method and c
 - **R** runs copies of the workflow's own scripts, with phase-marker lines added and nothing else changed (checked byte for byte; sources at pipeline commit `ea053fa`; for M15b's rows, at `8d34de1^`, when they still regressed `percent.mt`; for M26's, `scdblfinder.R` and its two helpers at `eafeafe`, as the workflow's rerun after its fix ran them).
   - It runs as the workflow's jobs do: 1 CPU, the six `*_NUM_THREADS` set to 1, the production R env, seed 12345, the production inputs.
   - Steps not yet ported are timed but left out of the comparison: SoupX, emptyDrops with `logNormCounts` and `as.Seurat`, and RunUMAP. Their cost is in the [last table](#workflow-steps-not-yet-ported).
-- **Rust** runs `scrust` (binary built from `b6f6e4e`; M15's rows, `8ab8fc8` and `49e8be7`, [below](#doubletfinder-clustering-its-own-input-and-the-whole-rule-in-one-process-m15); M15b's, `25fe846`, [below](#the-chain-with-sctransforms-varstoregress-m15b); M26's, `a92100a`, [below](#scdblfinder-m26)) in the production profile, at `--threads 1` and `--threads 32`.
+- **Rust** runs `scrust` (binary built from `b6f6e4e`; M15's rows, `8ab8fc8` and `49e8be7`, [below](#doubletfinder-clustering-its-own-input-and-the-whole-rule-in-one-process-m15); M15b's, `25fe846`, [below](#the-chain-with-sctransforms-varstoregress-m15b); M26's, `a92100a`, [below](#scdblfinder-m26); xgboost's training on `--threads`, `436f7fd` against `a92100a`, [below](#scdblfinder-xgboosts-training-on---threads-2026-12-10)) in the production profile, at `--threads 1` and `--threads 32`.
 - **Repeats and nodes:** each case runs 3 times, and the tables give the median. All runs are on Xeon Platinum 8480CL nodes of the `sapphire` partition.
   - Inputs are evicted from the page cache before each run, so every read is cold.
   - Most R runs shared a node with other benchmark runs, as the workflow's 1-CPU jobs do. Repeats vary by up to 25% in CPU time for R and 13% for Rust.
@@ -218,9 +219,36 @@ At 32 threads (CPU s / wall s / peak GiB):
 | soupx_emptydrops_sscovelli | 201 / 117 / 2.44 | 3.8× | 491 / 164 / 2.59 | 6.4× · 18× |
 | cellbender_fromraw_ghirsutum2 | 221 / 143 / 2.89 | 2.1× | 500 / 178 / 2.89 | 5.5× · 26× |
 
-- **xgboost's training sets Rust's time.** In `scrust scdblfinder`'s own phases at one thread (medians), the training (`classifier`) takes 8 of 11 CPU s on soupx_tenx_SRR18256555, 38 of 73 on soupx_tenx_10xmousebrain, 210 of 265 on soupx_emptydrops_4500871lane, 80 of 205 on soupx_emptydrops_sscovelli and 111 of 217 on cellbender_fromraw_ghirsutum2. R's call takes 24, 93, 289, 327 and 231 s (its marker does not split the call into stages). The training runs on one thread at any `--threads`, because xgboost sums its node statistics per thread and `--xgb-threads` (1, as production ran) fixes those sums, so that the trees are R's. The other phases (reading, cxds, the PCA, the kNN features, writing) use the threads: on sscovelli the kNN features take 85.6 s at one thread and 10.1 s at 32.
+- **xgboost's training sets Rust's time.** In `scrust scdblfinder`'s own phases at one thread (medians), the training (`classifier`) takes 8 of 11 CPU s on soupx_tenx_SRR18256555, 38 of 73 on soupx_tenx_10xmousebrain, 210 of 265 on soupx_emptydrops_4500871lane, 80 of 205 on soupx_emptydrops_sscovelli and 111 of 217 on cellbender_fromraw_ghirsutum2. R's call takes 24, 93, 289, 327 and 231 s (its marker does not split the call into stages). The training runs on one thread at any `--threads`, because xgboost sums its node statistics per thread and `--xgb-threads` (1, as production ran) fixes those sums, so that the trees are R's. The other phases (reading, cxds, the PCA, the kNN features, writing) use the threads: on sscovelli the kNN features take 85.6 s at one thread and 10.1 s at 32. Since 2026-12-10 the training runs on the threads too, with the same results: [below](#scdblfinder-xgboosts-training-on---threads-2026-12-10).
 - **R's peak** is set by the re-clustering's SCTransform, not by scDblFinder: 21.6 GiB on soupx_emptydrops_4500871lane against 5.6 GiB in the call. Rust's peak is `scrust scdblfinder`'s own, and the re-clustering in one process adds nothing on the larger objects.
 - **In one process** the whole rule takes the two commands' CPU time (0.96–0.99×) and peak (1.0–1.1×): the hand-off saves the second command's start and its reading of `singlets/`.
+
+### scDblFinder: xgboost's training on `--threads` (2026-12-10)
+
+`scrust scdblfinder` (scDblFinder alone, M26's `s`) with M26's binary, `scrust-a92100a`, and with `scrust-436f7fd` (branch `xgb_parallel_dev`), whose training runs on `--threads`: the five cross-validation folds grow their trees at once once each round's draws are made in fold order, each tree's split search runs feature by feature, and predictions, gradients and the column sorts run by row or column. Same harness and method as M26 (production profile, 8480CL nodes, inputs evicted, three repeats, medians), with both binaries in each job, on the same node, in the order `a1 s1 a32 s32` (`run_rust.sbatch scdblfinder_xgb`; table by `validation/benchmark/xgb_parallel.py`, in `data/benchmarks/xgb_parallel.tsv`). Every run's four tables equal R's production direct runs (M18), and the new binary's seven files equal the old one's at the same thread count (60 runs, 450 comparisons, all identical).
+
+CPU s / wall s / peak GiB; training: wall s of the `classifier` phase:
+
+| object | threads | M26's binary | training | this binary | training | wall: M26's ÷ this | R ÷ this: wall |
+|---|---|---|---|---|---|---|---|
+| soupx_tenx_SRR18256555 | 1 | 12.3 / 12.4 / 0.157 | 8.15 | 12.4 / 12.5 / 0.157 | 8.23 | 0.99× | |
+| | 32 | 12.7 / 10.1 / 0.189 | 8.17 | 17.3 / 4.67 / 0.189 | 2.67 | 2.2× | 13× |
+| soupx_tenx_10xmousebrain | 1 | 73.7 / 74.0 / 1.41 | 35.7 | 74.2 / 74.7 / 1.41 | 36.0 | 0.99× | |
+| | 32 | 84.5 / 53.6 / 1.67 | 38.0 | 186 / 26.8 / 1.67 | 10.5 | 2.0× | 5.4× |
+| soupx_emptydrops_4500871lane | 1 | 265 / 266 / 1.55 | 211 | 265 / 266 / 1.55 | 211 | 1.0× | |
+| | 32 | 268 / 230 / 1.84 | 212 | 284 / 34.4 / 1.84 | 16.3 | 6.7× | 9.7× |
+| soupx_emptydrops_sscovelli | 1 | 209 / 210 / 2.25 | 82.0 | 201 / 202 / 2.25 | 80.3 | 1.0× | |
+| | 32 | 206 / 118 / 2.44 | 82.1 | 209 / 42.1 / 2.44 | 6.27 | 2.8× | 10× |
+| cellbender_fromraw_ghirsutum2 | 1 | 213 / 214 / 2.44 | 111 | 214 / 215 / 2.44 | 111 | 1.0× | |
+| | 32 | 222 / 143 / 2.89 | 112 | 234 / 42.7 / 2.90 | 10.1 | 3.4× | 7.1× |
+
+R's wall times are M26's (scDblFinder alone, one CPU).
+
+- **The training at 32 threads** takes 3.1–3.6× less wall time on the two smaller objects and 11–13× less on the three larger ones. The smaller ones have fewer rows per tree, so less of the work can be split; on all five, the rest of the run (reading, cxds, the PCA's sequential parts, writing) now sets most of the wall time.
+- **At one thread nothing changes:** the same CPU time, wall time and peak as M26's binary (0.99–1.04× the wall time, within the repeats' spread).
+- **The peak is unchanged:** the five folds' boosters, data and caches were all held at once already; growing their trees at once adds only each thread's small scratch.
+- **CPU time at 32 threads** is 1.0–1.1× M26's binary's on 11 of the 15 repeats; the training's thread starts add 2–12 s of system time. The other four, all on two nodes (holy8a28107: three, holy8a30501: one), used 1.8–2.4× the CPU time of the same object's repeats elsewhere, and up to 1.8× the wall time. On those nodes M26's binary also used 4–30% more CPU at 32 threads than elsewhere, and both binaries ran faster than elsewhere at one thread, so it reads as those nodes running many busy threads slower (shared cores or memory), which the new binary's parallel training exposes more. The medians of soupx_tenx_10xmousebrain include two of them.
+- **Not measured again:** the whole rule (`r`, `p`), whose re-clustering this change does not touch: its training part gains as `s` does.
 
 ### Workflow steps not yet ported
 
