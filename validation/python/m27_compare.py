@@ -4,8 +4,8 @@
 
 For each object (validation/emptydrops_datasets.tsv), under data/emptydrops/<object>/:
 - saved: each direct run's cells/ against the workflow's saved <sample>_emptydrops_filtered_matrix/
-  (decompressed: barcodes, matrix.mtx, features; on tier T the saved features predate pipeline 9dbbf1e, so
-  only columns 2 and 3 are compared there, and column 1 against the raw matrix's ids);
+  (decompressed: barcodes, matrix.mtx, features; on tier T the features are also checked column by column, in
+  case the saved file lacked the gene ids in column 1, but pipeline 9dbbf1e refreshed it too and it is identical);
 - kernels: the direct runs of the two profiles, file by file (emptyDrops' files must be identical; the
   chain's files are listed as identical or not);
 - instrumented: the instrumented run's emptyDrops files against the direct runs', and its own checks;
