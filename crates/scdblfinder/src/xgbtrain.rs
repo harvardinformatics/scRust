@@ -17,7 +17,10 @@
 //!   `preds`.
 //!
 //! The boosters of one call share xgboost's engine (`rcompat::cxx::Mt19937`), each seeding it with 0
-//! when first updated. An empty training set (`preds[-integer(0), ]`) stops before any draw, as R's
+//! when first updated. Each round, the five folds' draws are made first, fold by fold on one thread, as
+//! xgboost makes them (a tree's draws all come before it grows, and their number depends only on its
+//! rows); then the five trees are grown and evaluated at once, on the `jobs` threads, each fold reading
+//! only its own booster and data. So `jobs` changes no draw, sum or result. An empty training set (`preds[-integer(0), ]`) stops before any draw, as R's
 //! call does; `.scDblscore` then keeps the previous score.
 
 use rcompat::cxx::Mt19937;
@@ -26,7 +29,8 @@ use rcompat::rng::RRng;
 use rcompat::sample::sample_int;
 use rcompat::summary::sd;
 use xgboost::learner::IterRecord;
-use xgboost::{Booster, Cache, DMatrix, Params};
+use xgboost::threads::for_each_mut;
+use xgboost::{Begun, Booster, Cache, DMatrix, Params};
 
 /// `.xgbtrain`'s settings on scDblFinder's path.
 #[derive(Debug, Clone)]
@@ -68,6 +72,17 @@ pub struct XgbTrain {
     pub final_records: Vec<IterRecord>,
     /// the score: `predict(fit, as.matrix(preds))`
     pub predictions: Vec<f64>,
+}
+
+/// One CV fold's booster, data and caches, and its round's work.
+struct Fold {
+    booster: Booster,
+    dtrain: DMatrix,
+    dtest: DMatrix,
+    c_train: Cache,
+    c_test: Cache,
+    begun: Option<Begun>,
+    done: Option<(IterRecord, String)>,
 }
 
 /// `generate.cv.folds(nfold, n, stratified = TRUE, label, ...)` for labels 0/1 (`xgb.createFolds` on the
@@ -137,7 +152,8 @@ fn parse_eval(msg: &str) -> Result<Vec<(String, f64)>, String> {
 /// One training call. `preds` is the `n x m` feature matrix (column-major, NaN missing); `train_rows`
 /// the rows of `preds[-w, ]` (0-based, increasing); `labels` their classes (1 for an artificial doublet).
 /// `folds`, when given, replaces the folds drawn from `rng` (teacher forcing: R's own folds; `rng` is
-/// then not used). `records` keeps every round's margins and gradient pairs.
+/// then not used). `records` keeps every round's margins and gradient pairs. `jobs` threads share the work
+/// without changing any result.
 #[allow(clippy::too_many_arguments)]
 pub fn xgbtrain(
     preds: &[f64],
@@ -149,6 +165,7 @@ pub fn xgbtrain(
     params: &XgbParams,
     folds: Option<&[Vec<usize>]>,
     records: bool,
+    jobs: usize,
 ) -> Result<XgbTrain, String> {
     assert_eq!(preds.len(), n * m);
     assert_eq!(train_rows.len(), labels.len());
@@ -173,28 +190,41 @@ pub fn xgbtrain(
         }
     };
     let k = folds.len();
-    let mut dtest = Vec::with_capacity(k);
-    let mut dtrain = Vec::with_capacity(k);
-    for f in 0..k {
-        dtest.push(dall.slice(&folds[f]));
-        let tr: Vec<usize> = (0..k).filter(|&g| g != f).flat_map(|g| folds[g].iter().copied()).collect();
-        dtrain.push(dall.slice(&tr));
-    }
-    let mut cv: Vec<Booster> = (0..k).map(|_| Booster::new(params.booster.clone())).collect();
-    let mut c_train: Vec<Cache> = vec![Cache::default(); k];
-    let mut c_test: Vec<Cache> = vec![Cache::default(); k];
+    let mut cv: Vec<Fold> = (0..k)
+        .map(|f| {
+            let tr: Vec<usize> = (0..k).filter(|&g| g != f).flat_map(|g| folds[g].iter().copied()).collect();
+            Fold {
+                booster: Booster::new(params.booster.clone()),
+                dtrain: dall.slice(&tr),
+                dtest: dall.slice(&folds[f]),
+                c_train: Cache::default(),
+                c_test: Cache::default(),
+                begun: None,
+                done: None,
+            }
+        })
+        .collect();
     let mut cv_records: Vec<Vec<IterRecord>> = vec![Vec::new(); k];
     let mut engine = Mt19937::new(0);
     let (mut eval, mut log) = (Vec::new(), Vec::new());
     let (mut best_score, mut best_iteration) = (f64::INFINITY, 1usize);
     for iteration in 1..=params.max_rounds {
+        // every draw of the round, in fold order
+        for fd in cv.iter_mut() {
+            fd.begun = Some(fd.booster.begin_iter(&fd.dtrain, &mut fd.c_train, &mut engine, jobs)?);
+        }
+        // the trees and evaluations, the folds at once
+        for_each_mut(&mut cv, jobs, |_, fd, share| {
+            let rec = fd.booster.finish_iter(&fd.dtrain, fd.begun.take().unwrap(), share);
+            let msg = fd.booster.eval_one_iter(iteration - 1, &mut [("train", &fd.dtrain, &mut fd.c_train), ("test", &fd.dtest, &mut fd.c_test)], share);
+            fd.done = Some((rec, msg));
+        });
         let mut msgs = Vec::with_capacity(k);
-        for f in 0..k {
-            let rec = cv[f].update_one_iter(&dtrain[f], &mut c_train[f], &mut engine)?;
+        for (f, fd) in cv.iter_mut().enumerate() {
+            let (rec, msg) = fd.done.take().unwrap();
             if records {
                 cv_records[f].push(rec);
             }
-            let msg = cv[f].eval_one_iter(iteration - 1, &mut [("train", &dtrain[f], &mut c_train[f]), ("test", &dtest[f], &mut c_test[f])]);
             msgs.push(msg);
         }
         // simplify2array: metrics x folds; .summarize.feval: sd per metric, rowMeans
@@ -243,11 +273,12 @@ pub fn xgbtrain(
     let mut c_fit = Cache::default();
     let mut final_records = Vec::new();
     for _ in 0..nrounds {
-        let rec = fit.update_one_iter(&dm, &mut c_fit, &mut engine)?;
+        let rec = fit.update_one_iter(&dm, &mut c_fit, &mut engine, jobs)?;
         if records {
             final_records.push(rec);
         }
     }
-    let predictions = fit.predict_dense(preds, n, m);
+    let predictions = fit.predict_dense(preds, n, m, jobs);
+    let cv = cv.into_iter().map(|fd| fd.booster).collect();
     Ok(XgbTrain { folds, eval, log, best: best + 1, nrounds, cv, cv_records, final_model: fit, final_records, predictions })
 }

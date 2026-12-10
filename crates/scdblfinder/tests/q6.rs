@@ -168,8 +168,9 @@ fn check_harness(res: &XgbTrain, dir: &Path, nfold: usize, what: &str) {
     same_f64(&res.predictions, &hp, &format!("{what}: harness predictions"));
 }
 
-/// The training calls of one run; returns the number checked.
-fn check_run(run: &Path, threads: usize) -> usize {
+/// The training calls of one run, reproducing xgboost's sums at `threads` threads on `jobs` threads of
+/// the port's own; returns the number checked.
+fn check_run(run: &Path, threads: usize, jobs: usize) -> usize {
     let stages = run.join("stages");
     let sc: Json = Json::parse(&std::fs::read_to_string(stages.join("stages.json")).unwrap()).unwrap().get("scalars").unwrap().clone();
     let pa = npy(&stages, "q6_preds");
@@ -178,7 +179,7 @@ fn check_run(run: &Path, threads: usize) -> usize {
     let params = XgbParams::scdblfinder(threads);
     let mut done = 0;
     for k in 1..=3 {
-        let what = format!("{} call {k} ({threads} threads)", run.display());
+        let what = format!("{} call {k} ({threads} threads, {jobs} jobs)", run.display());
         let s = sc.get(&format!("q6_train{k}")).unwrap_or_else(|| panic!("{what}: no scalars"));
         let excluded = ints(&npy(&stages, &format!("q6_train{k}_excluded")));
         let mut drop = vec![false; n];
@@ -193,7 +194,7 @@ fn check_run(run: &Path, threads: usize) -> usize {
             assert!(excluded.is_empty() && labels.is_empty(), "{what}: untrained call with rows");
             let mut rng = RRng::from_random_seed(&rng_at(&stages, &format!("xgbtrain{k}.entry")).unwrap()).unwrap();
             let before = rng.random_seed();
-            let r = xgbtrain(&preds, n, m, &[], &[], &mut rng, &params, None, false);
+            let r = xgbtrain(&preds, n, m, &[], &[], &mut rng, &params, None, false, jobs);
             assert!(r.is_err(), "{what}: training on no rows must fail");
             assert_eq!(rng.random_seed(), before, "{what}: no draws");
             assert_eq!(Some(before), rng_at(&stages, &format!("xgbtrain{k}.exit")), "{what}: R drew nothing either");
@@ -215,7 +216,7 @@ fn check_run(run: &Path, threads: usize) -> usize {
         assert_eq!(mine, folds, "{what}: folds");
         assert_eq!(Some(rng.random_seed()), rng_at(&stages, &format!("xgbtrain{k}.folds.exit")), "{what}: .Random.seed after the folds");
         // teacher-forced on R's folds
-        let res = xgbtrain(&preds, n, m, &train_rows, &labels, &mut rng, &params, Some(&folds), true).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let res = xgbtrain(&preds, n, m, &train_rows, &labels, &mut rng, &params, Some(&folds), true, jobs).unwrap_or_else(|e| panic!("{what}: {e}"));
         let harness = run.join(if threads == 1 { "harness" } else { "harness-c8" }).join(format!("call{k}"));
         if threads == 1 {
             let num = |key: &str| s.get(key).and_then(|v| v.as_f64()).unwrap_or_else(|| panic!("{what}: {key}")) as usize;
@@ -282,12 +283,16 @@ fn q6_tier_t() {
         eprintln!("data/scdblfinder absent: skipped");
         return;
     }
+    // the port's own threads change nothing: on one, and on 8 (the five folds at once, the split search
+    // by feature)
     let mut n = 0;
     for run in runs(&TIER_T, &["instrumented", "sct_instrumented"]) {
-        n += check_run(&run, 1);
+        for jobs in [1, 8] {
+            n += check_run(&run, 1, jobs);
+        }
         eprintln!("ok {}", run.display());
     }
-    assert_eq!(n, 60, "expected 60 training calls (5 objects x 2 routes x 2 profiles x 3)");
+    assert_eq!(n, 120, "expected 60 training calls (5 objects x 2 routes x 2 profiles x 3), at 1 and 8 jobs");
 }
 
 /// xgboost's reductions at 8 threads, against R's 8-CPU replays (RNA route, tier T).
@@ -299,22 +304,24 @@ fn q6_tier_t_threads8() {
     }
     let mut n = 0;
     for run in runs(&TIER_T, &["instrumented"]) {
-        n += check_run(&run, 8);
+        // 3 jobs: fewer than the folds
+        n += check_run(&run, 8, 3);
         eprintln!("ok {}", run.display());
     }
     assert_eq!(n, 30, "expected 30 training calls (5 objects x 2 profiles x 3)");
 }
 
 /// Tier P, RNA route, both profiles, at 1 and 8 threads: large, so ignored by default and run on a
-/// compute node (validation/slurm/m20_tier_p.sbatch).
+/// compute node (validation/slurm/m20_tier_p.sbatch). xgboost's 1 thread on 1 and 8 jobs, its 8 on 8.
 #[test]
 #[ignore]
 fn q6_tier_p() {
     let (mut n1, mut n8) = (0, 0);
     for run in runs(&TIER_P, &["instrumented"]) {
-        n1 += check_run(&run, 1);
-        n8 += check_run(&run, 8);
+        n1 += check_run(&run, 1, 1);
+        n1 += check_run(&run, 1, 8);
+        n8 += check_run(&run, 8, 8);
         eprintln!("ok {}", run.display());
     }
-    assert_eq!((n1, n8), (30, 30), "expected 30 training calls (5 objects x 2 profiles x 3), at 1 and 8 threads");
+    assert_eq!((n1, n8), (60, 30), "expected 30 training calls (5 objects x 2 profiles x 3), at 1 thread (1 and 8 jobs) and 8");
 }

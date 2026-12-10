@@ -53,9 +53,9 @@ fn same(a: &[f64], b: &[f64], what: &str) {
     }
 }
 
-fn check_run(run: &Path) {
+fn check_run(run: &Path, jobs: usize) {
     let stages = run.join("stages");
-    let what = run.display().to_string();
+    let what = format!("{} ({jobs} jobs)", run.display());
     let sc: Json = Json::parse(&std::fs::read_to_string(stages.join("stages.json")).unwrap()).unwrap().get("scalars").unwrap().clone();
     let pa = npy(&stages, "q6_preds");
     let (n, m) = (pa.nrow(), pa.ncol());
@@ -73,7 +73,7 @@ fn check_run(run: &Path) {
     let cxds = col("cxds_score");
     let params = Params::scdblfinder(1).score;
     let mut rng = RRng::from_random_seed(&rng_at(&stages, "xgbtrain1.entry")).unwrap();
-    let s = score(&is_real, preds, names.clone(), &ratio, &cxds, &params, &mut rng).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let s = score(&is_real, preds, names.clone(), &ratio, &cxds, &params, &mut rng, jobs).unwrap_or_else(|e| panic!("{what}: {e}"));
 
     same(&s.initial_score, &npy(&stages, "q6_score_initial").f64s(), &format!("{what}: initial score"));
     assert_eq!(s.rounds.len(), 3);
@@ -144,7 +144,9 @@ fn q78_tier_t() {
     let r = runs(&TIER_T, &["instrumented", "sct_instrumented"]);
     assert_eq!(r.len(), 20, "expected 20 runs (5 objects x 2 routes x 2 profiles)");
     for run in r {
-        check_run(&run);
+        for jobs in [1, 8] {
+            check_run(&run, jobs);
+        }
     }
 }
 
@@ -155,6 +157,8 @@ fn q78_tier_p() {
     let r = runs(&TIER_P, &["instrumented"]);
     assert_eq!(r.len(), 10, "expected 10 runs (5 objects x 2 profiles)");
     for run in r {
-        check_run(&run);
+        for jobs in [1, 8] {
+            check_run(&run, jobs);
+        }
     }
 }

@@ -131,8 +131,10 @@ fn stable_order(n: usize, key: impl Fn(usize, usize) -> Ordering) -> Vec<usize> 
 
 /// `.scDblscore` from the table's columns. `is_real`: `type == "real"` per row (the real cells,
 /// then the artificial doublets); `preds` as [`training_matrix`] builds it (`m` columns); `ratio`
-/// the last `ratio.k` column; `cxds` the cxds scores. Draws the folds from `rng`.
-pub fn score(is_real: &[bool], preds: Vec<f64>, feature_names: Vec<String>, ratio: &[f64], cxds: &[f64], params: &ScoreParams, rng: &mut RRng) -> Result<Scored, String> {
+/// the last `ratio.k` column; `cxds` the cxds scores. Draws the folds from `rng`. `jobs` threads share
+/// the training without changing any result.
+#[allow(clippy::too_many_arguments)]
+pub fn score(is_real: &[bool], preds: Vec<f64>, feature_names: Vec<String>, ratio: &[f64], cxds: &[f64], params: &ScoreParams, rng: &mut RRng, jobs: usize) -> Result<Scored, String> {
     let n = is_real.len();
     let m = feature_names.len();
     assert_eq!(preds.len(), n * m);
@@ -175,7 +177,7 @@ pub fn score(is_real: &[bool], preds: Vec<f64>, feature_names: Vec<String>, rati
         // preds[-w, ]: with w empty, R's negative index selects no row at all
         let train_rows: Vec<usize> = if w.is_empty() { Vec::new() } else { (0..n).filter(|&i| !seen[i]).collect() };
         let labels: Vec<f64> = train_rows.iter().map(|&i| labels_all[i]).collect();
-        let (trained, error) = match xgbtrain(&preds, n, m, &train_rows, &labels, rng, &params.xgb, None, false) {
+        let (trained, error) = match xgbtrain(&preds, n, m, &train_rows, &labels, rng, &params.xgb, None, false, jobs) {
             Ok(r) => {
                 score = r.predictions;
                 (Some(Trained { cv_rounds: r.eval.len(), best: r.best, nrounds: r.nrounds }), None)

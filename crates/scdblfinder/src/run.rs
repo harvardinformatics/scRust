@@ -345,7 +345,7 @@ pub fn run(counts: Cow<'_, Counts>, params: &Params, route: &Route, threads: usi
     drop(pca);
     let is_real: Vec<bool> = (0..n_all).map(|j| j < n).collect();
     let ratio = kn.ratios.last().map(|(_, r)| r.clone()).ok_or(Error::Input("no ratio.k column".into()))?;
-    let scored = score::score(&is_real, preds, names, &ratio, &cxds_score, &params.score, &mut rng).map_err(stage("scDblscore"))?;
+    let scored = score::score(&is_real, preds, names, &ratio, &cxds_score, &params.score, &mut rng, threads).map_err(stage("scDblscore"))?;
     for (k, r) in scored.rounds.iter().enumerate() {
         say(&mut messages, format!("iter={}, {} cells excluded from training.", k, r.excluded.len()));
     }

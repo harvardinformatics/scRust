@@ -31,6 +31,11 @@
 #     that scdblfinder.R runs after scDblFinder); p: the whole rule in one process, scrust scdblfinder
 #     --recluster --recluster-export (its singlets_clusters/ against r's files), at 1 and 32 threads:
 #     variants s1, r1, p1, s32, r32, p32, in that order (VARIANTS as for doubletfinder_m15)
+#   SCRUST_BIN=<binary> sbatch --job-name=bench-rust-<tool> run_rust.sbatch scdblfinder_xgb <object> <rep>
+#     xgboost's training on --threads (branch xgb_parallel_dev): scrust scdblfinder (scDblFinder alone,
+#     as M26's s) with M26's binary ($SCRUST_BIN_BASE, default bin/scrust-a92100a; variants a1, a32)
+#     and with $SCRUST_BIN (s1, s32), on the same node, in the order a1 s1 a32 s32; every run's files
+#     against R's direct run (M18) and s's against a's of the same thread count, byte for byte
 #
 # Submit from the repository's top directory (the paths below are the repository's). The binary is
 # $SCRUST_BIN, by default main's code as verified for M13 (data/benchmarks/bin/scrust-b6f6e4e,
@@ -64,7 +69,7 @@ source /n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq-preprocessi
 model=$(lscpu | sed -n 's/^Model name: *//p')
 case $model in *8480CL*) ;; *) echo "$(hostname -s): CPU model '$model', not an 8480CL; not run" >&2; exit 3 ;; esac
 
-[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder <object> <rep>" >&2; exit 2; }
+[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder|scdblfinder_xgb <object> <rep>" >&2; exit 2; }
 tool=$1 obj=$2 rep=$3
 S=$(realpath "${SCRUST_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}")  # the repository (submit from its top directory)
 B=$S/data/benchmarks
@@ -264,6 +269,33 @@ scdblfinder)
             fi
         fi
         prune "$out"; prune "$out2"; prune "$out3"
+    done
+    ;;
+scdblfinder_xgb)
+    input=$S/data/doubletfinder/$obj/input
+    ref=$S/data/scdblfinder/$obj/runs/direct-production-c1
+    files=(cells.tsv table.tsv selected_features.tsv messages.tsv)
+    base=${SCRUST_BIN_BASE:-$B/bin/scrust-a92100a}
+    VARIANTS=${VARIANTS:-a s}
+    for t in 1 32; do
+        out=$scratch/a$t
+        out2=$scratch/s$t
+        if want a; then
+            test_bin=$BIN
+            BIN=$base
+            measure "a$t" "$input" "$out" -- scdblfinder --counts "$input" --out "$out" --threads "$t"
+            BIN=$test_bin
+            echo "variant_binary=$base sha256=$(sha256sum "$base" | cut -c1-16) $("$base" --version)" >> "$run/a$t/env.txt"
+            same "a$t" "$out" "$ref" "${files[@]}"
+        fi
+        if want s; then
+            measure "s$t" "$input" "$out2" -- scdblfinder --counts "$input" --out "$out2" --threads "$t"
+            same "s$t" "$out2" "$ref" "${files[@]}"
+            if want a; then
+                same "s$t" "$out2" "$out" "${files[@]}" singlets/matrix.mtx.gz singlets/barcodes.tsv.gz singlets/features.tsv.gz
+            fi
+        fi
+        prune "$out"; prune "$out2"
     done
     ;;
 *) echo "unknown tool $tool" >&2; exit 2 ;;

@@ -5,7 +5,9 @@
 //! row subsampling on xgboost's thread-local `std::mt19937`. Ported statement by statement, with every
 //! float and double operation in xgboost's order, so the trees, margins, gradients and evaluations are
 //! xgboost's bit for bit; reductions over rows reproduce a given OpenMP thread count (`Params::threads`,
-//! R's effective `nthread`), on one thread of the port's own.
+//! R's effective `nthread`) whatever the port's own threads (`jobs`). Those split only work whose result
+//! does not depend on the split: the split search by feature, the rows of a prediction, the sorting of the
+//! columns, and (in the caller) boosters that share the engine, once their draws are made (`threads`).
 //!
 //! Adapted from xgboost 3.2.0.1 (Apache-2.0; see NOTICE): `src/tree/updater_colmaker.cc`,
 //! `src/tree/updater_prune.cc`, `src/tree/param.h`, `src/tree/split_evaluator.h`,
@@ -26,7 +28,7 @@ pub mod threads;
 pub mod tree;
 
 pub use dmatrix::DMatrix;
-pub use learner::{Booster, Cache};
+pub use learner::{Begun, Booster, Cache};
 pub use param::Params;
 pub use tree::RegTree;
 
