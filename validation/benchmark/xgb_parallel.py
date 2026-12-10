@@ -47,6 +47,8 @@ def main():
         for v in VARIANTS:
             recs = []
             for d in sorted(glob.glob(os.path.join(B, "runs", "rust", TOOL, obj, "rep*", v))):
+                if ".partial." in d:
+                    continue
                 r = run_record(d)
                 if not (r["ok"] and r["cpu_model_ok"]):
                     print("NOT OK: %s %s" % (d, r), file=sys.stderr)

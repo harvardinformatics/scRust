@@ -1337,6 +1337,22 @@ criterion = "byte-identical"
 criterion = "byte-identical"
 pairs = 30
 
+# xgboost's training on --threads (after Step 3, branch xgb_parallel_dev; docs/validation/scdblfinder.md, "xgboost's
+# training on --threads"): the port's own threads (`jobs`) split only work whose result does not depend on the split
+# (the five CV folds at once after each round's draws are made in fold order, the split search by feature, the rows),
+# with --xgb-threads's sums unchanged. Q6 teacher-forced on 1, 3 and 8 jobs (tier T 60 calls on 1 and 8, 30 at 8
+# threads on 3; tier P 30 at 1 thread on 1 and 8, 30 at 8 threads on 8), Q7/Q8 on 1 and 8 jobs (30 runs), against R's;
+# m23_tiers.sbatch in both profiles (M23_OUT=data/scdblfinder/xgb_parallel/m23): 45 comparisons with R's direct runs,
+# 30 saved-output checks and 30 pairs of --threads 8 and 1; the benchmark's 60 runs at --threads 1 and 32, against
+# R's production direct runs and M26's binary's files (450 comparisons). Every one exact or byte-identical.
+[scdblfinder.xgb_threads]
+criterion = "byte-identical"
+q6_calls = 240
+q78_runs = 60
+tier_comparisons = 45
+thread_pairs = 30
+benchmark_comparisons = 450
+
 # Re-clustering the singlets (D5 "Re-clustering" and "In memory"; milestone M24): `scrust scdblfinder
 # --recluster`, as scdblfinder.R re-clusters the singlets before saving them, through the code
 # `scrust doubletfinder --recluster` uses (crates/scrust/src/recluster.rs). K12's terms
