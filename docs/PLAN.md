@@ -87,7 +87,7 @@ Each tool's real inputs and outputs are sparse matrices and small per-cell table
 
 | Tool | Inputs | Outputs |
 |---|---|---|
-| emptyDrops | raw matrix | per-barcode statistics, called barcodes, **the called cells' matrix** |
+| emptyDrops | raw matrix; for `--cluster`, the clustering's parameters (and `--mt-genes`, C3j) | per-barcode statistics (`Total`, `LogProb`, `PValue`, `Limited`, `FDR`), the ambient profile, `lower`, `retain` (the knee), the called barcodes, **the called cells' matrix** (`cells/`); with `--cluster`, their clustering, as `scrust cluster` writes it (`cells_clusters/`, C3h; E3) |
 | SoupX | raw and filtered matrices, cluster labels | contamination estimate, **corrected matrix** |
 | CellBender | raw matrix | cell probabilities, ambient profile, **denoised matrix** |
 | decontX | filtered matrix, cluster labels, raw matrix (background) | contamination per cell, **decontaminated matrix** |
@@ -219,7 +219,7 @@ Exact matching depends on copying R's behaviour in these places. Each is unit-te
 | 1 | DoubletFinder | R, DoubletFinder 2.0.6 | Part B. Brings `rcompat`, `sctransform`, `pca`, `knn`, `kde` |
 | 2 | Clustering | R, Seurat 5.5.1 (SCTransform → PCA → FindNeighbors → FindClusters); bluster 1.20.0 (silhouette, purity) | A7b. Reuses `sctransform`, `pca` and `knn`; adds `neighbors` and `cluster`. Gives SoupX, decontX and DoubletFinder a Seurat-free source of clusters, supports cluster-parameter optimisation, and exports normalised data with loaders for Seurat, SingleCellExperiment and AnnData |
 | 3 | scDblFinder | R, scDblFinder 1.24.10 with xgboost 3.2.0.1 | Part D. Reuses `pca` (irlba), `neighbors` (Annoy) and the chain (C3h). Adds the path of xgboost it reaches (exact trees, logistic loss, cross-validation), which is ported (the user's decision of 2026-12-01, D3), with FFI to the same C++ as the oracle and the fallback. xgboost 3.2 draws from its own `std::mt19937` (seed 0); R's RNG only shuffles its cross-validation folds (D2) |
-| 4 | emptyDrops | R, DropletUtils 1.30.0 | Ambient profile, multinomial log-probabilities, Monte Carlo p-values (RNG to be mapped), knee detection |
+| 4 | emptyDrops | R, DropletUtils 1.30.0 | Part E. Ambient profile (edgeR's Good–Turing), multinomial log-probabilities, Monte Carlo p-values (PCG32 seeded from R's stream by dqrng, Boost 1.90's alias sampler; E2), the knee (`barcodeRanks`), BH; no BLAS. Reuses `scio` and the chain (C3h) for the called cells' clustering |
 | 5 | decontX | R, decontX 1.8.0 | Variational EM. The workflow passes the base object's clusters as `z`, which avoids decontX's own clustering (UMAP, then DBSCAN), and falls back to that clustering when the base object has fewer than two clusters. The port takes clusters from a file, from clustering on the fly (C3h), or from decontX's own clustering (A7b) |
 | 6 | SoupX | R, SoupX 1.6.2 | Separate GPL-2 binary. `autoEstCont`, `adjustCounts` with random rounding (`rbinom`) |
 | 7 | CellBender | Python/PyTorch | Different in kind: a neural network trained stochastically on GPU, which doesn't reproduce itself exactly across runs. The criterion has to be agreement within its own run-to-run variation. Whether Rust can beat GPU PyTorch on speed needs checking before committing to it |
@@ -1346,6 +1346,260 @@ M19 and M21 need only M18; M20 needs M19; M22 needs M18 and M19; M23 needs M20�
 - **Explicit zeros** in `e` decide `cxds`'s density test; the stored entries of the input and of the doublets are copied exactly.
 - **The SCT route's input** (the interim check only) is the corrected counts, which `cluster` already reproduces (K10 on T and P; M17 on all 840), so it adds no new numerics; until M17, M25 also checks them against the saved inputs' SCT layers.
 
+## Part E: Step 4, emptyDrops
+
+Step 4 ports DropletUtils 1.30.0's `emptyDrops`, as the workflow's `emptydrops.R` calls it, together with what that script does with the cells it calls. Part E was researched on 2026-12-10 (the user's words: "Yes, draft Part E"), as Parts C and D were before Steps 2 and 3. The code path below was read in the source tarballs; `third_party/fetch_sources.sh` now fetches DropletUtils 1.30.0, dqrng 0.3.2, edgeR 4.8.2, beachmat 2.26.0 and BH 1.90.0-1. DropletUtils' conda build (`r45ha27e39d_0`) was compiled against dqrng 0.3.2 and BH 1.90.0-1: its recipe's host requirements are the versions installed. No R was run while planning, and no probe was made. What reading could not settle is listed as M27's probes (E6). E1 and E2 record the code path, the first step of A7's cycle; milestones M27–M32 (E6) carry out the rest.
+
+**What "the original" is.** The workflow's call has been the same since the FDR cut was tightened from 0.01 to 0.001 (pipeline `665b78d`, 2026-10-14). The 30 outputs of the workflow's rerun of 2026-12-03 were made at `9dbbf1e` or later, the commit that writes the gene IDs in column 1 of `features.tsv`. Those 30 outputs are the full panel. `cteleta` is excluded in the workflow's config, so the 31 samples in the samplesheet give 30 outputs. The test reference (`testdata/results/emptydrops/`, 2026-11-06) predates `9dbbf1e`. Its `features.tsv` has the symbol in column 1, and its cells are the same call's.
+
+### E1. Reference behaviour
+
+The reference is DropletUtils 1.30.0 in the pinned env, with edgeR 4.8.2, dqrng 0.3.2, BH 1.90.0-1 (Boost 1.90), beachmat 2.26.0, scuttle 1.20.0, BiocParallel 1.44.0, Matrix 1.7-6 and R 4.5.3. The script reads the raw matrix and calls `emptyDrops` once, with every default, right after `set.seed(12345)`:
+
+```r
+droputil_rawdata <- read10xCounts(raw)                         # dgCMatrix, all barcodes
+colnames(droputil_rawdata) <- droputil_rawdata$Barcode
+rownames(droputil_rawdata) <- make.unique(rowData(droputil_rawdata)$Symbol)
+set.seed(WORKFLOW_SEED)
+dropletutils_out <- emptyDrops(counts(droputil_rawdata))
+is.cell <- !is.na(dropletutils_out$FDR) & dropletutils_out$FDR < 0.001
+```
+
+`emptyDrops`' defaults are `lower = 100, retain = NULL, barcode.args = list(), round = TRUE, test.ambient = FALSE, BPPARAM = SerialParam()`. `testEmptyDrops` adds `niters = 10000, ignore = NULL, alpha = Inf, by.rank = NULL, known.empty = NULL`. The steps:
+
+0. **The input.** `read10xCounts` (type `mtx`, `delayed = FALSE`, `mtx.class = "CsparseMatrix"`) reads `matrix.mtx.gz` with DropletUtils' own C++ reader (`read_mm`) into a `dgCMatrix` of doubles: all barcodes, all features, in file order. The row and column names change nothing in the call.
+1. **Totals.** `round(m)` (the values are integers already) and `totals = as.integer(round(colSums(m)))`.
+2. **The putative empty droplets and the ambient profile** (`.get_putative_empty`, `.compute_ambient_stats`):
+   - `assumed.empty = totals <= 100`;
+   - the genes with `rowSums(m) == 0` over all barcodes are dropped, here and for everything after;
+   - `ambient.prof = rowSums` of the empty droplets;
+   - `ambient.prop = goodTuringProportions(ambient.prof)` (edgeR's `goodTuring`, which calls the C `good_turing`: the simple Good–Turing estimator with `conf = 1.96`, its log-linear fit in double with glibc's `log` and `exp`; genes with a zero count get `P0/n0`);
+   - `.safe_good_turing`: if a proportion is ≤ 0 (no singletons, so `P0 = 0`), those genes share `1/sum(ambient.prof)` equally and the rest are scaled by `1 − 1/sum(ambient.prof)`.
+3. **The tested droplets:** `keep = !assumed.empty`, the barcodes with more than 100 counts (`test.ambient = FALSE`, `ignore = NULL`). `alpha = Inf`, so the plain multinomial is used: the Dirichlet-multinomial branch, `.estimate_alpha` and Boost's gamma draws are not reached.
+4. **Log-probabilities:**
+   - `colBlockApply(obs.m, .compute_multinom_prob_data)`: for each stored entry, `x·log(prop[i]) − lfactorial(x)`. `lfactorial` is R's `lgammafn(x + 1)`, not glibc's. The entries are summed per column by `tapply(…, sum)`, R's `sum` with its long-double accumulator, in `nzwhich`'s order;
+   - `rest.P = lfactorial(obs.totals)`;
+   - `LogProb = obs.P + rest.P`.
+   - M27 checks the block layout of `colBlockApply` on a `dgCMatrix` and the order of `nzwhich`.
+5. **The Monte Carlo p-values** (`.permute_counter`, C++ `montecarlo_pval`):
+   - **Ordering:** `o = order(totals, probs)` over the tested droplets; `rle` of the sorted totals.
+   - **Seeds:** with one worker, `generateSeedVectors(10000, nwords = 2)` (dqrng) draws two 32-bit words per iteration from R's stream. Each word is `R_unif_index(2^32)` with `sample.kind = "Rejection"`: `rbits(32)` takes three uniforms, so the seeds take 60,000 uniforms in all. Iteration *i* gets seed vector *i* and stream *i* (1-based).
+   - **Each iteration:**
+     - a fresh `pcg32(convert_seed<uint64_t>(seed), stream)`, from dqrng's `pcg_random.hpp`;
+     - a `boost::random::discrete_distribution<>` over the ambient proportions: Walker's alias table, built in double from the weights normalised by their mean;
+     - each draw takes `uniform_int_distribution<int>(0, ngenes − 1)` and then a `uniform_01<double>`, both from Boost on the 32-bit engine;
+     - the walk draws one molecule at a time up to each run's total, accumulating `curp += log(ambient[chosen]) − log(++count[chosen])` in double with glibc's `std::log`;
+     - at each run's total, `std::lower_bound` over that run's sorted `LogProb` values finds the first one ≥ `curp`, and that position's count is incremented;
+     - after all iterations, the counts are accumulated within each run.
+   - **Result:** `n.above` in the original order, `PValue = (n.above + 1)/10001`, `Limited = n.above == 0`.
+   - **No BLAS anywhere,** and each iteration depends only on its own seed and stream. The result is therefore the same for any split of the iterations across workers: R's `per.core` split keeps iteration *i* on seed *i* and stream *i*.
+6. **The knee** (`barcodeRanks(m, lower = 100)`; `exclude.from = 50, window = 1, gradient.threshold = −1`):
+   - totals ranked in decreasing order; the mid-rank of each run of equal totals;
+   - the runs with total > 100 and mid-rank > 50, on `log10`;
+   - a window of length 1 slid along the curve, with linear interpolation (`findInterval(left.open = TRUE)`);
+   - the knee is the window with the smallest gap whose midpoint lies above its chord, before the first elbow; it is `10^y` (`R_pow`). The inflection is computed too.
+   - Version 1.30.0 uses this window algorithm, not the smoothing spline of older versions.
+7. **Retain and FDR:**
+   - `retain = knee`;
+   - `PValue` is set to 0 where `Total >= retain`;
+   - `FDR = p.adjust(p, "BH")` over all barcodes, with `NA` for the untested;
+   - the call returns a `DataFrame`, one row per barcode named by barcode: `Total`, `LogProb`, `PValue`, `Limited`, `FDR`. Its metadata holds `lower`, `niters`, `ambient` (the proportions, named by gene), `alpha` and `retain`.
+8. **The cells:** `FDR < 0.001` and not `NA`, in barcode order.
+
+**What the workflow does with the cells,** and the outputs it saves:
+- **The called cells' counts,** `<sample>_emptydrops_filtered_matrix/`:
+  - `counts(droputil_filtered)` as a `dgCMatrix`, through `writeMM` (`%%MatrixMarket matrix coordinate real general`), then gzipped;
+  - `barcodes.tsv` (the called barcodes);
+  - `features.tsv`: ID, Symbol and `Gene Expression`. Every raw matrix in the panel and the test matrix have three-column features, all of type `Gene Expression`, so the input's feature lines carried over unchanged are the same lines.
+- **The Seurat object,** `filtered_seurat_emptydrops_<sample>.rds`:
+  - `logNormCounts` (scuttle: library-size factors centred to mean 1; `log2(x/sf + 1)` on the stored values) puts `logcounts` and the `sizeFactor` column in place;
+  - `as.Seurat(counts = "counts", data = "logcounts")` makes a v3 `Assay` named `originalexp`, renamed `RNA`. The `data` layer is scuttle's `logcounts`, not Seurat's LogNormalize. The metadata columns are `nCount_originalexp`, `nFeature_originalexp`, `Sample`, `Barcode`, `sizeFactor` and `percent.mt` (C3j, from the RNA counts, with the sample's `--mt-genes` list when given);
+  - then the chain (C1): SCTransform (v3 path, seed 12345, `vars.to.regress` as configured: none by default), the PCA guard (`context = "emptydrops"`), RunPCA, RunUMAP, FindNeighbors, FindClusters, the silhouette and purity.
+- **The levels:** `nclusters.txt` and `cluster_ids.txt`, which Snakemake marks `temp`.
+- **What is never saved:** the per-barcode statistics, the knee, the ambient profile and `alpha`. The log holds nothing of emptyDrops: no message is printed. Only direct R runs supply them.
+
+Part C already reproduces the chain on these objects: K1 covers the v3 path (M11), and M17 compared all 30 objects of the production run of 8 and 9 November. The rerun of 2026-12-03 remade them from the same calls.
+
+### E2. Map of random-number use
+
+| Point | R's stream | Notes |
+|---|---|---|
+| `set.seed(12345)` before `emptyDrops` | reset | |
+| `bpstart(SerialParam())` | no draws (as D2's P2 found) | one worker |
+| totals, ambient profile, Good–Turing, log-probabilities, knee, BH | none | |
+| `.setup_pcg_state` → `generateSeedVectors(10000, 2)` | 20,000 calls to `R_unif_index(2^32)`, 3 uniforms each: 60,000 uniforms | `Rcpp::RNGScope` around the call; the only draws from R's stream in `emptyDrops` |
+| `montecarlo_pval` | none from R | per iteration, `pcg32(seed_i, stream i)`; the alias table's `uniform_int` and `uniform_01` (Boost's, with their rejection loops) |
+| `logNormCounts`, `as.Seurat` | none | |
+| SCTransform onwards | as C2 | `seed.use = 12345` resets the stream, so nothing before reaches it |
+
+The stream after `emptyDrops` reaches nothing, because SCTransform resets it, but M27's instrumented run records `.Random.seed` after `generateSeedVectors` to pin the count.
+
+**Threads.** R's call is serial. In the port, the iterations are independent and `n.above` is an integer sum, so `--threads` can split them with no change to any output.
+
+### E3. Rust design
+
+**Crate:** `crates/emptydrops` (library), and the command `scrust emptydrops`.
+
+**Reused:**
+- `scio`: the 10x reader (Cell Ranger v3 layout, gzipped), `Counts` in and `Counts` (the called cells, `Counts::keep_cells`) out, the 10x writer, the manifest;
+- `rcompat`: the RNG and `R_unif_index`, `order` (several keys, R's radix order), `lgammafn`, R's long-double `sum`, `R_pow`, glibc's `log`, `log10` and `exp`;
+- `cluster`: the chain's entry point (C3h), for the downstream clustering (`--cluster`), with `percent.mt` (C3j);
+- `scdblfinder::processing`: scuttle's `librarySizeFactors` and `normalizeCounts` (M20), for `logNormCounts`, if the user chooses to reproduce the RNA `data` layer (below).
+
+**New:**
+- in `rcompat`: `p.adjust("BH")`, `findInterval` (`left.open`), `rle`; dqrng's `generateSeedVectors` and `convert_seed`; PCG32 (`pcg_engines::setseq_xsh_rr_64_32`, from dqrng 0.3.2's header); Boost 1.90's `uniform_int_distribution` (`generate_uniform_int`), `uniform_01<double>` and `discrete_distribution`'s alias table (construction and draw);
+- in `emptydrops`:
+  - edgeR's `good_turing` and `goodTuringProportions`;
+  - `.safe_good_turing`;
+  - the log-probabilities;
+  - the Monte Carlo, with the alias table built once and reused, which gives the same draws as building it in every iteration;
+  - `barcodeRanks`' knee and inflection;
+  - the FDR and the calls.
+
+**Command:**
+```
+scrust emptydrops --raw <10x raw dir> --out <dir> [--lower 100] [--niters 10000] [--fdr 0.001] [--seed 12345] [--threads N]
+                  [--cluster] [--cluster-preset workflow] [--cluster-params <file.toml>] [--cluster-export]
+                  [--sample <id>] [--mt-genes <file>]
+```
+- `--fdr` is the workflow's cut, which is not part of `emptyDrops`.
+- The other `emptyDrops` arguments that the workflow leaves at their defaults (`retain`, `test.ambient`, `ignore`, `alpha`, `by.rank`, `known.empty`, `barcode.args`) are out of Step 4 (E6, "Can follow"). The parameters' file records them at their defaults.
+- `--threads` splits the Monte Carlo's iterations (and the log-probabilities' columns) without changing any output.
+- `--cluster` hands the called cells from memory to the chain, as `scrust doubletfinder --recluster` hands on the singlets, into `cells_clusters/`, which is what `scrust cluster --counts <out>/cells` writes. `--sample` and `--mt-genes` are as the workflow's script takes them.
+
+**Library entry point** (A3): `emptydrops::run(raw: Cow<scio::Counts>, &Params, threads, observer) -> Called`.
+- `Called` holds every output the files hold:
+  - the per-barcode table;
+  - the ambient proportions, with the dropped genes;
+  - `lower`, `niters`, `alpha`, `retain`;
+  - the knee and the inflection;
+  - the RNG digests;
+  - the called cells as `scio::Counts`.
+- There is no file I/O; the observer sees each stage.
+
+**Outputs** (every output of the original, and the counts):
+- `emptydrops.tsv.gz`: `emptyDrops`' `DataFrame`, one row per barcode in input order: `barcode`, `Total`, `LogProb`, `PValue`, `Limited`, `FDR`. Doubles are written as `%.17g` and untested barcodes as `NA`. It is gzipped, since it can run to millions of rows;
+- `ambient.tsv`: the metadata's `ambient` proportions, with each gene's ID and symbol;
+- `summary.json`:
+  - the metadata (`lower`, `niters`, `alpha`, `retain`);
+  - the knee and the inflection;
+  - the numbers of barcodes, tested droplets, `Limited` droplets, retained droplets and cells;
+  - the FDR cut, the parameters, versions, seed, the digest of `.Random.seed` after the seeds, timings, peak RSS and the manifest. New roles are new values (C3f), so the schema is unchanged;
+- `cells/` (A3): the called cells' counts as a new 10x directory, from the raw counts exactly as stored, with the input's feature lines. This is the workflow's `<sample>_emptydrops_filtered_matrix/`, and SoupX and decontX read it on the emptyDrops arms;
+- with `--cluster`, `cells_clusters/`: what `scrust cluster --counts <out>/cells` writes, a nested output (C3f, C3h). The workflow's `nclusters.txt` and `cluster_ids.txt` are its levels.
+
+**The user's decision (open): the saved object's own normalisation.** The `.rds` holds two things the chain's export does not: scuttle's `logcounts` as the RNA `data` layer, and the metadata `sizeFactor`, `Sample`, `Barcode`, `nCount_originalexp` and `nFeature_originalexp`. The loaders do not rebuild them (C3g). Nothing downstream in the workflow reads them: SoupX and decontX read the counts and the clusters. Two options:
+- **A (recommended):** with `--cluster-export`, write `logcounts` as normalised data (its own role, never 10x counts; A3, C3f) and the five columns in the metadata, and teach the loaders to put them in the RNA `data` layer and the metadata. This keeps "every output of the original" for the object as a whole. It is a new role and new loader behaviour, not a schema change.
+- **B:** leave them out, as C3g leaves out the other steps' metadata columns, and say so in the guide.
+
+**`scrust validate emptydrops`:** compares the stage dumps and outputs against R's (E5). emptyDrops has no BLAS, so every stage is exact on any kernel; only `--cluster` is kernel-gated (A5b).
+
+### E4. Validation data
+
+**Inputs:** the raw matrices themselves (`<tenx_datadir>/raw_feature_bc_matrix/`), read in place; nothing is exported. `validation/emptydrops_panel.tsv` lists the 30 samples with their matrices' dimensions, stored entries and called cells, and the jobs' nodes, CPU types, time and peak RSS (from the logs' paths and sacct), as M7's and M18's tables do.
+
+**Reference scripts** (A4):
+- `export_emptydrops.R`, from each saved object:
+  - its cells and their RNA counts;
+  - the metadata columns (`sizeFactor` included) and the RNA `data` layer;
+  - the clustering, at level labels, as `m24_export.sbatch` exports it.
+  The 30 `_filtered_matrix/` directories need no R: they are plain 10x files.
+- `reference_emptydrops.R`: the direct run of the script's calls on a raw matrix. It writes every output as plain files: the whole `DataFrame` with its metadata, `barcodeRanks`' knee and inflection, the cells and their counts, then the chain's files as `reference_clustering.R` writes them. Each run must reproduce the saved cells and counts (the cross-check of A4).
+- `instrumented_emptydrops.R`, the same run, dumping every stage:
+  - the totals, the dropped genes, the ambient profile and Good–Turing's internals (`r`, `n`, `n0`, `P0`, the slope, the proportions);
+  - `obs.P` and `rest.P`;
+  - the order `o`, the runs and the seeds;
+  - `n.above`;
+  - the knee's windows;
+  - `.Random.seed` after `generateSeedVectors`.
+- A C++ harness, built from DropletUtils' and dqrng's sources with BH 1.90's headers and the env's compiler and flags, as D3's xgboost harness was. It dumps, per iteration, the PCG32 outputs, the alias table, each draw, and `curp` at each run. It runs on R's own inputs (the ambient proportions, the runs and `LogProb`), for the Monte Carlo's teacher-forced check.
+
+**Tier T:** the workflow's test raw matrix (`testdata/raw_feature_bc_matrix/`: 2,000 features, 20,000 barcodes, 71,578 entries). The test reference called 267 cells, the cells tiers T of Parts B–D start from.
+
+**Tier P:**
+
+| Role | Sample | Features | Barcodes | Entries | Cells (rerun) | Why |
+|---|---|---|---|---|---|---|
+| small | SRR18256555 | 32,285 | 318,803 | 7.4 M | 3,880 | B4's small sample |
+| fewest cells | sc109 | 38,993 | 2,247,864 | 43.2 M | 1,122 | few cells in many barcodes; the knee and the low-count tail decide the call |
+| medium | 10xmousebrain | 32,285 | 1,872,742 | 53.3 M | 12,289 | B4's medium sample |
+| most cells | sscovelli | 28,754 | 2,222,933 | 70.0 M | 79,409 | B4's large object; the clustering's emptyDrops base object (C4) |
+| most entries | amellifera | 12,398 | 3,345,311 | 142.1 M | 72,702 | the most barcodes and entries: the memory benchmark |
+| most features | ghirsutum2 | 99,452 | 3,130,002 | 82.4 M | 6,895 | the most features: the alias table's size and the Good–Turing fit |
+
+**Full panel:** the 30 outputs of the rerun:
+- the called barcodes and their counts against `_filtered_matrix/`, and the `features.tsv` lines;
+- with `--cluster`, the saved objects' labels, levels, silhouette widths and purities, as K12's checks (C5) and M24 compare them;
+- under option A (E3), the `sizeFactor` column and the RNA `data` layer.
+R is not re-run for the panel.
+
+**The floor.** emptyDrops itself has no BLAS. M27 checks this by running T and P under both profiles' kernels and comparing the files. Only the chain after it depends on the kernel, and Part C's floor covers that.
+
+### E5. Acceptance criteria (in `tolerances.toml`)
+
+| Stage | Check | Criterion |
+|---|---|---|
+| R0 primitives | `generateSeedVectors` against R; PCG32, Boost's `uniform_int`, `uniform_01` and alias table against the harness; `p.adjust("BH")`, `findInterval`, `rle` against R | exact |
+| R1 input and ambient | the totals, the dropped genes, the empty droplets, the ambient profile, Good–Turing's internals and proportions (`.safe_good_turing` included) | exact |
+| R2 log-probabilities | `obs.P`, `rest.P`, `LogProb` for every tested droplet | exact |
+| R3 Monte Carlo | the seeds and `.Random.seed` after them; per iteration (harness) the draws and `curp`; `n.above` for every tested droplet; `PValue`, `Limited` | exact (teacher-forced on R's inputs, and end to end) |
+| R4 knee | the knee and the inflection; `retain` | exact |
+| R5 calls | `FDR` for every barcode; the cells | exact |
+| Outputs | `emptydrops.tsv.gz`, `ambient.tsv` and `summary.json` against the direct runs' files | identical on any kernel |
+| Saved outputs (T, P and the panel) | the called barcodes, their counts and `features.tsv` against the saved `_filtered_matrix/` | identical |
+| Clustering | `--cluster` against the saved objects (K12's checks) and against the two commands run one after the other | as K12 |
+| Saved normalisation (option A) | `sizeFactor` and the RNA `data` layer against the saved objects | exact |
+| In memory | the library's output written, against the command's files; `--cluster` against the two-command route | byte-identical |
+| Threads | outputs at 1 and many `--threads` | byte-identical |
+| Performance | peak RSS and time against the direct R run of the call and the workflow's job | lower memory and time |
+
+R0–R5 involve no BLAS, so they are exact on any machine, end to end. Only the clustering is kernel-gated, as in Parts C and D.
+
+### E6. Milestones
+
+| ID | Content | Done when |
+|---|---|---|
+| M27 | Sources (fetched while planning), the panel table, and reference data:<br>- **probes:** that the installed functions are the tarballs' (as D's P1); `colBlockApply`'s blocks and `nzwhich`'s order on a `dgCMatrix`; that `emptyDrops` prints nothing and draws exactly 60,000 uniforms;<br>- `export_emptydrops.R` for T, P and the 30;<br>- direct runs on T and P in both profiles, and instrumented runs in one (**new R runs: the user's approval**);<br>- the C++ harness;<br>- R's memory and time | every direct run reproduces its saved cells and counts; the harness reproduces R's `n.above` on T and P; emptyDrops' files are the same under both kernels; fixtures in the manifest |
+| M28 | `rcompat` additions (R0) and their vectors | R0 exact |
+| M29 | The deterministic stages: totals, the ambient profile and Good–Turing, the log-probabilities, the knee, BH and the calls (given R's p-values) | R1, R2, R4, R5 exact on T and P |
+| M30 | The Monte Carlo (seeds, PCG32, the alias table, the walk), split across threads; `scrust emptydrops`, the outputs, `cells/`, the library entry point (A3), `scrust validate emptydrops` | R3 exact; every file identical to the direct runs' on T and P; the saved-output checks; the in-memory test in cargo test (tier T from committed fixtures); independent of `--threads` |
+| M31 | `--cluster` (and `--cluster-export`) through C3h, with `percent.mt` and `--mt-genes`; option A if chosen | the clustering's checks on T and P in both profiles; the peak the larger of the two steps' |
+| M32 | Full panel and documentation: the 30 runs with `--cluster` (sbatch arrays, production profile, on the CPU type of each job); the benchmark (A7 step 6) and the guide (A7 step 7: `docs/guide/emptydrops.md`, the chaining page, where SoupX and decontX read `cells/`, and the schematics; `check_docs.py` on fresh runs) | all 30 identical (cells, counts, features; the clustering as K12); the rows and findings in `docs/benchmarks.md`; every file, column, option and example the guide names checked |
+
+Dependencies:
+- M28 and M29 need only M27;
+- M30 needs M28 and M29;
+- M31 needs M30;
+- M32 needs M31.
+
+As in Steps 1–3, the parts that use no BLAS are checked on R's own inputs first. In Step 4 that is all of emptyDrops.
+
+**What belongs in Step 4, and what can follow:**
+- **In Step 4:** M27–M32. Step 4 is complete when M30, M31 and M32 are met.
+- **Can follow:**
+  - the other `emptyDrops` arguments (`test.ambient`, `ignore`, `retain`, `by.rank`, `known.empty`, a finite `alpha` with its estimate and Boost's gamma draws);
+  - `emptyDropsCellRanger`;
+  - `ambientProfileBimodal`;
+  - reading Cell Ranger's `.h5`.
+
+### E7. Risks and mitigations
+
+- **The Monte Carlo's draws.** Boost's `uniform_int` and `uniform_01` reject some engine outputs. One wrong count of engine calls shifts every later draw in that iteration.
+  - Mitigation: the harness's per-iteration dumps (R3), R0's vectors over the gene counts that occur, and a statement-by-statement port of Boost 1.90's code.
+- **The alias table's construction.** Boost builds it in double from the normalised weights, with the order of its small and large lists. A last-bit difference changes which gene a draw picks.
+  - Mitigation: the harness dumps the table, and R0 checks it.
+- **Ties at `lower_bound`.** `curp` is compared with `LogProb` values that were computed by another route: R's long-double sum against the C++ running sum in double. The comparison is reproduced, not recomputed.
+  - Mitigation: R2 exact first. The harness records which position each iteration hits.
+- **Cost.** Each iteration walks up to the largest tested total, one molecule at a time: 10,000 times the largest droplet's count, which can be hundreds of thousands. This is the step's main cost in R as in Rust.
+  - Mitigation: the iterations are independent, so `--threads` divides them exactly.
+- **Memory:** raw matrices of up to 142 million entries and 3.3 million barcodes. R builds several copies (`round`, the subsets, the blocks).
+  - Mitigation: the port reads the matrix once and works on column views; amellifera is the memory benchmark.
+- **`colBlockApply`'s blocks and `nzwhich`'s order** decide the order of each column's long-double sum.
+  - Mitigation: M27's probe; R2 exact.
+- **The test reference** predates `9dbbf1e`, so its `features.tsv` differs in column 1.
+  - Mitigation: tier T is compared on the cells and counts, and on the features after `9dbbf1e`'s change. The rerun's 30 outputs are the full panel.
+- **Option A's normalisation** uses scuttle's code, already ported for scDblFinder (M20); its factors and values are exact there.
+
 ---
 
 ## Verification
@@ -1357,3 +1611,5 @@ M19 and M21 need only M18; M20 needs M19; M22 needs M18 and M19; M23 needs M20�
 - **Step 2 complete:** M11–M15 and M15b met, with M16 (the parameter grid) and M17 (the full panel) as confirmation, and the benchmark showing the memory and time gains over the direct R run of the chain.
 - **Part D:** check it against the sources (scDblFinder 1.24.10, xgboost 3.2.0.1, BiocSingular 1.26.1, scater 1.38.1, scuttle 1.20.0, irlba 2.4.1, BiocNeighbors 2.4.0 and assorthead 1.4.0), the workflow's `scdblfinder.R`, the probes of 2026-12-01 (`data/scdblfinder/probes/`) and the production logs.
 - **Step 3 complete:** M23, M24 and M26 met, with M25 (the full panel) as confirmation, and the benchmark showing the memory and time gains over the direct R run.
+- **Part E:** check it against the sources (DropletUtils 1.30.0, edgeR 4.8.2, dqrng 0.3.2, BH 1.90.0-1, beachmat 2.26.0, scuttle 1.20.0), DropletUtils' conda recipe (its host requirements), the workflow's `emptydrops.R` at `9dbbf1e`, and the rerun's 30 outputs of 2026-12-03.
+- **Step 4 complete:** M30, M31 and M32 met: every stage exact, the full panel identical, and the benchmark showing the memory and time gains over the direct R run.
