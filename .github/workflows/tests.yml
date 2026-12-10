@@ -54,7 +54,8 @@ jobs:
           key: conda-pkgs-${{ hashFiles('envs/rust-dev.linux-64.pin.txt') }}
 
       # A pinned release from GitHub, checked against its SHA-256: micro.mamba.pm's "latest" endpoint
-      # returned HTTP 500 on 2026-12-10 and failed main's run before any test.
+      # returned HTTP 500 on 2026-12-10 and failed main's run before any test. (Rocky 8's curl 7.61 has no
+      # --retry-all-errors.)
       - name: Install micromamba
         shell: bash
         env:
@@ -62,7 +63,7 @@ jobs:
           MICROMAMBA_SHA256: 701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd
         run: |
           mkdir -p /opt/micromamba/bin
-          curl -fsSL --retry 5 --retry-all-errors -o /opt/micromamba/bin/micromamba \
+          curl -fsSL --retry 5 --retry-connrefused -o /opt/micromamba/bin/micromamba \
             "https://github.com/mamba-org/micromamba-releases/releases/download/$MICROMAMBA_VERSION/micromamba-linux-64"
           echo "$MICROMAMBA_SHA256  /opt/micromamba/bin/micromamba" | sha256sum -c -
           chmod +x /opt/micromamba/bin/micromamba
