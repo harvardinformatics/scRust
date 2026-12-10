@@ -41,7 +41,7 @@ jobs:
       run:
         shell: bash -leo pipefail {0}
     steps:
-      - name: System packages (git for the checkout, bzip2 and tar for the conda packages, gdb for crashes)
+      - name: System packages (git for the checkout, bzip2 and tar, gdb for crashes)
         shell: bash
         run: dnf -y -q install git tar bzip2 which findutils gdb && ldd --version | sed -n 1p
 
