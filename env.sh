@@ -11,7 +11,12 @@
 # - pins OpenBLAS's kernel and threads, for R and Rust alike. OPENBLAS_CORETYPE defaults to
 #   Haswell, the "portable" reference profile; set it before sourcing to choose another kernel.
 #   OPENBLAS_CORETYPE=auto unsets it, so OpenBLAS detects the CPU: the "production" profile,
-#   run on Sapphire Rapids nodes. OPENBLAS_NUM_THREADS is always 1;
+#   run on Sapphire Rapids nodes. OPENBLAS_NUM_THREADS is always 1. With the Haswell kernel,
+#   OPENBLAS_L2_SIZE=256 (KiB, Haswell's L2): OpenBLAS 0.3.34 (kernel/setparam-ref.c) raises the
+#   Haswell table's dgemm blocking from 256 to 512 on AMD CPUs with AVX-512 and a 1 MiB L2 (Zen 4
+#   and 5), which the Haswell dgemm kernel's stack buffer cannot hold: it overwrites its own return
+#   address (SIGSEGV), and the larger blocking changes the products' bits. The variable only feeds
+#   that check, so on Intel CPUs it changes nothing;
 # - keeps user-level libraries out of R, Perl and Python: unsets R_LIBS_USER, R_LIBS_SITE, R_LIBS
 #   and PERL5LIB, and sets PYTHONNOUSERSITE=1.
 
@@ -53,6 +58,9 @@ _scrust_env_setup() {
         auto) unset OPENBLAS_CORETYPE ;;
         *) export OPENBLAS_CORETYPE ;;
     esac
+    if [ "${OPENBLAS_CORETYPE:-}" = Haswell ]; then
+        export OPENBLAS_L2_SIZE=256
+    fi
     export OPENBLAS_NUM_THREADS=1
 
     export PYTHONNOUSERSITE=1
