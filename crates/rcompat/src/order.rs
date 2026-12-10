@@ -51,6 +51,18 @@ pub fn order_int(x: &[i32], decreasing: bool) -> Vec<usize> {
     idx
 }
 
+/// The permutation `order(a, b)` (increasing, `na.last = TRUE`), 0-based: by the integers `a`
+/// (`NA_integer_` last), ties broken by the doubles `b` (as [`order`]: `-0 == 0`, NA and NaN last),
+/// remaining ties by index. R's radix order with two keys is this stable lexicographic order
+/// (emptyDrops' `order(totals, probs)`, docs/PLAN.md E1 step 5).
+pub fn order_int_f64(a: &[i32], b: &[f64]) -> Vec<usize> {
+    assert_eq!(a.len(), b.len(), "order(a, b): argument lengths differ");
+    let ka = |v: i32| -> (bool, i64) { if v == NA_INTEGER { (true, 0) } else { (false, v as i64) } };
+    let mut idx: Vec<usize> = (0..a.len()).collect();
+    idx.sort_by_key(|&i| (ka(a[i]), twiddle(b[i]))); // stable
+    idx
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,5 +73,6 @@ mod tests {
         assert_eq!(order(&x, false), vec![4, 5, 1, 6, 0, 2, 3]);
         assert_eq!(order(&x, true), vec![0, 2, 1, 6, 4, 5, 3]);
         assert_eq!(order_int(&[3, NA_INTEGER, 1, 3], true), vec![0, 3, 2, 1]);
+        assert_eq!(order_int_f64(&[2, 1, 2, NA_INTEGER, 1], &[0.5, f64::NAN, -0.0, 0.0, 0.25]), vec![4, 1, 2, 0, 3]);
     }
 }

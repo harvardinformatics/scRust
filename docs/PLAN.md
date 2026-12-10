@@ -1384,21 +1384,21 @@ is.cell <- !is.na(dropletutils_out$FDR) & dropletutils_out$FDR < 0.001
    - `LogProb = obs.P + rest.P`.
    - M27 checks the block layout of `colBlockApply` on a `dgCMatrix` and the order of `nzwhich`.
 5. **The Monte Carlo p-values** (`.permute_counter`, C++ `montecarlo_pval`):
-   - **Ordering:** `o = order(totals, probs)` over the tested droplets; `rle` of the sorted totals.
+   - **Ordering:** `o = order(totals, probs)` over the tested droplets, where `probs` is `obs.P`, the data part of the log-probability alone (`.permute_counter(totals = obs.totals, probs = obs.P, ...)`; M28 found this, the text said `LogProb` while planning). Within a run of equal totals `rest.P` is the same, so the order is `LogProb`'s too, but the values compared below are `obs.P`'s. Then `rle` of the sorted totals.
    - **Seeds:** with one worker, `generateSeedVectors(10000, nwords = 2)` (dqrng) draws two 32-bit words per iteration from R's stream. Each word is `R_unif_index(2^32)` with `sample.kind = "Rejection"`: `rbits(32)` takes three uniforms, so the seeds take 60,000 uniforms in all. Iteration *i* gets seed vector *i* and stream *i* (1-based).
    - **Each iteration:**
      - a fresh `pcg32(convert_seed<uint64_t>(seed), stream)`, from dqrng's `pcg_random.hpp`;
      - a `boost::random::discrete_distribution<>` over the ambient proportions: Walker's alias table, built in double from the weights normalised by their mean;
      - each draw takes `uniform_int_distribution<int>(0, ngenes − 1)` and then a `uniform_01<double>`, both from Boost on the 32-bit engine;
      - the walk draws one molecule at a time up to each run's total, accumulating in double, in two steps, `curp += logprob[chosen]` and then `curp -= std::log(++count[chosen])`, where `logprob` is `std::log` of each ambient proportion, computed once before the iterations (glibc's `log`; M27 read this from `montecarlo_pval.cpp`: two roundings per molecule, not one);
-     - at each run's total, `std::lower_bound` over that run's sorted `LogProb` values finds the first one ≥ `curp`, and that position's count is incremented;
+     - at each run's total, `std::lower_bound` over that run's sorted `obs.P` values finds the first one ≥ `curp`, and that position's count is incremented (`curp` too leaves out the multinomial coefficient);
      - after all iterations, the counts are accumulated within each run.
    - **Result:** `n.above` in the original order, `PValue = (n.above + 1)/10001`, `Limited = n.above == 0`.
    - **No BLAS anywhere,** and each iteration depends only on its own seed and stream. The result is therefore the same for any split of the iterations across workers: R's `per.core` split keeps iteration *i* on seed *i* and stream *i*.
 6. **The knee** (`barcodeRanks(m, lower = 100)`; `exclude.from = 50, window = 1, gradient.threshold = −1`):
    - totals ranked in decreasing order; the mid-rank of each run of equal totals;
    - the runs with total > 100 and mid-rank > 50, on `log10`;
-   - a window of length 1 slid along the curve, with linear interpolation (`findInterval(left.open = TRUE)`);
+   - a window of length 1 slid along the curve, with linear interpolation (`findInterval(left.open = TRUE, checkNA = FALSE)`; `checkNA` has no effect in R 4.5.3, whose C code tests the argument's SEXP pointer rather than its value, so an NA target would give NA either way: M28);
    - the knee is the window with the smallest gap whose midpoint lies above its chord, before the first elbow; it is `10^y` (`R_pow`). The inflection is computed too.
    - Version 1.30.0 uses this window algorithm, not the smoothing spline of older versions.
 7. **Retain and FDR:**
@@ -1444,7 +1444,7 @@ The stream after `emptyDrops` reaches nothing, because SCTransform resets it, bu
 
 **Reused:**
 - `scio`: the 10x reader (Cell Ranger v3 layout, gzipped), `Counts` in and `Counts` (the called cells, `Counts::keep_cells`) out, the 10x writer, the manifest;
-- `rcompat`: the RNG and `R_unif_index`, `order` (several keys, R's radix order), `lgammafn`, R's long-double `sum`, `R_pow`, glibc's `log`, `log10` and `exp`;
+- `rcompat`: the RNG and `R_unif_index`, `order` (R's radix order; one key until M28, which adds `order` by an integer and a double key for `order(totals, probs)`), `lgammafn`, R's long-double `sum`, `R_pow`, glibc's `log`, `log10` and `exp`;
 - `cluster`: the chain's entry point (C3h), for the downstream clustering (`--cluster`), with `percent.mt` (C3j);
 - `scdblfinder::processing`: scuttle's `librarySizeFactors` and `normalizeCounts` (M20), for `logNormCounts`, if the user chooses to reproduce the RNA `data` layer (below).
 
@@ -1514,7 +1514,7 @@ scrust emptydrops --raw <10x raw dir> --out <dir> [--lower 100] [--niters 10000]
   - `n.above`;
   - the knee's windows;
   - `.Random.seed` after `generateSeedVectors`.
-- A C++ harness, built from DropletUtils' and dqrng's sources with BH 1.90's headers and the env's compiler and flags, as D3's xgboost harness was. It dumps, per iteration, the PCG32 outputs, the alias table, each draw, and `curp` at each run. It runs on R's own inputs (the ambient proportions, the runs and `LogProb`), for the Monte Carlo's teacher-forced check.
+- A C++ harness, built from DropletUtils' and dqrng's sources with BH 1.90's headers and the env's compiler and flags, as D3's xgboost harness was. It dumps, per iteration, the PCG32 outputs, the alias table, each draw, and `curp` at each run. It runs on R's own inputs (the ambient proportions, the runs and the sorted `obs.P`), for the Monte Carlo's teacher-forced check.
 
 **Tier T:** the workflow's test raw matrix (`testdata/raw_feature_bc_matrix/`: 2,000 features, 20,000 barcodes, 71,578 entries). The test reference called 267 cells, the cells tiers T of Parts B–D start from.
 
@@ -1570,6 +1570,8 @@ R0–R5 involve no BLAS, so they are exact on any machine, end to end. Only the 
 
 **Status (2026-12-10): M27 met** ([docs/validation/emptydrops.md](validation/emptydrops.md), M27): P1 holds (514 of 514 functions); one column-major block; no output and exactly 60,000 uniforms on every run; the 21 runs on T and P (direct in both profiles with the chain, instrumented in one) reproduce the saved cells and counts byte for byte; emptyDrops' files are identical under both kernels; the harness reproduces R's `n.above` on all 7; the 30 saved objects and tier T's are exported; the production runs reproduce the saved objects, chain included.
 
+**Status (2026-12-10): M28 met** ([docs/validation/emptydrops.md](validation/emptydrops.md), M28): `rcompat` has dqrng's `generateSeedVectors` and `convert_seed`, `pcg32`, Boost 1.90's `uniform_int`, `uniform_01` and alias table, `p.adjust("BH")`, `findInterval`, `rle` and the two-key `order`, each exact against R's or the headers' own vectors, with every engine's call count; on M27's seven instrumented runs they reproduce R's seeds and stream, each alias table, the traced iterations' engine outputs and chosen genes, and the order and runs `montecarlo_pval` is given. The Monte Carlo compares `curp` with `obs.P`, not `LogProb` (E1 corrected).
+
 Dependencies:
 - M28 and M29 need only M27;
 - M30 needs M28 and M29;
@@ -1592,7 +1594,7 @@ As in Steps 1–3, the parts that use no BLAS are checked on R's own inputs firs
   - Mitigation: the harness's per-iteration dumps (R3), R0's vectors over the gene counts that occur, and a statement-by-statement port of Boost 1.90's code.
 - **The alias table's construction.** Boost builds it in double from the normalised weights, with the order of its small and large lists. A last-bit difference changes which gene a draw picks.
   - Mitigation: the harness dumps the table, and R0 checks it.
-- **Ties at `lower_bound`.** `curp` is compared with `LogProb` values that were computed by another route: R's long-double sum against the C++ running sum in double. The comparison is reproduced, not recomputed.
+- **Ties at `lower_bound`.** `curp` is compared with `obs.P` values that were computed by another route: R's long-double sum against the C++ running sum in double. The comparison is reproduced, not recomputed.
   - Mitigation: R2 exact first. The harness records which position each iteration hits.
 - **Cost.** Each iteration walks up to the largest tested total, one molecule at a time: 10,000 times the largest droplet's count, which can be hundreds of thousands. This is the step's main cost in R as in Rust.
   - Mitigation: the iterations are independent, so `--threads` divides them exactly.

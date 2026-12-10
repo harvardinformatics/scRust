@@ -1446,3 +1446,22 @@ runs = 21
 criterion = "identical"
 objects = 7
 profile = "production"
+
+# R0 primitives (E5; milestone M28): rcompat's additions for emptyDrops, every value bit for bit and every
+# engine's call count, against R 4.5.3 with dqrng 0.3.2 (validation/R/r0_vectors.R) and against the
+# headers DropletUtils 1.30.0 was compiled against, dqrng 0.3.2's pcg32 and convert_seed and BH 1.90.0-1's
+# Boost.Random, built with the R env's compiler and Makeconf flags (validation/cxx/r0_boost_vectors.cc):
+#   generateSeedVectors (R's stream through R_unif_index(2^32), and .Random.seed after), convert_seed,
+#     pcg32, uniform_int_distribution<int> (the panel's gene counts and every branch's edges, with the
+#     rejections), uniform_01<double>, discrete_distribution's alias table and draws;
+#   p.adjust("BH") (ties, NA and NaN, zeros, values above 1, Inf), findInterval (every flag, the
+#     ilo carried between x's on an unsorted vec, checkSorted's error; checkNA has no effect in
+#     R 4.5.3, NA x always gives NA), rle (integers and doubles, NA, -0), order(integer, double);
+# (crates/rcompat/tests/r0_vectors.rs) and on R's own runs, M27's seven instrumented runs and harness
+# (crates/rcompat/tests/r0_emptydrops.rs; data/, skipped without it): R's 10,000 seed vectors and
+# .Random.seed after them, each object's alias table (up to 63,536 genes), the engine outputs and chosen
+# genes of iterations 1, 2, 5,000 and 10,000, std::log of the proportions, order(totals, obs.P), the runs
+# and obs.P[o]. No BLAS: exact on any machine.
+[emptydrops.R0]
+criterion = "exact"
+objects = 7

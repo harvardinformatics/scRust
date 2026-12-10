@@ -12,6 +12,8 @@ Small fixtures committed to the repository, which `cargo test` checks on every c
 
 R 4.5.3's results for the `rcompat` crate (stage S0), made by [`validation/R/rcompat_vectors.R`](../../validation/R/rcompat_vectors.R) and checked by `crates/rcompat/tests/r_vectors.rs`. One tab-separated file per family (M1: `unif`, `random_seed`, `random_seed_after`, `sample`, `rnorm`, `qnorm`, `round`, `pow`, `seq_by`, `seq_len`, `order`, `summary`, `format`; M3: `strtod` (`as.numeric()` of strings, R's own parser, including strings it does not round correctly), `fft`, `dnorm`, `approx`); lines starting with `#` name the columns. Doubles are written as their IEEE-754 bit patterns (16 hex digits), so the comparison is bitwise; lists are comma-separated, `-` for an empty one.
 
+emptyDrops' primitives (milestone M28, stage R0) add the `r0_*.tsv` files: from [`validation/R/r0_vectors.R`](../../validation/R/r0_vectors.R) (`r0_seed_vectors`, `r0_p_adjust`, `r0_find_interval`, `r0_rle`, `r0_order2`) and from [`validation/cxx/r0_boost_vectors.sh`](../../validation/cxx/r0_boost_vectors.sh), built from the installed dqrng and BH headers (`r0_convert_seed`, `r0_pcg32`, `r0_uniform_int`, `r0_uniform_01`, `r0_alias`, with each engine's call count), checked by `crates/rcompat/tests/r0_vectors.rs`.
+
 ## doubletfinder/
 
 The five tier-T objects (the workflow's test data, plan B4), one directory each: `soupx_tenx_test`, `soupx_emptydrops_test`, `decontx_raw_tenx_test`, `decontx_raw_emptydrops_test`, `cellbender_fromraw_test`. Each is a copy of files under `data/doubletfinder/<object>/` (milestone M2; recipes and checks in [`docs/validation/doubletfinder_m2.md`](../../docs/validation/doubletfinder_m2.md)), made in the portable profile:

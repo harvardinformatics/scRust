@@ -42,7 +42,13 @@
 //!   [`exponential`] (`exp_rand`, `rexp`), [`poisson`] (`rpois`, with the state R keeps between calls),
 //!   [`binom`] and [`toms708`] (`pbinom` through `pbeta` and TOMS 708's `bratio`), and [`cxx`]
 //!   (libstdc++'s `std::mt19937`, `generate_canonical`, `bernoulli_distribution`, and `fixed` output of
-//!   doubles, as the installed xgboost uses them).
+//!   doubles, as the installed xgboost uses them);
+//! - emptyDrops' primitives (M28; R0 in `crates/rcompat/tests/r0_vectors.rs` and `r0_emptydrops.rs`, vectors
+//!   from `validation/R/r0_vectors.R` and `validation/cxx/r0_boost_vectors.cc`): [`dqrng`]
+//!   (`generateSeedVectors` and `convert_seed`), [`pcg`] (dqrng's `pcg32`), [`boost`] (Boost.Random 1.90's
+//!   `uniform_int_distribution`, `uniform_01` and `discrete_distribution`'s alias table), [`padjust`]
+//!   (`p.adjust("BH")`), [`findinterval`] (`findInterval`), [`rle`], and [`order::order_int_f64`] (`order` by
+//!   an integer and a double key).
 //!
 //! Indices are 0-based throughout (R's minus one). Functions that call the C math library ([`libm`])
 //! use the system glibc, as R does.
@@ -51,11 +57,14 @@ pub mod approx;
 pub mod arith;
 pub mod bandwidth;
 pub mod binom;
+pub mod boost;
 pub mod blas;
 pub mod cxx;
 pub mod density;
+pub mod dqrng;
 pub mod exponential;
 pub mod fft;
+pub mod findinterval;
 pub mod format;
 pub mod gamma;
 pub mod ldouble;
@@ -66,10 +75,13 @@ pub mod nbinom;
 pub mod normal;
 pub mod optimize;
 pub mod order;
+pub mod padjust;
+pub mod pcg;
 pub mod poisson;
 pub mod port;
 mod powl10;
 pub mod quantile;
+pub mod rle;
 pub mod rng;
 pub mod sample;
 pub mod smooth;

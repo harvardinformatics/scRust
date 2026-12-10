@@ -41,7 +41,7 @@ It ran in the production R env (R 4.5.3, DropletUtils 1.30.0, edgeR 4.8.2, dqrng
 - the totals, the dropped genes, the empty droplets and the ambient profile;
 - Good–Turing's internals and proportions, before and after `.safe_good_turing`;
 - the blocks, `obs.P` and `rest.P`;
-- the order, the runs, the sorted `LogProb`, the seeds, the streams, `.Random.seed` after the seeds, and `montecarlo_pval`'s counts and `n.above`;
+- the order, the runs, the sorted `obs.P` (written "`LogProb`" here at first; M28 corrected it: `.permute_counter` sorts and compares `obs.P`), the seeds, the streams, `.Random.seed` after the seeds, and `montecarlo_pval`'s counts and `n.above`;
 - the knee's curve, its window ends and midpoints;
 - the p-values handed to BH.
 
@@ -62,7 +62,7 @@ The numbers are identical in both profiles and in the instrumented runs. Every c
 ### The Monte Carlo harness
 
 [`validation/emptydrops_harness/`](../../validation/emptydrops_harness/) runs DropletUtils' `montecarlo_pval`, statement for statement, on R's own dumped inputs. Only the Rcpp vectors are replaced by `std::vector`:
-- the inputs are the runs, the sorted `LogProb`, the ambient proportions, and the seeds and streams;
+- the inputs are the runs, the sorted `obs.P`, the ambient proportions, and the seeds and streams;
 - the RNG is dqrng 0.3.2's `pcg32` and `convert_seed`;
 - the sampler is BH 1.90's `discrete_distribution`;
 - it is built with the R env's compiler (conda-forge GCC 16.2.0) and Makeconf's flags (`-O2 -march=nocona -mtune=haswell`, C++17), as `R CMD INSTALL` builds the package.
@@ -108,3 +108,66 @@ R's own call and the whole direct run, against the workflow's job (sacct, the re
 | ghirsutum2 | 163 | 560 | 16.6 | 00:06:37 | 14.6 |
 
 Without the chain, the instrumented runs peak at 0.9–15.5 GiB. Amellifera, with the most entries, is the highest.
+
+## M28: rcompat's primitives (R0)
+
+M28 adds to `rcompat` the primitives the port needs beyond Steps 1–3 (PLAN E3, E5). Each one is translated statement for statement from the code R's run executes, and checked bit for bit, with each engine's call count, against vectors from that code. No BLAS is involved, so the criterion is exact on any machine (`[emptydrops.R0]`). The user's go-ahead for M28 was given on 2026-12-10.
+
+| Module | What it ports | Source |
+|---|---|---|
+| `dqrng` | `generateSeedVectors`, `R_random_u32`, `R_random_int`; `convert_seed<uint64_t>` for `int` words | dqrng 0.3.2 |
+| `pcg` | `pcg32` (`setseq_xsh_rr_64_32`: the constructor with a stream, `bump`, the output of the state before each step, XSH RR) | dqrng 0.3.2's `pcg_random.hpp` |
+| `boost` | `uniform_int_distribution<int>` (`generate_uniform_int` with `add` and `subtract`), `uniform_01<double>`, `discrete_distribution`'s alias table and draw | BH 1.90.0-1 |
+| `padjust` | `p.adjust(p, "BH")`, with `cummin` and `n` counted after the NAs are dropped | R 4.5.3 |
+| `findinterval` | `findInterval` (`findInterval2`, `ilo` carried between `x`'s) | R 4.5.3 |
+| `rle` | `rle` of integers and doubles | R 4.5.3 |
+| `order::order_int_f64` | `order(a, b)` by an integer and a double key (radix: stable, `-0 == 0`, NA last) | R 4.5.3 |
+
+### Vectors
+
+Both generators read no `.rds` and use no BLAS; each took seconds on a login node. The fixtures are in `tests/fixtures/rcompat/` (1.27 MB) and the test is [`crates/rcompat/tests/r0_vectors.rs`](../../crates/rcompat/tests/r0_vectors.rs).
+
+- **R** ([`validation/R/r0_vectors.R`](../../validation/R/r0_vectors.R); R 4.5.3, dqrng 0.3.2):
+  - `generateSeedVectors` after `set.seed`, 8 cases. Among them is the workflow's `set.seed(12345)` with 10,000 seeds of 2 words. Each case also has `.Random.seed` after the call and the next three uniforms.
+  - `p.adjust(.., "BH")`, 16 cases: ties, NA and NaN, all NA, zeros, values above 1, `Inf`, negative values, tiny values, and an emptyDrops-like case of `(n.above + 1)/10001` with zeros and NA.
+  - `findInterval`, 100 cases: six vectors under all 16 settings of `rightmost.closed`, `all.inside`, `left.open` and `checkNA`, with `x` in random order; an unsorted `vec` without the check; the check's errors.
+  - `rle`, 10 cases: integers and doubles, with NA, NaN and `-0`.
+  - `order(a, b)`, 5 cases: ties, NA and NaN in either key.
+- **C++** ([`validation/cxx/r0_boost_vectors.sh`](../../validation/cxx/r0_boost_vectors.sh)): built as `R CMD INSTALL` built DropletUtils, against the installed dqrng and BH headers (checked identical to the tarballs), with the R env's GCC 16.2.0 and Makeconf's flags.
+  - `convert_seed`, 13 cases, including its out-of-range errors.
+  - `pcg32`: 1,000 outputs for each of 10 seed and stream pairs, including negative streams (sign-extended) and empty, one- and two-word seeds.
+  - `uniform_int`: 1,000 draws for each of 21 ranges. The ranges include the gene counts of tiers T and P (1,104 to 63,536), the empty range, the engine's own range, and ranges where half the outputs are rejected.
+  - `uniform_01`, 1,000 draws for each of the 10 engines.
+  - The alias table for 15 weight vectors: empty, one weight, equal weights, `1/7`s, tiny, zeros, all zero, a sum that overflows, random ones, a Good–Turing-like profile and one dominant weight. Each table is followed by 2,000 draws.
+
+All 10 suites hold, bit for bit and engine call for engine call.
+
+### On R's own runs
+
+[`crates/rcompat/tests/r0_emptydrops.rs`](../../crates/rcompat/tests/r0_emptydrops.rs) checks the same functions on M27's seven instrumented runs and harness outputs (`data/emptydrops/<object>/runs/instrumented-portable-c1/`; skipped without `data/`, as in CI):
+- `set.seed(12345)` then `generateSeedVectors(10000, 2)` gives R's seeds (`r3_seeds`) and R's `.Random.seed` after them; the streams are 1 to 10,000;
+- `discrete_distribution` over R's ambient proportions gives the harness's alias table;
+- `std::log` (glibc) of the proportions gives the harness's `logprob`;
+- in iterations 1, 2, 5,000 and 10,000, `pcg32` from R's seed and stream gives the harness's engine outputs, and the sampler its chosen genes, with the iteration's engine calls and draws;
+- `order(totals, obs.P)` over the tested barcodes gives R's order; `rle` of the sorted totals gives R's runs; `obs.P[o]` gives `montecarlo_pval`'s `prob`.
+
+| object | genes | tested | runs | result |
+|---|---|---|---|---|
+| test | 1,104 | 277 | 245 | identical |
+| SRR18256555 | 20,703 | 19,386 | 2,519 | identical |
+| sc109 | 31,974 | 93,711 | 5,966 | identical |
+| 10xmousebrain | 25,156 | 51,599 | 10,001 | identical |
+| sscovelli | 22,800 | 79,989 | 10,909 | identical |
+| amellifera | 12,017 | 93,357 | 16,507 | identical |
+| ghirsutum2 | 63,536 | 59,854 | 5,309 | identical |
+
+### Findings
+
+- **The Monte Carlo compares `obs.P`, not `LogProb`.** `.permute_counter` is called with `probs = obs.P`, the data part of the log-probability. `montecarlo_pval`'s `curp` likewise leaves out the multinomial coefficient. Within a run of equal totals `rest.P` is constant, so the order is the same either way, but the values compared are `obs.P`'s. PLAN E1, E4 and E7 and M27's text above said `LogProb`; they now say `obs.P`. M27's harness was given the right values (`r3_prob_sorted` is `obs.P[o]`), so its results stand.
+- **`findInterval`'s `checkNA` has no effect in R 4.5.3.** `do_findinterval` tests `if (chkNA)` on the argument's SEXP, a pointer that is never NULL, not on its value. So an NA or NaN `x` gives NA even with `checkNA = FALSE`, which is how `.interpolate_on_curve` calls it. The vectors show this, and the port does the same.
+- **`rcompat` had only one-key `order`.** PLAN E3 listed `order` with several keys as already there. M28 adds `order(integer, double)` for `order(totals, probs)`.
+- **On a 32-bit engine, Boost's samplers reach few branches.** `uniform_01` never redraws: the output times 2^-32 is always below 1. `uniform_int` uses only three branches: an empty range, the engine's own range, and the bucketing loop. Over the panel's gene counts that loop rejects rarely (6 times in tier T's 27.2 million draws, M27). The vectors force rejections with wide ranges.
+
+### Tests
+
+`cargo test --workspace` in debug and release (`validation/slurm/m28_cargo_tests.sbatch`, the portable profile): job 1183121 on an Intel Xeon Platinum 8268 node, kernel Haswell. Both profiles: 367 passed, 0 failed, 3 ignored (the same 3 as before M28, run on compute nodes), 62 suites, no warnings. `r0_vectors` (10 tests) and `r0_emptydrops` (the 7 objects) are among them. Records: `data/emptydrops/m28/cargo_tests/1183121/` in the manifest (`milestone = "M28"`, [`validation/python/m28_manifest.py`](../../validation/python/m28_manifest.py)).
