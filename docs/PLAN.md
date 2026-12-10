@@ -1462,7 +1462,7 @@ scrust emptydrops --raw <10x raw dir> --out <dir> [--lower 100] [--niters 10000]
                   [--cluster] [--cluster-preset workflow] [--cluster-params <file.toml>] [--cluster-export]
                   [--sample <id>] [--mt-genes <file>]
 ```
-- `--fdr` is the workflow's cut, which is not part of `emptyDrops`.
+- `--fdr` sets the FDR cut (`FDR < --fdr`, untested barcodes never called). The cut is the workflow's, not part of `emptyDrops`. Its default, 0.001, is the cut of the workflow's rerun of 2026-12-03 (since pipeline `665b78d`), as the user asked on 2026-12-10. The per-barcode table does not depend on it: only `cells/`, the clustering and the summary's counts do, and `summary.json` records it.
 - The other `emptyDrops` arguments that the workflow leaves at their defaults (`retain`, `test.ambient`, `ignore`, `alpha`, `by.rank`, `known.empty`, `barcode.args`) are out of Step 4 (E6, "Can follow"). The parameters' file records them at their defaults.
 - `--threads` splits the Monte Carlo's iterations (and the log-probabilities' columns) without changing any output.
 - `--cluster` hands the called cells from memory to the chain, as `scrust doubletfinder --recluster` hands on the singlets, into `cells_clusters/`, which is what `scrust cluster --counts <out>/cells` writes. `--sample` and `--mt-genes` are as the workflow's script takes them.
@@ -1488,9 +1488,9 @@ scrust emptydrops --raw <10x raw dir> --out <dir> [--lower 100] [--niters 10000]
 - `cells/` (A3): the called cells' counts as a new 10x directory, from the raw counts exactly as stored, with the input's feature lines. This is the workflow's `<sample>_emptydrops_filtered_matrix/`, and SoupX and decontX read it on the emptyDrops arms;
 - with `--cluster`, `cells_clusters/`: what `scrust cluster --counts <out>/cells` writes, a nested output (C3f, C3h). The workflow's `nclusters.txt` and `cluster_ids.txt` are its levels.
 
-**The user's decision (open): the saved object's own normalisation.** The `.rds` holds two things the chain's export does not: scuttle's `logcounts` as the RNA `data` layer, and the metadata `sizeFactor`, `Sample`, `Barcode`, `nCount_originalexp` and `nFeature_originalexp`. The loaders do not rebuild them (C3g). Nothing downstream in the workflow reads them: SoupX and decontX read the counts and the clusters. Two options:
-- **A (recommended):** with `--cluster-export`, write `logcounts` as normalised data (its own role, never 10x counts; A3, C3f) and the five columns in the metadata, and teach the loaders to put them in the RNA `data` layer and the metadata. This keeps "every output of the original" for the object as a whole. It is a new role and new loader behaviour, not a schema change.
-- **B:** leave them out, as C3g leaves out the other steps' metadata columns, and say so in the guide.
+**The saved object's own normalisation: option A, the user's decision of 2026-12-10.** The `.rds` holds two things the chain's export does not: scuttle's `logcounts` as the RNA `data` layer, and the metadata `sizeFactor`, `Sample`, `Barcode`, `nCount_originalexp` and `nFeature_originalexp`. Until now the loaders did not rebuild them (C3g). Nothing downstream in the workflow reads them: SoupX and decontX read the counts and the clusters. Two options were weighed, and the user chose A:
+- **A (chosen):** with `--cluster-export`, write `logcounts` as normalised data (its own role, never 10x counts; A3, C3f) and the five columns in the metadata, and teach the loaders to put them in the RNA `data` layer and the metadata. This keeps "every output of the original" for the object as a whole. It is a new role and new loader behaviour, not a schema change.
+- **B (not chosen):** leave them out, as C3g leaves out the other steps' metadata columns, and say so in the guide.
 
 **`scrust validate emptydrops`:** compares the stage dumps and outputs against R's (E5). emptyDrops has no BLAS, so every stage is exact on any kernel; only `--cluster` is kernel-gated (A5b).
 
@@ -1530,7 +1530,7 @@ scrust emptydrops --raw <10x raw dir> --out <dir> [--lower 100] [--niters 10000]
 **Full panel:** the 30 outputs of the rerun:
 - the called barcodes and their counts against `_filtered_matrix/`, and the `features.tsv` lines;
 - with `--cluster`, the saved objects' labels, levels, silhouette widths and purities, as K12's checks (C5) and M24 compare them;
-- under option A (E3), the `sizeFactor` column and the RNA `data` layer.
+- the `sizeFactor` column and the RNA `data` layer (option A, E3).
 R is not re-run for the panel.
 
 **The floor.** emptyDrops itself has no BLAS. M27 checks this by running T and P under both profiles' kernels and comparing the files. Only the chain after it depends on the kernel, and Part C's floor covers that.
@@ -1544,11 +1544,11 @@ R is not re-run for the panel.
 | R2 log-probabilities | `obs.P`, `rest.P`, `LogProb` for every tested droplet | exact |
 | R3 Monte Carlo | the seeds and `.Random.seed` after them; per iteration (harness) the draws and `curp`; `n.above` for every tested droplet; `PValue`, `Limited` | exact (teacher-forced on R's inputs, and end to end) |
 | R4 knee | the knee and the inflection; `retain` | exact |
-| R5 calls | `FDR` for every barcode; the cells | exact |
+| R5 calls | `FDR` for every barcode; the cells at the default `--fdr` and at another cut (0.01, the workflow's cut before `665b78d`) | exact |
 | Outputs | `emptydrops.tsv.gz`, `ambient.tsv` and `summary.json` against the direct runs' files | identical on any kernel |
 | Saved outputs (T, P and the panel) | the called barcodes, their counts and `features.tsv` against the saved `_filtered_matrix/` | identical |
 | Clustering | `--cluster` against the saved objects (K12's checks) and against the two commands run one after the other | as K12 |
-| Saved normalisation (option A) | `sizeFactor` and the RNA `data` layer against the saved objects | exact |
+| Saved normalisation (option A, E3) | `sizeFactor` and the RNA `data` layer against the saved objects | exact |
 | In memory | the library's output written, against the command's files; `--cluster` against the two-command route | byte-identical |
 | Threads | outputs at 1 and many `--threads` | byte-identical |
 | Performance | peak RSS and time against the direct R run of the call and the workflow's job | lower memory and time |
@@ -1563,7 +1563,7 @@ R0–R5 involve no BLAS, so they are exact on any machine, end to end. Only the 
 | M28 | `rcompat` additions (R0) and their vectors | R0 exact |
 | M29 | The deterministic stages: totals, the ambient profile and Good–Turing, the log-probabilities, the knee, BH and the calls (given R's p-values) | R1, R2, R4, R5 exact on T and P |
 | M30 | The Monte Carlo (seeds, PCG32, the alias table, the walk), split across threads; `scrust emptydrops`, the outputs, `cells/`, the library entry point (A3), `scrust validate emptydrops` | R3 exact; every file identical to the direct runs' on T and P; the saved-output checks; the in-memory test in cargo test (tier T from committed fixtures); independent of `--threads` |
-| M31 | `--cluster` (and `--cluster-export`) through C3h, with `percent.mt` and `--mt-genes`; option A if chosen | the clustering's checks on T and P in both profiles; the peak the larger of the two steps' |
+| M31 | `--cluster` (and `--cluster-export`) through C3h, with `percent.mt` and `--mt-genes`; option A (E3): `logcounts`, `sizeFactor` and the other columns in the export, and the loaders' support for them (their tests through `m14_tests.sbatch`) | the clustering's checks on T and P in both profiles; the peak the larger of the two steps' |
 | M32 | Full panel and documentation: the 30 runs with `--cluster` (sbatch arrays, production profile, on the CPU type of each job); the benchmark (A7 step 6) and the guide (A7 step 7: `docs/guide/emptydrops.md`, the chaining page, where SoupX and decontX read `cells/`, and the schematics; `check_docs.py` on fresh runs) | all 30 identical (cells, counts, features; the clustering as K12); the rows and findings in `docs/benchmarks.md`; every file, column, option and example the guide names checked |
 
 Dependencies:
