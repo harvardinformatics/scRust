@@ -1352,7 +1352,7 @@ M19 and M21 need only M18; M20 needs M19; M22 needs M18 and M19; M23 needs M20�
 
 Step 4 ports DropletUtils 1.30.0's `emptyDrops`, as the workflow's `emptydrops.R` calls it, together with what that script does with the cells it calls. Part E was researched on 2026-12-10 (the user's words: "Yes, draft Part E"), as Parts C and D were before Steps 2 and 3. The code path below was read in the source tarballs; `third_party/fetch_sources.sh` now fetches DropletUtils 1.30.0, dqrng 0.3.2, edgeR 4.8.2, beachmat 2.26.0 and BH 1.90.0-1. DropletUtils' conda build (`r45ha27e39d_0`) was compiled against dqrng 0.3.2 and BH 1.90.0-1: its recipe's host requirements are the versions installed. No R was run while planning, and no probe was made. What reading could not settle is listed as M27's probes (E6). E1 and E2 record the code path, the first step of A7's cycle; milestones M27–M32 (E6) carry out the rest.
 
-**What "the original" is.** The workflow's call has been the same since the FDR cut was tightened from 0.01 to 0.001 (pipeline `665b78d`, 2026-10-14). The 30 outputs of the workflow's rerun of 2026-12-03 were made at `9dbbf1e` or later, the commit that writes the gene IDs in column 1 of `features.tsv`. Those 30 outputs are the full panel. `cteleta` is excluded in the workflow's config, so the 31 samples in the samplesheet give 30 outputs. The test reference (`testdata/results/emptydrops/`, 2026-11-06) predates `9dbbf1e`. Its `features.tsv` has the symbol in column 1, and its cells are the same call's.
+**What "the original" is.** The workflow's call has been the same since the FDR cut was tightened from 0.01 to 0.001 (pipeline `665b78d`, 2026-10-14). The 30 outputs of the workflow's rerun of 2026-12-03 were made at `9dbbf1e` or later, the commit that writes the gene IDs in column 1 of `features.tsv`. Those 30 outputs are the full panel. `cteleta` is excluded in the workflow's config, so the 31 samples in the samplesheet give 30 outputs. The test reference (`tests/reference_outputs/testdata/results/emptydrops/`): its `.rds` dates from 2026-11-06 (`320f428`), the same call; `9dbbf1e` itself refreshed its `_filtered_matrix/features.tsv.gz`, so its column 1 holds the gene IDs too (M27 found this; this paragraph said otherwise while planning).
 
 ### E1. Reference behaviour
 
@@ -1390,7 +1390,7 @@ is.cell <- !is.na(dropletutils_out$FDR) & dropletutils_out$FDR < 0.001
      - a fresh `pcg32(convert_seed<uint64_t>(seed), stream)`, from dqrng's `pcg_random.hpp`;
      - a `boost::random::discrete_distribution<>` over the ambient proportions: Walker's alias table, built in double from the weights normalised by their mean;
      - each draw takes `uniform_int_distribution<int>(0, ngenes − 1)` and then a `uniform_01<double>`, both from Boost on the 32-bit engine;
-     - the walk draws one molecule at a time up to each run's total, accumulating `curp += log(ambient[chosen]) − log(++count[chosen])` in double with glibc's `std::log`;
+     - the walk draws one molecule at a time up to each run's total, accumulating in double, in two steps, `curp += logprob[chosen]` and then `curp -= std::log(++count[chosen])`, where `logprob` is `std::log` of each ambient proportion, computed once before the iterations (glibc's `log`; M27 read this from `montecarlo_pval.cpp`: two roundings per molecule, not one);
      - at each run's total, `std::lower_bound` over that run's sorted `LogProb` values finds the first one ≥ `curp`, and that position's count is incremented;
      - after all iterations, the counts are accumulated within each run.
    - **Result:** `n.above` in the original order, `PValue = (n.above + 1)/10001`, `Limited = n.above == 0`.
@@ -1568,6 +1568,8 @@ R0–R5 involve no BLAS, so they are exact on any machine, end to end. Only the 
 | M31 | `--cluster` (and `--cluster-export`) through C3h, with `percent.mt` and `--mt-genes`; option A (E3): `logcounts`, `sizeFactor` and the other columns in the export, and the loaders' support for them (their tests through `m14_tests.sbatch`) | the clustering's checks on T and P in both profiles; the peak the larger of the two steps' |
 | M32 | Full panel and documentation: the 30 runs with `--cluster` (sbatch arrays, production profile, on the CPU type of each job); the benchmark (A7 step 6) and the guide (A7 step 7: `docs/guide/emptydrops.md`, the chaining page, where SoupX and decontX read `cells/`, and the schematics; `check_docs.py` on fresh runs) | all 30 identical (cells, counts, features; the clustering as K12); the rows and findings in `docs/benchmarks.md`; every file, column, option and example the guide names checked |
 
+**Status (2026-12-10): M27 met** ([docs/validation/emptydrops.md](validation/emptydrops.md), M27): P1 holds (514 of 514 functions); one column-major block; no output and exactly 60,000 uniforms on every run; the 21 runs on T and P (direct in both profiles with the chain, instrumented in one) reproduce the saved cells and counts byte for byte; emptyDrops' files are identical under both kernels; the harness reproduces R's `n.above` on all 7; the 30 saved objects and tier T's are exported; the production runs reproduce the saved objects, chain included.
+
 Dependencies:
 - M28 and M29 need only M27;
 - M30 needs M28 and M29;
@@ -1598,8 +1600,7 @@ As in Steps 1–3, the parts that use no BLAS are checked on R's own inputs firs
   - Mitigation: the port reads the matrix once and works on column views; amellifera is the memory benchmark.
 - **`colBlockApply`'s blocks and `nzwhich`'s order** decide the order of each column's long-double sum.
   - Mitigation: M27's probe; R2 exact.
-- **The test reference** predates `9dbbf1e`, so its `features.tsv` differs in column 1.
-  - Mitigation: tier T is compared on the cells and counts, and on the features after `9dbbf1e`'s change. The rerun's 30 outputs are the full panel.
+- **The test reference's `features.tsv`.** While planning it was thought to predate `9dbbf1e`; M27 found that `9dbbf1e` refreshed it, and tier T's direct runs reproduce all three files byte for byte. No mitigation is needed.
 - **Option A's normalisation** uses scuttle's code, already ported for scDblFinder (M20); its factors and values are exact there.
 
 ---
