@@ -50,7 +50,12 @@ BIOC=https://bioconductor.org/packages/3.22/bioc
 # package, which bundles xgboost's C++), and the packages on its code path: scuttle 1.20.0
 # (normalizeCounts), scater 1.38.1 (calculatePCA), BiocSingular 1.26.1 (runPCA through irlba) and
 # scran 1.38.1 (findMarkers, on scDblFinder's cluster paths only). Milestone M18: BiocParallel 1.44.0
-# (SerialParam, bpstart; no random draws on the single-sample path, D2).
+# (SerialParam, bpstart; no random draws on the single-sample path, D2). Step 4, emptyDrops (planning,
+# docs/PLAN.md Part E): DropletUtils 1.30.0 (read10xCounts, emptyDrops, barcodeRanks and their C++), and
+# what its code path reaches: dqrng 0.3.2 (the Monte Carlo's generator), edgeR 4.8.2
+# (goodTuringProportions), beachmat 2.26.0 (the C++ matrix readers) and BH 1.90.0-1 (Boost's
+# discrete_distribution, uniform_int and uniform_01); DropletUtils' conda build was compiled against
+# these dqrng and BH versions (its recipe's host requirements).
 SOURCES='
 R              4.5.3       R-4.5.3.tar.gz                  https://cran.r-project.org/src/base/R-4/R-4.5.3.tar.gz
 sctransform    0.4.3       sctransform_0.4.3.tar.gz        cran
@@ -84,6 +89,11 @@ scater         1.38.1      scater_1.38.1.tar.gz            bioc
 scran          1.38.1      scran_1.38.1.tar.gz             bioc
 BiocSingular   1.26.1      BiocSingular_1.26.1.tar.gz      bioc
 BiocParallel   1.44.0      BiocParallel_1.44.0.tar.gz      bioc
+DropletUtils   1.30.0      DropletUtils_1.30.0.tar.gz      bioc
+dqrng          0.3.2       dqrng_0.3.2.tar.gz              cran
+edgeR          4.8.2       edgeR_4.8.2.tar.gz              bioc
+beachmat       2.26.0      beachmat_2.26.0.tar.gz          bioc
+BH             1.90.0-1    BH_1.90.0-1.tar.gz              cran
 '
 
 die() { echo "fetch_sources.sh: $*" >&2; exit 1; }
