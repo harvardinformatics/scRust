@@ -41,7 +41,7 @@ jobs:
       run:
         shell: bash -leo pipefail {0}
     steps:
-      - name: System packages (git for the checkout, bzip2 and tar for micromamba, gdb for crashes)
+      - name: System packages (git for the checkout, bzip2 and tar for the conda packages, gdb for crashes)
         shell: bash
         run: dnf -y -q install git tar bzip2 which findutils gdb && ldd --version | sed -n 1p
 
@@ -53,11 +53,19 @@ jobs:
           path: /opt/micromamba/pkgs
           key: conda-pkgs-${{ hashFiles('envs/rust-dev.linux-64.pin.txt') }}
 
+      # A pinned release from GitHub, checked against its SHA-256: micro.mamba.pm's "latest" endpoint
+      # returned HTTP 500 on 2026-12-10 and failed main's run before any test.
       - name: Install micromamba
         shell: bash
+        env:
+          MICROMAMBA_VERSION: 2.10.0-0
+          MICROMAMBA_SHA256: 701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd
         run: |
           mkdir -p /opt/micromamba/bin
-          curl -fsSL https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C /opt/micromamba bin/micromamba
+          curl -fsSL --retry 5 --retry-all-errors -o /opt/micromamba/bin/micromamba \
+            "https://github.com/mamba-org/micromamba-releases/releases/download/$MICROMAMBA_VERSION/micromamba-linux-64"
+          echo "$MICROMAMBA_SHA256  /opt/micromamba/bin/micromamba" | sha256sum -c -
+          chmod +x /opt/micromamba/bin/micromamba
           /opt/micromamba/bin/micromamba --version
 
       - name: Create the rust-dev env from its exact solve
