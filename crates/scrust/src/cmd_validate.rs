@@ -10,6 +10,8 @@ Usage: scrust validate doubletfinder --candidate <Rust output dir> [--reference 
                                      [--markdown <file>] [--threads N]
        scrust validate scdblfinder --candidate <Rust output dir> [--reference <R run dir>] [--saved <dir>]
                                    [--json <file>] [--markdown <file>]
+       scrust validate emptydrops --candidate <Rust output dir> [--reference <R run dir>] [--saved <dir>]
+                                  [--json <file>] [--markdown <file>]
        scrust validate sctransform --input <10x dir> --stages <R stage dir>
                                    [--mode both|teacher|chained] [--contexts <ctx,ctx,...>]
                                    [--json <file>] [--markdown <file>] [--threads N]
@@ -41,6 +43,15 @@ kernel (otherwise the tables column by column, the scores, weighted and the dist
 the final .Random.seed's digest). With --saved (an export's saved/ directory), also the saved
 workflow output: the doublet set, the singlets in order, the messages in the job's log
 (log.json), and singlets/ against the saved object's RNA counts.
+
+emptydrops: compares a scrust emptydrops run with an R direct run of the workflow's call
+(--reference, validation/R/reference_emptydrops.R): emptydrops.tsv.gz (decompressed) and
+ambient.tsv byte for byte; the called barcodes against R's cells_fdr0.001.txt or
+cells_fdr0.01.txt at the run's --fdr; cells/ against R's cells/ (the barcodes, the feature
+lines, every stored entry and value); and summary.json's result field by field (the counts, the
+metadata, the knee and the inflection, the digests of .Random.seed before and after the call).
+With --saved (the workflow's <sample>_emptydrops_filtered_matrix/), also cells/ against it.
+emptyDrops uses no BLAS, so every check is exact on any kernel.
 
 sctransform: runs Rust's SCTransform on the SCT input of every context of an instrumented
 DoubletFinder run (the counts in --input, R's S1 draws from --stages) and compares stage S2
@@ -104,7 +115,7 @@ Exit status 0 when nothing differs beyond what the grading allows, 1 otherwise.
 
 pub fn main(argv: &[String]) -> Result<bool, String> {
     let Some(tool) = argv.first() else {
-        return Err("which tool? (doubletfinder, scdblfinder, sctransform, pca, neighbors, cluster)".into());
+        return Err("which tool? (doubletfinder, scdblfinder, emptydrops, sctransform, pca, neighbors, cluster)".into());
     };
     if tool == "neighbors" {
         return neighbors_report(&argv[1..]);
@@ -121,6 +132,7 @@ pub fn main(argv: &[String]) -> Result<bool, String> {
     let report = match tool.as_str() {
         "doubletfinder" => doubletfinder_report(&argv[1..])?,
         "scdblfinder" => crate::validate_scdblfinder::report(&argv[1..])?,
+        "emptydrops" => crate::validate_emptydrops::report(&argv[1..])?,
         "sctransform" => sctransform_report(&argv[1..])?,
         "pca" => pca_report(&argv[1..])?,
         _ => return Err(format!("no validation for '{tool}' yet")),

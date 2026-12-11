@@ -222,3 +222,83 @@ The cells at the workflow's cut are the panel's counts (`validation/emptydrops_p
 ### Tests
 
 `cargo test --workspace` in debug and release (`validation/slurm/m29_cargo_tests.sbatch`, the portable profile): job 1286862 on an Intel Xeon Platinum 8268 node, kernel Haswell. Both profiles: 375 passed, 0 failed, 4 ignored (the 3 from before and tier P's `m29_tier_p`, run by job 1286150 above), 65 suites, no warnings. The 8 new tests are `emptydrops`' 6 unit tests, `m29_tier_t` and `rcompat`'s `cumsum_in_long_double`. The job's log records commit `4a149af` because it ran on the working tree before the commit. Records: `data/emptydrops/m29/` and the sbatch logs, in the manifest (`milestone = "M29"`, [`validation/python/m29_manifest.py`](../../validation/python/m29_manifest.py)).
+
+## M30: the Monte Carlo, the command and the library entry point
+
+M30 completes emptyDrops itself (PLAN E1 step 5, E3, E5). It ports the Monte Carlo p-values (R3) into `crates/emptydrops` and adds three things:
+- the library entry point, `emptydrops::run::run` (A3): from the raw counts in memory to every output, with no file I/O;
+- the command, `scrust emptydrops`;
+- `scrust validate emptydrops`.
+
+No BLAS is involved, so every criterion is exact on any machine (`[emptydrops.R3]`, `outputs`, `saved_outputs`, `in_memory`, `threads`). The user's go-ahead for M30 was given on 2026-12-11.
+
+| Module | What it ports or does | Source |
+|---|---|---|
+| `montecarlo` | `.permute_counter` (`order(totals, probs)`, `rle`, `n.above[o] <- n.above`), `.setup_pcg_state` with one worker, and the C++ `montecarlo_pval` with `alpha = Inf`; `PValue` and `Limited` | DropletUtils 1.30.0 |
+| `run` | `set.seed(seed)`, `emptyDrops(m)` with every default (`.test_empty_drops`' collation, `.empty_drops`' `retain` and BH), the cut, and the called cells' counts | DropletUtils 1.30.0, `emptydrops.R` |
+| `output` | `emptydrops.tsv.gz`, `ambient.tsv` and `summary.json`'s result, in the R reference script's layout | `validation/R/lib/emptydrops.R` |
+
+### What decides exactness
+
+- **The engine calls.** Each iteration makes a fresh `pcg32` from R's seed and stream, and each molecule is one `discrete_distribution` draw: Boost's `uniform_int`, then `uniform_01`. These are M28's ports, already checked call for call against the harness.
+- **Two roundings per molecule.** As `montecarlo_pval` does it: `curp += logprob[chosen]`, then `curp -= std::log(++count)`. Both logs are glibc's. The logs of the counts 1 to the largest total are computed once, as are the proportions' logs. They are the same values, so nothing changes.
+- **One alias table.** R builds the sampler in every iteration from the same proportions. Building draws nothing, so the port builds it once.
+- **`lower_bound`.** It finds the first sorted `obs.P` not below `curp` (`partition_point(p < curp)`). R's comparison is reproduced on R's values, not recomputed.
+- **Threads.** The iterations are split into contiguous blocks, one per thread, each with its own counts. Every iteration uses only its own seed and stream, and the counts are integers, so the sums do not depend on the split.
+
+### On R's own runs
+
+[`crates/emptydrops/tests/m30_stages.rs`](../../crates/emptydrops/tests/m30_stages.rs) checks two things:
+- **Teacher-forced (tier T, 1 and 3 threads):** `montecarlo_pval` on R's runs, sorted `obs.P` and proportions, with the seeds from `set.seed(12345)`, gives R's counts (`r3_mc_out`), and R's order turns them into R's `n.above`.
+- **Chained (tier T at 1 and 4 threads; tier P at 8):** the whole call from each raw matrix, through `run`, gives:
+  - R's order, runs and `n.above`;
+  - `.Random.seed` after the seeds and after the call;
+  - the p-values given to BH.
+
+  Its files are identical to both direct runs' (`direct-portable-c1`, `direct-production-c1`):
+  - `emptydrops.tsv.gz` (decompressed) and `ambient.tsv`, byte for byte;
+  - the cells at 0.001 and 0.01;
+  - `cells/`: barcodes, feature lines, every stored entry;
+  - `summary.json`'s numbers, the metadata and the digests of the stream.
+
+Tier P ran in job 1571899 on an Intel Xeon Platinum 8268 node, release build, 8 threads: 3 min 50 s in all, with a peak RSS of 5.6 GiB.
+
+### The command
+
+[`validation/slurm/m30_tiers.sbatch`](../../validation/slurm/m30_tiers.sbatch) (job 1571914, Xeon Platinum 8268, 8 CPUs) ran `scrust emptydrops` on each object at `--threads 8` and `--threads 1`. Then `scrust validate emptydrops` compared the 8-thread run with:
+- both R direct runs;
+- the workflow's saved `_filtered_matrix/` (the test reference's for tier T, the rerun of 2026-12-03 for tier P).
+
+| object | vs R (portable) | vs R (production) | vs saved | 1 = 8 threads | cells | 8 threads (s) | peak RSS (GiB) | 1 thread (s) | R's `emptyDrops` call (s, M27) |
+|---|---|---|---|---|---|---|---|---|---|
+| test | identical | identical | identical | yes | 267 | 0.25 | 0.01 | 0.62 | 1.4 |
+| SRR18256555 | identical | identical | identical | yes | 3,880 | 3.3 | 0.24 | 7.1 | 18.7 |
+| sc109 | identical | identical | identical | yes | 1,122 | 21.7 | 1.41 | 68.1 | 139 |
+| 10xmousebrain | identical | identical | identical | yes | 12,289 | 21.7 | 1.67 | 48.0 | 66.5 |
+| sscovelli | identical | identical | identical | yes | 79,409 | 37.1 | 2.17 | 132.8 | 209 |
+| amellifera | identical | identical | identical | yes | 72,702 | 57.1 | 4.28 | 140.2 | 166 |
+| ghirsutum2 | identical | identical | identical | yes | 6,895 | 35.8 | 2.62 | 92.9 | 163 |
+
+The command's times include reading the raw matrix and writing every file. R's are the `emptyDrops` call alone, from M27's table. The benchmark proper, against R's whole run and the workflow's job, is M32's (A7 step 6), so these numbers are indicative only.
+
+[`crates/scrust/tests/m30.rs`](../../crates/scrust/tests/m30.rs) runs on committed fixtures, tier T's raw matrix and R's portable direct run (`tests/fixtures/emptydrops/test/`), so it also runs in CI:
+- **Against R:** the command reproduces R's files, both cuts, `cells/` and the summary's numbers.
+- **The validator** passes, and so does the manifest check.
+- **In memory:** the library's result, written, gives the command's bytes.
+- **Threads:** `--threads 1` and `5` give the same bytes.
+- **Refusals:** an unknown option, an `--fdr` out of range, or a previous run in `--out` is refused.
+
+### Findings
+
+- **The Monte Carlo is not the bottleneck it is in R.** At one thread the command, reading and writing included, is faster than R's call alone on every object. At 8 threads it is 3–9 times faster.
+- **R's first M27 run wrote `alpha = Inf` as JSON `null`.** That run is tier T's production run. JSON has no `Inf`, and that run predates the R script's switch to writing the string `"Inf"`; every later run says `"Inf"`. Its emptyDrops files are identical to the others', so this is how R recorded the value, not a difference. The validator and the stage test read that `null` as `Inf` and say so.
+- **Two new manifest roles:** `droplet_table` (`emptydrops.tsv.gz`) and `ambient_profile` (`ambient.tsv`), with `cells/` under the existing raw-count roles. New roles are allowed within schema version 1 (docs/output_manifest.md). The loaders' role lists gain them in M31, which changes the loaders anyway.
+- **Fixtures:** tier T's add about 0.5 MB to `tests/fixtures/`, which was already above its 20 MB budget (about 32 MB).
+
+### Tests
+
+`cargo test --workspace` in debug and release (`validation/slurm/m30_cargo_tests.sbatch`, the portable profile) ran as job 1572232 on an Intel Xeon Platinum 8268 node, kernel Haswell. In both profiles:
+- **380 passed, 0 failed, 5 ignored, 67 suites, no warnings.** The 5 ignored are the 4 from before and tier P's `m30_tier_p`, which job 1571899 ran (above).
+- **The 5 new tests:** `montecarlo`'s unit test, `m30_tier_t` and `crates/scrust/tests/m30.rs`' three.
+
+The jobs ran on the working tree before the commit, so their logs record commit `cf7238c`. Records: `data/emptydrops/m30/`, the sbatch logs and the tier-T fixtures, in the manifest (`milestone = "M30"`, [`validation/python/m30_manifest.py`](../../validation/python/m30_manifest.py)).

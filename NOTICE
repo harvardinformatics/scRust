@@ -402,6 +402,17 @@ emptyDrops' deterministic stages (milestone M29) port, statement by statement:
 - R 4.5.3 (GPL-2 | GPL-3): cumsum for doubles, with handleNaN
   (src/main/cum.c), in crates/rcompat/src/summary.rs.
 
+emptyDrops' Monte Carlo and the whole call (milestone M30) port, statement by
+statement:
+
+- DropletUtils 1.30.0 (Aaron Lun and contributors; GPL-3): .permute_counter
+  and .setup_pcg_state (R/emptyDrops.R) and the C++ montecarlo_pval
+  (src/montecarlo_pval.cpp), in crates/emptydrops/src/montecarlo.rs; and
+  .test_empty_drops' collation of the DataFrame and its metadata
+  (R/emptyDrops.R), in crates/emptydrops/src/run.rs. The engine, the seeds and
+  the sampler montecarlo_pval uses are M28's ports of dqrng 0.3.2 and BH
+  1.90.0-1, above.
+
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with

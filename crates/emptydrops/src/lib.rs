@@ -1,14 +1,19 @@
 //! DropletUtils 1.30.0's `emptyDrops`, as the workflow's `emptydrops.R` calls it (docs/PLAN.md Part E).
-//! Milestone M29: the deterministic stages of E5, each a port of the R and C code on the call's path.
+//! Milestone M29: the deterministic stages of E5, each a port of the R and C code on the call's path;
+//! M30: the Monte Carlo, the library entry point and the files.
 //!
 //! - [`ambient`] (R1): `round`, `.intColSums`, `.get_putative_empty`, `.compute_ambient_stats` and
 //!   `.safe_good_turing`;
 //! - [`goodturing`] (R1): edgeR 4.8.2's `goodTuring` (the C `good_turing`) and `goodTuringProportions`;
 //! - [`logprob`] (R2): `.compute_multinom_prob_data` and `.compute_multinom_prob_rest`, with `alpha = Inf`;
 //! - [`knee`] (R4): `barcodeRanks`' knee and inflection (`.barcode_ranks`, `.interpolate_on_curve`);
-//! - [`calls`] (R5): `retain`, the p-values given to `p.adjust`, the FDR and the cells.
+//! - [`calls`] (R5): `retain`, the p-values given to `p.adjust`, the FDR and the cells;
+//! - [`montecarlo`] (R3): `.permute_counter` and the C++ `montecarlo_pval` (dqrng's seeds and `pcg32`,
+//!   Boost's alias table), split across threads with the same result;
+//! - [`run`]: the library entry point (A3), from the raw counts in memory to every output;
+//! - [`output`]: the files, as text.
 //!
-//! The Monte Carlo (R3) is M30. Matrices are `scio::sparse::CscMatrix` in R's `dgCMatrix` layout
+//! Matrices are `scio::sparse::CscMatrix` in R's `dgCMatrix` layout
 //! (features x barcodes). Nothing here uses BLAS, so every stage is exact on any machine.
 
 pub mod ambient;
@@ -16,6 +21,9 @@ pub mod calls;
 pub mod goodturing;
 pub mod knee;
 pub mod logprob;
+pub mod montecarlo;
+pub mod output;
+pub mod run;
 
 use std::fmt;
 

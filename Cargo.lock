@@ -92,6 +92,7 @@ version = "0.1.0"
 dependencies = [
  "cluster",
  "doubletfinder",
+ "emptydrops",
  "knn",
  "neighbors",
  "pca",

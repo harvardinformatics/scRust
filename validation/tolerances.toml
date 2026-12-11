@@ -1494,3 +1494,37 @@ objects = 7
 criterion = "exact"
 objects = 7
 cuts = [0.001, 0.01]
+
+# R3 and the whole call (E5; milestone M30). crates/emptydrops/tests/m30_stages.rs (validation/slurm/m30_stages.sbatch
+# for tier P): montecarlo_pval teacher-forced on R's own runs, sorted obs.P and ambient proportions (tier T, 1 and 3
+# threads) gives R's counts and n.above; the whole call through emptydrops::run::run, from each raw matrix, gives R's
+# order, runs, n.above, .Random.seed after the seeds and after the call, and the p-values given to BH, on tier T and
+# the six tier-P objects, bit for bit.
+[emptydrops.R3]
+criterion = "exact"
+objects = 7
+
+# The files (E5 "Outputs"): scrust emptydrops' emptydrops.tsv.gz (decompressed) and ambient.tsv byte for byte, the
+# cells at 0.001 and 0.01, cells/ (barcodes, feature lines, every stored entry) and summary.json's numbers and
+# .Random.seed digests, against M27's direct runs in both profiles (scrust validate emptydrops;
+# validation/slurm/m30_tiers.sbatch), on any kernel. R's first run (tier T, production) wrote alpha = Inf as JSON
+# null; the validator reads that null as Inf.
+[emptydrops.outputs]
+criterion = "identical"
+objects = 7
+profiles = ["portable", "production"]
+
+# cells/ against the workflow's saved <sample>_emptydrops_filtered_matrix/ (tier T's test reference and tier P).
+[emptydrops.saved_outputs]
+criterion = "identical"
+objects = 7
+
+# The library's result written (in memory) against the command's files (crates/scrust/tests/m30.rs, tier T from
+# committed fixtures), and the files at --threads 1 and 8 (tiers T and P) or 1, 3, 4 and 5 (tier T).
+[emptydrops.in_memory]
+criterion = "byte-identical"
+objects = 1
+
+[emptydrops.threads]
+criterion = "byte-identical"
+objects = 7

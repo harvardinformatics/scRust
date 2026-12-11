@@ -36,6 +36,15 @@ The five tier-T objects' references for `scrust scdblfinder` (milestone M23; [`d
 
 `crates/scrust/tests/m23.rs` runs the command on each input and checks the files byte for byte, the threshold and the final `.Random.seed`'s digest, the doublets, the singlets in order, and `singlets/` as the input's counts of the singlets. The PCA's products are OpenBLAS calls, so the test stops unless the kernel in use is Haswell (CI's and env.sh's default).
 
+## emptydrops/
+
+Tier T of `scrust emptydrops` (milestone M30; [`docs/validation/emptydrops.md`](../../docs/validation/emptydrops.md#m30-the-monte-carlo-the-command-and-the-library-entry-point)), in `test/`:
+
+- `input/`: the workflow's test raw matrix (`testdata/raw_feature_bc_matrix/` in the pipeline's checkout, copied unchanged: 2,000 features, 20,000 barcodes, 71,578 entries).
+- `reference/`: R's direct run of the workflow's call on it (`validation/R/reference_emptydrops.R`, the portable profile; copies of `data/emptydrops/test/runs/direct-portable-c1/`): `emptydrops.tsv.gz`, `ambient.tsv`, `cells_fdr0.001.txt`, `cells_fdr0.01.txt` and `summary.json` (its `result` section). R's `cells/` is not copied: it is `input/`'s counts of `cells_fdr0.001.txt`'s barcodes, which the test rebuilds.
+
+`crates/scrust/tests/m30.rs` runs the command on `input/` and checks the files byte for byte, the cells at both cuts, `cells/`, the summary's numbers and the digests of `.Random.seed`, the in-memory route and `--threads`. emptyDrops uses no BLAS, so these hold under any kernel.
+
 ## clustering/
 
 Step 2's committed reference data (milestone M8; [`docs/validation/clustering_m8.md`](../../docs/validation/clustering_m8.md)): the K0 vectors of the clustering chain's generators (`k0/`: Seurat's `JavaRandom`, RcppAnnoy's `Kiss64Random`, R's draw in GroupSingletons), and, for seven tier-T objects (the two base objects and the five DoubletFinder inputs, whose counts are the `doubletfinder/` fixtures above), the expected labels and scores of the portable profile and of the saved object and the instrumented optimizer's per-start results; for the two base objects also their counts and the stage references from R's own embeddings (the Annoy index, the neighbours, both graphs, silhouette's and purity's intermediates). Some files are gzipped (`gzip -n -9`) to stay near the size budget. Details in [clustering/README.md](clustering/README.md); the other 20 tier-T objects and the tier-P objects are in `data/clustering/`, listed in `validation/manifest.toml`.

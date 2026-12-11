@@ -1,8 +1,8 @@
 # The output manifest (`summary.json`'s `files` section)
 
-Every scrust command that writes `summary.json` (`scrust sctransform`, `pca`, `neighbors`, `cluster`, `doubletfinder`) lists there every file of its output directory: what the file is (its **role**), the **scale** of its values, its format and shape, where its row and column identifiers are, its size and SHA-256, and how the output was made (its **provenance**). This document is the schema's specification (docs/PLAN.md C3f; milestone M13). The loaders (C3g, milestone M14) are written against it: they find each file by its role, and put a matrix only into a slot meant for its scale.
+Every scrust command that writes `summary.json` (`scrust sctransform`, `pca`, `neighbors`, `cluster`, `doubletfinder`, `scdblfinder`, `emptydrops`) lists there every file of its output directory: what the file is (its **role**), the **scale** of its values, its format and shape, where its row and column identifiers are, its size and SHA-256, and how the output was made (its **provenance**). This document is the schema's specification (docs/PLAN.md C3f; milestone M13). The loaders (C3g, milestone M14) are written against it: they find each file by its role, and put a matrix only into a slot meant for its scale.
 
-The schema is **`scrust-files`, version 1**. A reader checks both and refuses other versions; a later version that changes the meaning of a field changes the version number. Fields and roles may be added within a version (M15 added the role `nested_output`); a reader ignores the fields it does not know and the roles it does not use.
+The schema is **`scrust-files`, version 1**. A reader checks both and refuses other versions; a later version that changes the meaning of a field changes the version number. Fields and roles may be added within a version (M15 added the role `nested_output`; M30 `droplet_table` and `ambient_profile`); a reader ignores the fields it does not know and the roles it does not use.
 
 The implementation is `crates/scio/src/manifest.rs`; `scrust validate manifest --dir <output dir>` checks a directory against its manifest. For users, the guide in [docs/guide/](guide/README.md) lists each command's files and columns and how to read them (milestone M14b).
 
@@ -138,9 +138,9 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 |---|---|---|---|
 | `summary` | `summary.json` (all) | json | |
 | `readme` | `README.txt` (`cluster --export`, `sctransform --corrected-counts`) | text | |
-| `raw_counts` | `counts/matrix.mtx(.gz)` (`cluster --export`: the input, copied byte for byte); `singlets/matrix.mtx.gz` (`doubletfinder`, `scdblfinder`) | matrix_market, `raw_counts` | features (the features file, column 2); cells (the barcodes file) |
-| `raw_counts_cells` | `counts/barcodes.tsv(.gz)`, `singlets/barcodes.tsv.gz` | tsv without header | |
-| `raw_counts_features` | `counts/features.tsv(.gz)`, `singlets/features.tsv.gz`: id, name, type | tsv without header | |
+| `raw_counts` | `counts/matrix.mtx(.gz)` (`cluster --export`: the input, copied byte for byte); `singlets/matrix.mtx.gz` (`doubletfinder`, `scdblfinder`); `cells/matrix.mtx.gz` (`emptydrops`, M30: the called cells) | matrix_market, `raw_counts` | features (the features file, column 2); cells (the barcodes file) |
+| `raw_counts_cells` | `counts/barcodes.tsv(.gz)`, `singlets/barcodes.tsv.gz`, `cells/barcodes.tsv.gz` | tsv without header | |
+| `raw_counts_features` | `counts/features.tsv(.gz)`, `singlets/features.tsv.gz`, `cells/features.tsv.gz`: id, name, type | tsv without header | |
 | `rna_cell_metadata` | `cell_metadata.tsv` (`sctransform`, `pca`, `neighbors`): barcode, nCount_RNA, nFeature_RNA, and percent.mt when asked for (M15b: `--percent-mt`, `--mt-genes`, `--vars-to-regress percent.mt`; its shape then has 4 columns) | tsv | cells (`barcode`) |
 | `cell_metadata` | `metadata.tsv` (`cluster`): barcode, nCount_RNA, nFeature_RNA, percent.mt (when asked for, M15b), nCount_SCT and nFeature_SCT (with `--export`), each `res.` column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, then `--metadata`'s columns | tsv | cells (`barcode`) |
 | `cluster_labels` | `seurat_clusters.tsv`: barcode, seurat_clusters | tsv | cells (`barcode`) |
@@ -170,6 +170,8 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `doublet_table` | `table.tsv` (`scdblfinder`): scDblFinder's table (`returnType = "table"`): name (the barcodes, then `rDbl.1`, ...), type, the kNN features, the sizes, src, cxds_score, include.in.training, score, class | tsv | |
 | `doublet_selected_features` | `selected_features.tsv` (`scdblfinder`): feature (the counts' row names), scDblFinder.selected | tsv | |
 | `messages` | `messages.tsv` (`scdblfinder`): the call's messages and warnings, in order: `message` or `warning`, a tab, the text | tsv without header | |
+| `droplet_table` | `emptydrops.tsv.gz` (`emptydrops`, M30): emptyDrops' `DataFrame`, one row per barcode in input order: barcode, Total, LogProb, PValue, Limited, FDR (`NA` for the barcodes not tested) | tsv (gzipped) | cells (`barcode`): every barcode of the raw matrix |
+| `ambient_profile` | `ambient.tsv` (`emptydrops`, M30): the ambient proportions, one row per kept gene: index (its row in the input, 1-based), id, symbol, name (`make.unique` of the symbols), proportion | tsv | features (`name`) |
 | `doublet_sweep_stats`, `doublet_bcmvn` | `sweep_stats.tsv`, `bcmvn.tsv` (`doubletfinder`) | tsv | |
 | `stage_dump`, `stage_index`, `stage_scalars`, `start_partitions` | `stages/` (`--dump-stages`, `--keep-stages`): the instrumented R runs' layout, for validation | npy, tsv, json | |
 | `nested_output` | `clusters/summary.json`, `singlets_clusters/summary.json` (`doubletfinder`, M15; `scdblfinder`, M24): a nested scrust output's own summary, whose manifest lists its files ([Nested outputs](#nested-outputs-m15)) | json, `none` | |
