@@ -186,3 +186,9 @@ Results: [`docs/validation/emptydrops.md`](../../docs/validation/emptydrops.md) 
 
 - [`m29_stages.sbatch`](m29_stages.sbatch): `crates/emptydrops/tests/m29_stages.rs` in a release build with tier P's ignored test included: R1, R2, R4 and R5 on tier T and the six tier-P objects, from each M27 instrumented run's raw matrix, into `data/emptydrops/m29/stages/<job id>/stages.txt`.
 - [`m29_cargo_tests.sbatch`](m29_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M28's, into `data/emptydrops/m29/cargo_tests/<job id>/`.
+
+## emptyDrops' Monte Carlo, the command and the library entry point (M30)
+
+- [`m30_stages.sbatch`](m30_stages.sbatch): `crates/emptydrops/tests/m30_stages.rs` in a release build with tier P's ignored test included: R3 teacher-forced on tier T, and the whole call through `emptydrops::run::run` from each raw matrix on tier T and the six tier-P objects, against M27's instrumented run and both direct runs, into `data/emptydrops/m30/stages/<job id>/stages.txt`.
+- [`m30_tiers.sbatch`](m30_tiers.sbatch): `scrust emptydrops` on the seven objects at `--threads 8` and `--threads 1` (the two outputs compared byte for byte), then `scrust validate emptydrops` against both direct runs and the workflow's saved `_filtered_matrix/`, into `data/emptydrops/m30/tiers/<job id>/` (`tiers.tsv`: one row per object, with time and peak RSS).
+- [`m30_cargo_tests.sbatch`](m30_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M29's, into `data/emptydrops/m30/cargo_tests/<job id>/`.

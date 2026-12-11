@@ -1,0 +1,287 @@
+{
+  "result": {
+    "n_barcodes": 20000,
+    "n_features": 2000,
+    "n_kept_genes": 1104,
+    "n_tested": 277,
+    "n_limited": 234,
+    "n_retained": 197,
+    "n_cells": 267,
+    "n_cells_fdr0.01": 268,
+    "fdr": 0.001,
+    "fdr_other": 0.01,
+    "metadata": {
+      "lower": 100,
+      "niters": 10000,
+      "alpha": "Inf",
+      "retain": 423.59499293961039,
+      "retain_17g": "423.59499293961039",
+      "names": ["lower", "niters", "ambient", "alpha", "retain"],
+      "ambient_named": false
+    },
+    "knee": 423.59499293961039,
+    "inflection": 327.64279554359405,
+    "knee_17g": "423.59499293961039",
+    "inflection_17g": "327.64279554359405",
+    "retain_is_knee": true,
+    "total_max": 2721,
+    "sum_ambient": 1.0000000000000002,
+    "rng": {
+      "seed": 12345,
+      "before_sha256": "b082840818a686d8934883b7eafa8c0d49a7f4fb8f95714493b49df05ae1da02",
+      "after_sha256": "bc5e41cff89ce940e91f7a1725aa3a1c9a001be2c95d17cf7adfd47037f03d84",
+      "after_is_set_seed_then_uniforms": true,
+      "uniforms": 60000
+    },
+    "printed": [],
+    "messages": [],
+    "warnings": [],
+    "emptydrops_elapsed_s": 1.3900000000000006,
+    "cells": {
+      "n_cells": 267,
+      "nnz": 62981,
+      "class": "dgCMatrix"
+    },
+    "cluster": {
+      "level": "full",
+      "n_cells": 267,
+      "idents_equal_seurat_clusters": true,
+      "n_clusters": 4,
+      "cluster_sizes": [80, 65, 62, 60],
+      "default_assay": "SCT",
+      "assays": {
+        "RNA": "Assay",
+        "SCT": "SCTAssay"
+      },
+      "metadata_vst_attr_names": [],
+      "sct_n_features": 821,
+      "sct_nnz": 61367,
+      "sct_counts_integer": true,
+      "sct_counts_min": 1,
+      "sct_counts_explicit_zeros": 0,
+      "sct_data_is_log1p_counts": true,
+      "nCount_SCT_is_colSums": true,
+      "nFeature_SCT_is_nonzero": true,
+      "sct_counts_x_sha256": "7e19ef21c6fa048d8736c6e472ef92f53eceee2701bc081aad46db8acc88fa90",
+      "sct_data_x_sha256": "02430cf7d4667b6330cbd0f435740050583b4c1435b41e205812cf3e9f3f8eb6",
+      "scale_data_dim": [821, 267],
+      "scale_data_sha256": "0221977b54879c8fccc0cd1f0cf8807413d7d8cc0f4d8215764ea1c507e931b9",
+      "n_variable_features": 821,
+      "scale_data_rows_are_variable_features": true,
+      "scale_data_rows_in_variable_feature_order": false,
+      "sct_models": 1,
+      "model_feature_rows_are_sct_features": true,
+      "model_cell_rows_are_cells": true,
+      "optimizer": {
+        "nodes": 267,
+        "edges": 11498,
+        "max_modularity": "0.5188",
+        "communities": 4,
+        "singletons": 0,
+        "final_clusters": 4
+      },
+      "rng_after": {
+        "SCTransform": "6fd1c4c8188e63e0021a0394257f98a380f221a09f7b10cbfaa5506bef06c840",
+        "RunPCA": "c6e761b05213550401a02c32f96c4a130904f0384f37bda9419746d0b183c279",
+        "RunUMAP": "7a9ee1e56bb6f215698eac1392fe46c039e249e23dca22ec88ed986db716358d",
+        "FindNeighbors": "7a9ee1e56bb6f215698eac1392fe46c039e249e23dca22ec88ed986db716358d",
+        "FindClusters": "7a9ee1e56bb6f215698eac1392fe46c039e249e23dca22ec88ed986db716358d",
+        "add_silhouette_to_metadata": "7a9ee1e56bb6f215698eac1392fe46c039e249e23dca22ec88ed986db716358d"
+      },
+      "printed": ["Modularity Optimizer version 1.3.0 by Ludo Waltman and Nees Jan van Eck", "", "Number of nodes: 267", "Number of edges: 11498", "", "Running Louvain algorithm...", "Maximum modularity in 10 random starts: 0.5188", "Number of communities: 4", "Elapsed time: 0 seconds"],
+      "messages": []
+    }
+  },
+  "run": {
+    "kind": "validation/R/reference_emptydrops.R",
+    "raw": "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocessing/scRNAseq-preprocessing/testdata/raw_feature_bc_matrix",
+    "sample": "test",
+    "outdir": "data/emptydrops/test/runs/direct-portable-c1.partial.1056675",
+    "start_time": "2026-12-10T11:11:06-0500",
+    "slurm_job_id": "1056675",
+    "profile": "portable",
+    "fingerprint": {
+      "scrust_version": "0.1.0",
+      "host": "holy8a32503.rc.fas.harvard.edu",
+      "kernel": "4.18.0-553.155.1.el8_10.x86_64",
+      "cpu_model": "Intel(R) Xeon(R) Platinum 8480CL",
+      "cpu_flags": ["avx2", "fma", "avx512f", "avx512bw", "avx512_bf16", "amx_tile"],
+      "glibc": "2.28",
+      "openblas_corename": "Haswell",
+      "openblas_config": "OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=128",
+      "openblas_num_threads": 1,
+      "openblas_library": "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRust/.envs/rust-dev/lib/libopenblasp-r0.3.34.so",
+      "OPENBLAS_CORETYPE": "Haswell",
+      "OPENBLAS_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": null,
+      "SLURM_JOB_ID": "1056675",
+      "SLURM_JOB_PARTITION": "sapphire",
+      "SLURMD_NODENAME": "holy8a32503",
+      "SLURM_CPUS_PER_TASK": "1",
+      "R": "R version 4.5.3 (2026-03-11)",
+      "platform": "x86_64-conda-linux-gnu",
+      "packages": {
+        "DropletUtils": {
+          "version": "1.30.0"
+        },
+        "edgeR": {
+          "version": "4.8.2"
+        },
+        "dqrng": {
+          "version": "0.3.2"
+        },
+        "beachmat": {
+          "version": "2.26.0"
+        },
+        "BH": {
+          "version": "1.90.0-1"
+        },
+        "scuttle": {
+          "version": "1.20.0"
+        },
+        "scater": {
+          "version": "1.38.1"
+        },
+        "BiocParallel": {
+          "version": "1.44.0"
+        },
+        "SingleCellExperiment": {
+          "version": "1.32.0"
+        },
+        "SummarizedExperiment": {
+          "version": "1.40.0"
+        },
+        "DelayedArray": {
+          "version": "0.36.1"
+        },
+        "SparseArray": {
+          "version": "1.10.10"
+        },
+        "S4Arrays": {
+          "version": "1.10.1"
+        },
+        "MatrixGenerics": {
+          "version": "1.22.0"
+        },
+        "Matrix": {
+          "version": "1.7-6"
+        },
+        "Rcpp": {
+          "version": "1.1.2"
+        },
+        "R.utils": {
+          "version": "2.13.0"
+        },
+        "Seurat": {
+          "version": "5.5.1"
+        },
+        "SeuratObject": {
+          "version": "5.4.0"
+        },
+        "sctransform": {
+          "version": "0.4.3"
+        },
+        "glmGamPoi": {
+          "version": "1.22.0"
+        },
+        "irlba": {
+          "version": "2.4.1"
+        },
+        "uwot": {
+          "version": "0.2.5"
+        },
+        "RcppAnnoy": {
+          "version": "0.0.23"
+        },
+        "RcppEigen": {
+          "version": "0.3.4.0.2"
+        },
+        "bluster": {
+          "version": "1.20.0"
+        },
+        "BiocNeighbors": {
+          "version": "2.4.0"
+        },
+        "assorthead": {
+          "version": "1.4.0"
+        },
+        "future": {
+          "version": "1.82.0"
+        },
+        "future.apply": {
+          "version": "1.21.0"
+        }
+      },
+      "blas_library": "/n/holylfs05/LABS/informatics/Users/afreedman/smk-conda-envs/d3ca7f730a70e6f748bb65a12a5ed3f9_/lib/libopenblasp-r0.3.34.so",
+      "lapack_library": "/n/holylfs05/LABS/informatics/Users/afreedman/smk-conda-envs/d3ca7f730a70e6f748bb65a12a5ed3f9_/lib/libopenblasp-r0.3.34.so",
+      "lapack_version": "3.12.0",
+      "blas_md5": "d77a762c672e6e8c39a458506f73cfd1",
+      "rng_kind": ["Mersenne-Twister", "Inversion", "Rejection"],
+      "locale": "LC_CTYPE=en_US.UTF-8;LC_NUMERIC=C;LC_TIME=en_US.UTF-8;LC_COLLATE=en_US.UTF-8;LC_MONETARY=en_US.UTF-8;LC_MESSAGES=en_US.UTF-8;LC_PAPER=en_US.UTF-8;LC_NAME=C;LC_ADDRESS=C;LC_TELEPHONE=C;LC_MEASUREMENT=en_US.UTF-8;LC_IDENTIFICATION=C",
+      "sizeof_longdouble": 16
+    },
+    "phases": {
+      "read": {
+        "elapsed_s": 1.1870000000000012,
+        "peak_rss_kib": 953460,
+        "rss_kib": 953460
+      },
+      "emptyDrops": {
+        "elapsed_s": 2.6160000000000032,
+        "peak_rss_kib": 954352,
+        "rss_kib": 954352
+      },
+      "barcodeRanks": {
+        "elapsed_s": 2.6810000000000009,
+        "peak_rss_kib": 956084,
+        "rss_kib": 956236
+      },
+      "write_results": {
+        "elapsed_s": 3.3300000000000018,
+        "peak_rss_kib": 957276,
+        "rss_kib": 957276
+      },
+      "write_cells": {
+        "elapsed_s": 6.1429999999999971,
+        "peak_rss_kib": 958148,
+        "rss_kib": 957104
+      },
+      "object": {
+        "elapsed_s": 10.421000000000003,
+        "peak_rss_kib": 960740,
+        "rss_kib": 960740
+      },
+      "SCTransform": {
+        "elapsed_s": 13.596999999999998,
+        "peak_rss_kib": 1068956,
+        "rss_kib": 1068956
+      },
+      "RunPCA": {
+        "elapsed_s": 13.940999999999999,
+        "peak_rss_kib": 1108684,
+        "rss_kib": 1108684
+      },
+      "RunUMAP": {
+        "elapsed_s": 21.456999999999997,
+        "peak_rss_kib": 1108828,
+        "rss_kib": 1075676
+      },
+      "FindNeighbors": {
+        "elapsed_s": 21.919,
+        "peak_rss_kib": 1108828,
+        "rss_kib": 1076844
+      },
+      "FindClusters": {
+        "elapsed_s": 21.992000000000001,
+        "peak_rss_kib": 1108828,
+        "rss_kib": 1076844
+      },
+      "cluster": {
+        "elapsed_s": 23.829000000000004,
+        "peak_rss_kib": 1108828,
+        "rss_kib": 1077156
+      }
+    },
+    "peak_rss_kib": 1108828
+  }
+}

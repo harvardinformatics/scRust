@@ -6,13 +6,15 @@
 //! milestone M5), `neighbors` (FindNeighbors: Annoy and the SNN graph, milestone M9), `cluster`
 //! (the clustering chain, milestones M10 to M13, through the `cluster` crate's library entry
 //! point since M15, which `doubletfinder` also calls), `scdblfinder` (scDblFinder with the path of
-//! xgboost it reaches, milestones M18-M23), `validate` (Rust
+//! xgboost it reaches, milestones M18-M23), `emptydrops` (emptyDrops and the workflow's cut, milestone
+//! M30), `validate` (Rust
 //! against R, plan A4) and `fingerprint` (the environment fingerprint of plan
 //! A5b, which the R reference runs record too).
 
 mod cli;
 mod cmd_cluster;
 mod cmd_doubletfinder;
+mod cmd_emptydrops;
 mod cmd_knn;
 mod cmd_neighbors;
 mod cmd_pca;
@@ -21,6 +23,7 @@ mod cmd_sctransform;
 mod cmd_validate;
 mod fingerprint;
 mod recluster;
+mod validate_emptydrops;
 mod validate_scdblfinder;
 
 use std::process::ExitCode;
@@ -46,8 +49,11 @@ Commands:
   scdblfinder    Doublet detection reproducing scDblFinder 1.24.10 (with xgboost 3.2.0.1) as the
                  workflow calls it, from the counts: the RNA route, or the SCT route of the call
                  before the workflow's fix (milestone M23)
+  emptydrops     Cell calling reproducing DropletUtils 1.30.0's emptyDrops as the workflow calls
+                 it, from the raw counts: the table, the ambient profile, the knee and the
+                 called cells' counts (milestone M30)
   validate       Compare a Rust run with an R reference run
-                 (validate doubletfinder|scdblfinder|sctransform|pca|neighbors|cluster)
+                 (validate doubletfinder|scdblfinder|emptydrops|sctransform|pca|neighbors|cluster)
   fingerprint    Print the environment fingerprint as JSON: node, CPU, OpenBLAS kernel
                  and threads, glibc (docs/PLAN.md A5b)
 
@@ -78,11 +84,12 @@ fn main() -> ExitCode {
             print!("{}", fingerprint::json());
             ExitCode::SUCCESS
         }
-        Some(cmd @ ("cluster" | "doubletfinder" | "knn" | "neighbors" | "pca" | "scdblfinder" | "sctransform" | "validate")) => {
+        Some(cmd @ ("cluster" | "doubletfinder" | "emptydrops" | "knn" | "neighbors" | "pca" | "scdblfinder" | "sctransform" | "validate")) => {
             let rest: Vec<String> = std::env::args().skip(2).collect();
             let usage = match cmd {
                 "cluster" => cmd_cluster::USAGE,
                 "doubletfinder" => cmd_doubletfinder::USAGE,
+                "emptydrops" => cmd_emptydrops::USAGE,
                 "knn" => cmd_knn::USAGE,
                 "neighbors" => cmd_neighbors::USAGE,
                 "pca" => cmd_pca::USAGE,
@@ -97,6 +104,7 @@ fn main() -> ExitCode {
             let result = match cmd {
                 "cluster" => cmd_cluster::main(&rest).map(|_| true),
                 "doubletfinder" => cmd_doubletfinder::main(&rest).map(|_| true),
+                "emptydrops" => cmd_emptydrops::main(&rest).map(|_| true),
                 "knn" => cmd_knn::main(&rest).map(|_| true),
                 "neighbors" => cmd_neighbors::main(&rest).map(|_| true),
                 "pca" => cmd_pca::main(&rest).map(|_| true),
