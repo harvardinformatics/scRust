@@ -181,3 +181,8 @@ Results: [`docs/validation/emptydrops.md`](../../docs/validation/emptydrops.md) 
 ## emptyDrops' primitives (M28)
 
 - [`m28_cargo_tests.sbatch`](m28_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M15b's, into `data/emptydrops/m28/cargo_tests/<job id>/` (each test's outcome in `results.tsv`). Its R0 tests read M27's runs under `data/emptydrops/`.
+
+## emptyDrops' deterministic stages (M29)
+
+- [`m29_stages.sbatch`](m29_stages.sbatch): `crates/emptydrops/tests/m29_stages.rs` in a release build with tier P's ignored test included: R1, R2, R4 and R5 on tier T and the six tier-P objects, from each M27 instrumented run's raw matrix, into `data/emptydrops/m29/stages/<job id>/stages.txt`.
+- [`m29_cargo_tests.sbatch`](m29_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M28's, into `data/emptydrops/m29/cargo_tests/<job id>/`.

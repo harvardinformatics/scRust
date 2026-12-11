@@ -1444,7 +1444,7 @@ The stream after `emptyDrops` reaches nothing, because SCTransform resets it, bu
 
 **Reused:**
 - `scio`: the 10x reader (Cell Ranger v3 layout, gzipped), `Counts` in and `Counts` (the called cells, `Counts::keep_cells`) out, the 10x writer, the manifest;
-- `rcompat`: the RNG and `R_unif_index`, `order` (R's radix order; one key until M28, which adds `order` by an integer and a double key for `order(totals, probs)`), `lgammafn`, R's long-double `sum`, `R_pow`, glibc's `log`, `log10` and `exp`;
+- `rcompat`: the RNG and `R_unif_index`, `order` (R's radix order; one key until M28, which adds `order` by an integer and a double key for `order(totals, probs)`), `lgammafn`, R's long-double `sum` and `cumsum` (`cumsum` added by M29), `R_pow`, glibc's `log`, `log10` and `exp`;
 - `cluster`: the chain's entry point (C3h), for the downstream clustering (`--cluster`), with `percent.mt` (C3j);
 - `scdblfinder::processing`: scuttle's `librarySizeFactors` and `normalizeCounts` (M20), for `logNormCounts`, if the user chooses to reproduce the RNA `data` layer (below).
 
@@ -1571,6 +1571,8 @@ R0–R5 involve no BLAS, so they are exact on any machine, end to end. Only the 
 **Status (2026-12-10): M27 met** ([docs/validation/emptydrops.md](validation/emptydrops.md), M27): P1 holds (514 of 514 functions); one column-major block; no output and exactly 60,000 uniforms on every run; the 21 runs on T and P (direct in both profiles with the chain, instrumented in one) reproduce the saved cells and counts byte for byte; emptyDrops' files are identical under both kernels; the harness reproduces R's `n.above` on all 7; the 30 saved objects and tier T's are exported; the production runs reproduce the saved objects, chain included.
 
 **Status (2026-12-10): M28 met** ([docs/validation/emptydrops.md](validation/emptydrops.md), M28): `rcompat` has dqrng's `generateSeedVectors` and `convert_seed`, `pcg32`, Boost 1.90's `uniform_int`, `uniform_01` and alias table, `p.adjust("BH")`, `findInterval`, `rle` and the two-key `order`, each exact against R's or the headers' own vectors, with every engine's call count; on M27's seven instrumented runs they reproduce R's seeds and stream, each alias table, the traced iterations' engine outputs and chosen genes, and the order and runs `montecarlo_pval` is given. The Monte Carlo compares `curp` with `obs.P`, not `LogProb` (E1 corrected).
+
+**Status (2026-12-10): M29 met** ([docs/validation/emptydrops.md](validation/emptydrops.md), M29): `crates/emptydrops` has R1, R2, R4 and R5 (the totals, the ambient profile and edgeR's Good–Turing with `.safe_good_turing`, `obs.P`, `rest.P` and `LogProb`, `barcodeRanks`' knee and inflection, `retain`, the p-values given to BH, `FDR` and the cells), each exact on tier T and the six tier-P objects, chained from the raw matrix and teacher-forced on R's inputs; the cells at FDR < 0.001 and < 0.01 are R's. `rcompat` gained `cumsum` in long double (E3's list lacked it). No object reaches `.safe_good_turing`'s correction.
 
 Dependencies:
 - M28 and M29 need only M27;

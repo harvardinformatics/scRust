@@ -48,7 +48,9 @@
 //!   (`generateSeedVectors` and `convert_seed`), [`pcg`] (dqrng's `pcg32`), [`boost`] (Boost.Random 1.90's
 //!   `uniform_int_distribution`, `uniform_01` and `discrete_distribution`'s alias table), [`padjust`]
 //!   (`p.adjust("BH")`), [`findinterval`] (`findInterval`), [`rle`], and [`order::order_int_f64`] (`order` by
-//!   an integer and a double key).
+//!   an integer and a double key);
+//! - emptyDrops' deterministic stages (M29): [`summary::cumsum`] (`cumsum()` in long double, for
+//!   `barcodeRanks`' distances along the curve).
 //!
 //! Indices are 0-based throughout (R's minus one). Functions that call the C math library ([`libm`])
 //! use the system glibc, as R does.
