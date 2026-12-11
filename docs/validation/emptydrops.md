@@ -171,3 +171,54 @@ All 10 suites hold, bit for bit and engine call for engine call.
 ### Tests
 
 `cargo test --workspace` in debug and release (`validation/slurm/m28_cargo_tests.sbatch`, the portable profile): job 1183121 on an Intel Xeon Platinum 8268 node, kernel Haswell. Both profiles: 367 passed, 0 failed, 3 ignored (the same 3 as before M28, run on compute nodes), 62 suites, no warnings. `r0_vectors` (10 tests) and `r0_emptydrops` (the 7 objects) are among them. Records: `data/emptydrops/m28/cargo_tests/1183121/` in the manifest (`milestone = "M28"`, [`validation/python/m28_manifest.py`](../../validation/python/m28_manifest.py)).
+
+## M29: the deterministic stages (R1, R2, R4, R5)
+
+M29 ports every stage of the call that uses no random numbers, into a new library crate, `crates/emptydrops`. Each piece is translated statement by statement from the R and C code the call runs (PLAN E1, steps 1–4 and 6–8). It is checked bit for bit against M27's instrumented runs of R, on tier T and the six tier-P samples. No BLAS is involved, so the criteria are exact on any machine (`[emptydrops.R1]`, `R2`, `R4`, `R5`). The Monte Carlo (R3) is M30. The user's go-ahead for M29 was given on 2026-12-10.
+
+| Module | Stage | What it ports | Source |
+|---|---|---|---|
+| `ambient` | R1 | `round(m)`, `.intColSums`, `.get_putative_empty`, `.compute_ambient_stats`, `.safe_good_turing` | DropletUtils 1.30.0 |
+| `goodturing` | R1 | `goodTuring` (the C `good_turing`), `goodTuringProportions` | edgeR 4.8.2 |
+| `logprob` | R2 | `.compute_multinom_prob_data` and `.compute_multinom_prob_rest` with `alpha = Inf`; `LogProb` | DropletUtils 1.30.0 |
+| `knee` | R4 | `barcodeRanks`' knee and inflection (`.barcode_ranks`, `.interpolate_on_curve`) | DropletUtils 1.30.0 |
+| `calls` | R5 | `retain`, the p-values given to `p.adjust` (0 at or above `retain`), `FDR`, the workflow's cells | DropletUtils 1.30.0, `emptydrops.R` |
+| `rcompat::summary::cumsum` | R4 | `cumsum` for doubles, in long double, with `handleNaN` | R 4.5.3 |
+
+### What decides exactness
+
+- **Good–Turing in C.** edgeR's `good_turing` mixes `int` and `double` arithmetic and calls glibc's `log` and `exp`. The port keeps each conversion where C makes it: `bigN += Obs[i] * Freq[i]` is an `int` product, and `log(2*Freq[i])` the log of an `int`. The installed `edgeR.so` was built with `-march=nocona -O2`, and its `good_turing` has no fused multiply-add (checked in the disassembly), so each operation rounds on its own, as in the port.
+- **Long-double sums.** Each `obs.P` is `tapply(..., sum)` over a column's entries, R's `sum` in 80-bit long double, in `nzwhich`'s order (one column-major block, M27's probe). `barcodeRanks`' distances along the curve go through `cumsum`, which also accumulates in long double. `rcompat` had `sum` but not `cumsum`, so M29 adds it. A double accumulator would differ in the last bits.
+- **R's functions, not Rust's.** `log10` is glibc's (R's `logbase` for base 10), `lfactorial(x)` is R's `lgammafn(x + 1)`, `10^y` is `R_pow`, and `x^2` is `x * x`.
+- **`NA` logic in the knee.** Comparisons with NaN give `NA`, which `which()` drops; `which.min` skips NaN and keeps the first minimum. The port carries this logic, though no object reaches a NaN.
+
+### On R's own runs
+
+[`crates/emptydrops/tests/m29_stages.rs`](../../crates/emptydrops/tests/m29_stages.rs) reads each run's raw matrix in place (the path in its `summary.json`). It runs every stage from that matrix, checks it against the dumps (`stages/`), and, where R's input to a stage is dumped, also runs the stage on R's input:
+- **R1:** the totals; the putative empty droplets; the discarded genes, and the kept genes' indices in `ambient.tsv`; the ambient profile; `goodTuring`'s `count`, `n`, `n0`, `P0` and `proportion`; `goodTuringProportions`; `.safe_good_turing`'s proportions, also on R's own input, and the proportions `ambient.tsv` holds.
+- **R2:** the tested barcodes; `obs.P`, from our proportions and from R's; `rest.P`; `LogProb` for every barcode in `emptydrops.tsv.gz`.
+- **R4:** `barcodeRanks`' curve (`x`, `y`, the stepwise and cumulative distances), both `.interpolate_on_curve` calls (targets and results), the knee, the inflection and `retain`.
+- **R5:** given R's `PValue`, the p-values given to `p.adjust` (`r5_pvalue_for_bh`), `FDR` for every barcode, and the cells at FDR < 0.001 (the workflow's cut) and < 0.01 (the cut before `665b78d`), against `cells_fdr0.001.txt` and `cells_fdr0.01.txt`.
+
+Tier T runs in the default `cargo test`. Tier P is an ignored test, run by [`validation/slurm/m29_stages.sbatch`](../../validation/slurm/m29_stages.sbatch): job 1286150, on an Intel Xeon Platinum 8268 node, release build. It took 2 min 41 s in all, with a peak RSS of 4.35 GiB. Both are skipped without `data/`, as in CI.
+
+| object | barcodes | genes kept | tested | knee | cells (FDR < 0.001) | cells (< 0.01) | result |
+|---|---|---|---|---|---|---|---|
+| test | 20,000 | 1,104 of 2,000 | 277 | 423.59 | 267 | 268 | identical |
+| SRR18256555 | 318,803 | 20,703 of 32,285 | 19,386 | 2,799.93 | 3,880 | 4,416 | identical |
+| sc109 | 2,247,864 | 31,974 of 38,993 | 93,711 | 40,664.57 | 1,122 | 9,558 | identical |
+| 10xmousebrain | 1,872,742 | 25,156 of 32,285 | 51,599 | 7,920.40 | 12,289 | 12,797 | identical |
+| sscovelli | 2,222,933 | 22,800 of 28,754 | 79,989 | 24,554.94 | 79,409 | 79,611 | identical |
+| amellifera | 3,345,311 | 12,017 of 12,398 | 93,357 | 42,237.02 | 72,702 | 76,744 | identical |
+| ghirsutum2 | 3,130,002 | 63,536 of 99,452 | 59,854 | 30,589.24 | 6,895 | 8,121 | identical |
+
+The cells at the workflow's cut are the panel's counts (`validation/emptydrops_panel.tsv`). On these matrices, reading the raw matrix took up to 22 s and the stages up to 31 s, in a release build. The timings are only indicative until M30's benchmark.
+
+### Findings
+
+- **No object reaches `.safe_good_turing`'s correction.** Every ambient profile has singletons, so `P0 > 0` and no proportion is 0 before the correction. The branch is ported and covered by a unit test, but R's runs do not exercise it.
+- **`rcompat` lacked `cumsum`.** PLAN E3 listed what M29 reuses from `rcompat` without it. `cumsum` is now in `rcompat::summary`, with R's `handleNaN`.
+
+### Tests
+
+`cargo test --workspace` in debug and release (`validation/slurm/m29_cargo_tests.sbatch`, the portable profile): job 1286862 on an Intel Xeon Platinum 8268 node, kernel Haswell. Both profiles: 375 passed, 0 failed, 4 ignored (the 3 from before and tier P's `m29_tier_p`, run by job 1286150 above), 65 suites, no warnings. The 8 new tests are `emptydrops`' 6 unit tests, `m29_tier_t` and `rcompat`'s `cumsum_in_long_double`. The job's log records commit `4a149af` because it ran on the working tree before the commit. Records: `data/emptydrops/m29/` and the sbatch logs, in the manifest (`milestone = "M29"`, [`validation/python/m29_manifest.py`](../../validation/python/m29_manifest.py)).

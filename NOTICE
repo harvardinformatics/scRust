@@ -28,6 +28,7 @@ sctransform 0.4.3                      GPL-3
 glmGamPoi 1.22.0                       GPL-3
 irlba 2.4.1                            GPL-3
 DropletUtils 1.30.0                    GPL-3
+edgeR 4.8.2                            GPL (>= 2) (goodTuring; see "Ported code")
 scDblFinder 1.24.10                    GPL-3
 Seurat 5.5.1, SeuratObject 5.4.0       MIT
 decontX 1.8.0, celda 1.26.0            MIT
@@ -384,6 +385,22 @@ emptyDrops' primitives in crates/rcompat (milestone M28) port, as DropletUtils
   crates/rcompat/src/findinterval.rs; rle (src/library/base/R/rle.R), in
   crates/rcompat/src/rle.rs; order() by two keys (src/main/radixsort.c), in
   crates/rcompat/src/order.rs. Each is translated statement by statement.
+
+emptyDrops' deterministic stages (milestone M29) port, statement by statement:
+
+- DropletUtils 1.30.0 (Aaron Lun and contributors; GPL-3): testEmptyDrops' and
+  emptyDrops' R code on the workflow's path (.rounded_to_integer and
+  .intColSums in R/utils.R; .get_putative_empty, .compute_ambient_stats and
+  .safe_good_turing in R/ambientProfileEmpty.R; .compute_multinom_prob_data,
+  .compute_multinom_prob_rest and .empty_drops in R/emptyDrops.R) and
+  barcodeRanks' knee and inflection (.barcode_ranks, .interpolate_on_curve
+  and .interpolate_simple in R/barcodeRanks.R), in crates/emptydrops/src/
+  ambient.rs, logprob.rs, knee.rs and calls.rs.
+- edgeR 4.8.2 (Gordon Smyth, Aaron Lun, Lizhong Chen and contributors;
+  GPL (>= 2)): goodTuring and goodTuringProportions (R/goodTuring.R) and the
+  C good_turing (src/good_turing.c), in crates/emptydrops/src/goodturing.rs.
+- R 4.5.3 (GPL-2 | GPL-3): cumsum for doubles, with handleNaN
+  (src/main/cum.c), in crates/rcompat/src/summary.rs.
 
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------

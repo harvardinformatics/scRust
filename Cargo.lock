@@ -27,6 +27,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "emptydrops"
+version = "0.1.0"
+dependencies = [
+ "rcompat",
+ "scio",
+]
+
+[[package]]
 name = "kde"
 version = "0.1.0"
 dependencies = [

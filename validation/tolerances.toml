@@ -1465,3 +1465,32 @@ profile = "production"
 [emptydrops.R0]
 criterion = "exact"
 objects = 7
+
+# R1, R2, R4 and R5 (E5; milestone M29): crates/emptydrops' deterministic stages, chained from each raw matrix and,
+# where R's input to a stage is dumped, teacher-forced on it, against M27's instrumented runs
+# (crates/emptydrops/tests/m29_stages.rs; validation/slurm/m29_stages.sbatch for tier P), bit for bit:
+#   R1: the totals, the putative empty droplets, the discarded genes (and the kept genes in ambient.tsv), the
+#       ambient profile, goodTuring's count, n, n0, P0 and proportions, goodTuringProportions, .safe_good_turing's
+#       proportions (the metadata's ambient, and ambient.tsv);
+#   R2: the tested barcodes, obs.P (also on R's proportions), rest.P, LogProb in emptydrops.tsv.gz;
+#   R4: barcodeRanks' curve (x, y, the stepwise and the long-double cumulative distances), both
+#       .interpolate_on_curve calls (targets, x, y), the knee, the inflection and retain;
+#   R5: given R's PValue, the p-values given to p.adjust, FDR for every barcode, and the cells at FDR < 0.001 and
+#       < 0.01.
+# Tier T and the six tier-P objects. No BLAS: exact on any machine.
+[emptydrops.R1]
+criterion = "exact"
+objects = 7
+
+[emptydrops.R2]
+criterion = "exact"
+objects = 7
+
+[emptydrops.R4]
+criterion = "exact"
+objects = 7
+
+[emptydrops.R5]
+criterion = "exact"
+objects = 7
+cuts = [0.001, 0.01]

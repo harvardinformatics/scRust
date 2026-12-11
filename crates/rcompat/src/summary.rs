@@ -1,6 +1,7 @@
-//! `sum()`, `mean()`, `var()` and `sd()` of double vectors, with R 4.5.3's long-double
+//! `sum()`, `mean()`, `var()`, `sd()` and `cumsum()` of double vectors, with R 4.5.3's long-double
 //! arithmetic (`rsum` and `real_mean` in `src/main/summary.c`; `cov_na_1` and `cov_complete1`
-//! in `src/library/stats/src/cov.c`), emulated exactly by [`F80`].
+//! in `src/library/stats/src/cov.c`; `cumsum` and `handleNaN` in `src/main/cum.c`), emulated exactly
+//! by [`F80`].
 
 use crate::ldouble::F80;
 
@@ -36,6 +37,31 @@ pub fn sum(x: &[f64], na_rm: bool) -> f64 {
     } else {
         s.to_f64()
     }
+}
+
+/// `cumsum(x)` for doubles (`cumsum` in `src/main/cum.c`, M29): a long-double running sum, each partial
+/// sum stored as a double. If the final sum is NaN, `handleNaN` rewrites the outputs: from the first NaN
+/// input on, `NaN`, and from the first `NA` that follows a NaN or `NA` input, `NA`.
+pub fn cumsum(x: &[f64]) -> Vec<f64> {
+    let mut s = F80::ZERO;
+    let mut out = Vec::with_capacity(x.len());
+    for &v in x {
+        s = s.add_f64(v);
+        out.push(s.to_f64());
+    }
+    if s.is_nan() {
+        let (mut has_na, mut has_nan) = (false, false);
+        for (i, &v) in x.iter().enumerate() {
+            has_nan = has_nan || v.is_nan();
+            has_na = has_na || (has_nan && is_na(v));
+            if has_na {
+                out[i] = NA_REAL;
+            } else if has_nan {
+                out[i] = crate::arith::R_NAN;
+            }
+        }
+    }
+    out
 }
 
 /// `mean(x)` (`mean.default` without trimming; with `na_rm`, NA and NaN are dropped first).
@@ -164,5 +190,20 @@ mod tests {
         assert!(is_na(sum(&[1.0, NA_REAL], false)));
         assert_eq!(sum(&[1.0, NA_REAL], true), 1.0);
         assert_eq!(sd(&[2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0], false), 2.138089935299395);
+    }
+
+    #[test]
+    fn cumsum_in_long_double() {
+        // 1 + 1e-16 rounds back to 1 in double, but the long-double running sum keeps both
+        // increments: R's cumsum(c(1, 1e-16, 1e-16)) is 1, 1, 1 + 2^-52.
+        let c = cumsum(&[1.0, 1e-16, 1e-16]);
+        assert_eq!(c, vec![1.0, 1.0, 1.0 + f64::EPSILON]);
+        assert_eq!(cumsum(&[]), Vec::<f64>::new());
+        let c = cumsum(&[1.0, f64::NAN, 2.0, NA_REAL, 3.0]);
+        assert_eq!(c[0], 1.0);
+        assert!(c[1].is_nan() && !is_na(c[1]) && c[2].is_nan() && !is_na(c[2]));
+        assert!(is_na(c[3]) && is_na(c[4]));
+        let c = cumsum(&[NA_REAL, 1.0]);
+        assert!(is_na(c[0]) && is_na(c[1]));
     }
 }

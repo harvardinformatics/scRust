@@ -65,7 +65,7 @@ def main():
                          recipe="validation/emptydrops_harness/build.sh (validation/slurm/m27_harness.sbatch)"))
     for obj_dir in sorted(glob.glob(f"{D}/*/")):
         obj = obj_dir.rstrip("/").split("/")[-1]
-        if obj in ("probes", "harness_build", "logs", "compare", "r0", "m28"):  # r0, m28: M28's
+        if obj in ("probes", "harness_build", "logs", "compare", "r0", "m28", "m29"):  # r0, m28: M28's; m29: M29's
             continue
         for run in sorted(glob.glob(f"{obj_dir}runs/*")):
             if ".partial." in run:

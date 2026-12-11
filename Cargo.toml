@@ -17,6 +17,7 @@ members = [
     "crates/cluster",
     "crates/xgboost",
     "crates/scdblfinder",
+    "crates/emptydrops",
     "crates/scrust",
 ]
 
@@ -42,3 +43,4 @@ neighbors = { path = "crates/neighbors" }
 cluster = { path = "crates/cluster" }
 xgboost = { path = "crates/xgboost" }
 scdblfinder = { path = "crates/scdblfinder" }
+emptydrops = { path = "crates/emptydrops" }
