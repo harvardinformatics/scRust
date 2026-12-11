@@ -307,3 +307,26 @@ def test_percent_mt(outputs):
     assert [float(t) for t in text] == a.obs["percent.mt"].tolist()
     assert list(a.obs.columns[:3]) == ["nCount_RNA", "nFeature_RNA", "percent.mt"]
     assert (a.obs["percent.mt"] > 0).any()
+
+
+def test_emptydrops_output(outputs):
+    """M31: scrust emptydrops' called cells load as raw counts; their clustering (cells_clusters/) loads on its
+    own, with scuttle's logcounts in layers["logcounts"] (exactly as written, never in layers["counts"]) and the
+    saved object's columns typed as R holds them: sizeFactor and nCount_originalexp floats, nFeature_originalexp
+    an integer, Sample and Barcode text (a sample id that looks like a number stays text)."""
+    d = outputs["emptydrops"]
+    cells = gzip.open(os.path.join(d, "cells", "barcodes.tsv.gz"), "rt").read().split()
+    a = scrustio.load_anndata(d)
+    assert list(a.obs_names) == cells and a.X is None and "counts" in a.layers
+    c = scrustio.load_anndata(os.path.join(d, "cells_clusters"))
+    assert list(c.obs_names) == cells and "seurat_clusters" in c.obs.columns and "logcounts" in c.layers
+    m = scrustio.read_manifest(os.path.join(d, "cells_clusters"))
+    ld = scrustio.read_for_slot(m, "rna_logcounts", 'AnnData layers["logcounts"]')
+    assert np.array_equal(c.layers["logcounts"].T.tocsc().data, ld.data)
+    with pytest.raises(ScrustError, match="refusing"):
+        scrustio.read_for_slot(m, "rna_logcounts", 'AnnData layers["counts"]')
+    assert c.obs["sizeFactor"].dtype == np.float64 and c.obs["nCount_originalexp"].dtype == np.float64
+    assert c.obs["nFeature_originalexp"].dtype == np.int32
+    assert list(c.obs["Sample"]) == ["007"] * len(cells) and list(c.obs["Barcode"]) == cells
+    text = pd.read_csv(os.path.join(d, "cells_clusters", "metadata.tsv"), sep="\t", dtype=str)["sizeFactor"].tolist()
+    assert [float(t) for t in text] == c.obs["sizeFactor"].tolist()

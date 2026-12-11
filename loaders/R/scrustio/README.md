@@ -10,6 +10,8 @@
 | `scrust sctransform --corrected-counts` | the `SCT` assay alone (this output holds no raw counts), with the counts' per-cell columns | no rows in the main experiment; the SCT data in the altExps |
 | `scrust doubletfinder` | the singlets' raw counts (`singlets/`) in the `RNA` assay; DoubletFinder's calls as metadata columns, named as DoubletFinder names them (`pANN_<pN>_<pK>_<nExp>`, `DF.classifications_<pN>_<pK>_<nExp>`) | the same as `counts` and `colData` |
 | `scrust scdblfinder` | the singlets' raw counts (`singlets/`) in the `RNA` assay; scDblFinder's columns as metadata, named as scDblFinder names them (`scDblFinder.class`, a factor with the summary's levels; `scDblFinder.score`, `.weighted`, `.cxds_score`) | the same as `counts` and `colData` |
+| `scrust emptydrops` | the called cells' raw counts (`cells/`) in the `RNA` assay | the same as `counts` |
+| `scrust emptydrops --cluster --cluster-export`'s `cells_clusters/` (or `scrust cluster --export --log-norm-counts`) | as `scrust cluster --export`, and scuttle's `logcounts` in the `RNA` assay's `data` layer (as the workflow's `as.Seurat(data = "logcounts")` puts it); `sizeFactor`, `nCount_originalexp`, `nFeature_originalexp`, `Sample` and `Barcode` in `meta.data`, in the order the workflow's emptyDrops object holds them (milestone M31) | as `scrust cluster --export`, with the `logcounts` assay and `sizeFactor` in `colData` (`sizeFactors()`) |
 
 `add_scrust(object, dir)` adds an output's per-cell columns to an object you already have, matching cells by barcode: `scrust doubletfinder`'s or `scrust scdblfinder`'s calls (for all the input's cells), or `scrust cluster`'s labels (as factors in their levels' order), silhouette widths and purities.
 

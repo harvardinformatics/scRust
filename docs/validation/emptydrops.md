@@ -302,3 +302,65 @@ The command's times include reading the raw matrix and writing every file. R's a
 - **The 5 new tests:** `montecarlo`'s unit test, `m30_tier_t` and `crates/scrust/tests/m30.rs`' three.
 
 The jobs ran on the working tree before the commit, so their logs record commit `cf7238c`. Records: `data/emptydrops/m30/`, the sbatch logs and the tier-T fixtures, in the manifest (`milestone = "M30"`, [`validation/python/m30_manifest.py`](../../validation/python/m30_manifest.py)).
+
+## M31: the called cells' clustering and the saved object's own parts
+
+M31 clusters the called cells in process, as the workflow's `emptydrops.R` does before saving (PLAN E3, E6). It also carries the saved object's own normalisation and metadata (option A of E3). The user's go-ahead was given on 2026-12-11. The same day the user chose where option A's parts go: in a new `scrust cluster` option, so that `cells_clusters/` stays exactly what `scrust cluster` writes.
+
+| Piece | What it does |
+|---|---|
+| `scrust emptydrops --cluster` | After the call, the cells go from memory to the chain's entry point (C3h). `cells_clusters/` is what `scrust cluster --counts <out>/cells --preset workflow --percent-mt` writes, as a nested output. `percent.mt` is computed as the workflow's object holds it (the pattern, or `--mt-genes`), and the PCA guard names `emptydrops`' context. Options: `--cluster-preset`, `--cluster-params`, `--cluster-metadata`, `--mt-genes`. The re-clustering module of M15 and M24 is shared, under its own prefix and directory. |
+| `--cluster-export` | The export, as `scrust cluster --export --log-norm-counts` writes it, with `cells_metadata.tsv` (written in the parent and given as `--metadata`): `nCount_originalexp`, `nFeature_originalexp`, `Sample` (with `--sample`) and `Barcode`. |
+| `scrust cluster --log-norm-counts` | scuttle 1.20.0's `logNormCounts()` on the input counts, through M20's port (`librarySizeFactors`, centred to mean 1, then `log1p(x/sf)/log(2)` on the stored entries). `metadata.tsv` gains `sizeFactor`, before `--metadata`'s columns. With `--export`, `rna_logcounts.mtx.gz` holds the values: role `rna_logcounts`, scale `log_normalized_counts`, marked NOT raw counts. |
+| The loaders | R: scuttle's logcounts go in the RNA assay's `data` layer (Seurat) and a `logcounts` assay (SingleCellExperiment, `sizeFactors()` from `colData`). Python: `layers["logcounts"]`. The new columns are typed as R holds them, with `Sample` and `Barcode` kept as text; in R they are put in the order of the workflow's object. The new roles and scale are in both packages' lists, and the slots refuse anything else. |
+| The manifest | The roles `rna_logcounts` and `cell_annotations` and the scale `log_normalized_counts` (new values within version 1, docs/output_manifest.md). |
+| Memory | At the hand-off the allocator is settled (`scio::memory::settle`, M15), as `scrust doubletfinder` does. |
+
+### The checks
+
+[`validation/slurm/m31_cluster.sbatch`](../../validation/slurm/m31_cluster.sbatch) ran on tier T and the six tier-P objects, in both profiles: jobs 1660534 (portable, Haswell) and 1660537 (production, SapphireRapids), on `sapphire` nodes with 8 threads.
+
+| Check | Portable | Production |
+|---|---|---|
+| (a) in process against the two-command route (`scrust emptydrops`, then `scrust cluster --counts <out>/cells --preset workflow --percent-mt [--log-norm-counts --metadata <out>/cells_metadata.tsv --export]`): every file byte for byte, apart from the timings and the command line; every manifest checks | identical, 7 of 7 | identical, 7 of 7 |
+| (r) the clustering against M27's direct R run of the same profile: labels, levels, silhouette widths, purities, the RNA and SCT columns | identical, 7 of 7 | identical, 7 of 7 |
+| (r) option A against the same R run: `nCount_originalexp`, `nFeature_originalexp`, `Sample`, `Barcode`, `sizeFactor`, `percent.mt` and the RNA data layer | identical, 7 of 7 | identical, 7 of 7 |
+| (b) option A against the saved object | identical, 7 of 7 | identical, 7 of 7 |
+| (b) the clustering against the saved object (K12's checks), and on P the numbers the rerun's job logged | labels, levels, RNA and SCT columns identical; the scores differ in the last bits (below) | identical, 7 of 7 |
+
+In the portable profile the saved objects' silhouette widths differ in the last bits on every object, and the neighbourhood purities on test (2 cells) and sscovelli (2 cells). R's own portable runs differ from the saved objects in the same way (M27): this is Part C's floor, and against R's portable run everything is identical.
+
+| object | cells | clusters | peak in process (GiB) | the larger step's | with the export | the larger step's | in process with the export (s, portable) |
+|---|---|---|---|---|---|---|---|
+| test | 267 | 4 | 0.02 | 0.05 | 0.02 | 0.05 | 1 |
+| SRR18256555 | 3,880 | 18 | 0.24 | 0.24 | 0.26 | 0.32 | 8 |
+| sc109 | 1,122 | 10 | 1.41 | 1.41 | 1.41 | 1.41 | 25 |
+| 10xmousebrain | 12,289 | 23 | 1.66 | 1.66 | 1.66 | 1.66 | 85 |
+| sscovelli | 79,409 | 37 | 3.29 | 3.16 | 3.49 | 3.38 | 126 |
+| amellifera | 72,702 | 42 | 4.44 | 4.29 | 4.50 | 4.35 | 196 |
+| ghirsutum2 | 6,895 | 23 | 2.63 | 2.62 | 2.63 | 2.62 | 45 |
+
+The table is the portable profile; production's peaks are within 0.01 GiB of these. "The larger step's" is the larger of the two commands' peaks in the two-command route. The in-process peak is the larger of the two steps', not their sum. On the two largest objects it is up to 0.15 GiB (4%) above the larger step's, set during SCTransform, against M24's 0.04 GiB. For comparison, the workflow's own jobs peaked at 56.2 GiB (sscovelli) and 34.3 GiB (amellifera).
+
+### Loaders
+
+[`validation/slurm/m14_tests.sbatch`](../../validation/slurm/m14_tests.sbatch) (job 1657859): R 101 tests, 0 failed; Python 16 passed. The new tests load `scrust emptydrops --cluster --cluster-export`'s output in three ways:
+- **Seurat:** the RNA `data` layer equals scuttle's `logNormCounts()` run in the same R session on the same counts, bit for bit, and so does `sizeFactor`; the columns are typed and ordered as the workflow's object holds them, and the logcounts are refused for the RNA counts.
+- **SingleCellExperiment:** the `logcounts` assay and `sizeFactors()`.
+- **AnnData:** `layers["logcounts"]`, exactly as written, and `obs`' types.
+
+### Findings
+
+- **The in-process peak first rose up to 12% above the larger step's.** That was SRR18256555's 0.27 GiB against 0.24; glibc kept the call's freed pages resident, as M15 found. Settling the allocator at the hand-off brought it to the figures above, and both rounds' outputs are identical. The first round is kept in `data/emptydrops/m31/run1/`.
+- **scuttle names `logcounts@x`.** Its division leaves the size factors' names (the barcodes) on the values, so `identical()` of the two matrices fails on that attribute alone. The loaders' first test run (job 1656296) compared the whole matrices and failed on it. The test now compares the values, entries and dimnames, which are identical; the RNA data layer in the saved object's export equals ours line for line.
+- **Sample ids that look like numbers stay text.** Both loaders keep `Sample` and `Barcode` as text (tested with `--sample 007`).
+
+### Tests
+
+`cargo test --workspace` in debug and release (`validation/slurm/m31_cargo_tests.sbatch`, the portable profile) ran as job 1660637 on an Intel Xeon Platinum 8268 node, kernel Haswell. Both profiles: 382 passed, 0 failed, 5 ignored, 68 suites, no warnings.
+
+The 2 new tests are in [`crates/scrust/tests/m31.rs`](../../crates/scrust/tests/m31.rs), on the committed tier-T fixtures:
+- the two routes, byte for byte, with and without the export; the export's parts; the manifests;
+- the refusals.
+
+M24's re-clustering tests pass unchanged on the shared module. Records: `data/emptydrops/m31/`, the loaders' test outputs and the sbatch logs, in the manifest (`milestone = "M31"`, [`validation/python/m31_manifest.py`](../../validation/python/m31_manifest.py)).

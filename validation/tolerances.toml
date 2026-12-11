@@ -1528,3 +1528,25 @@ objects = 1
 [emptydrops.threads]
 criterion = "byte-identical"
 objects = 7
+
+# The called cells' clustering (E5 "Clustering", E6; milestone M31), validation/slurm/m31_cluster.sbatch on tier T and
+# the six tier-P objects in both profiles: scrust emptydrops --cluster (with and without --cluster-export) gives the
+# two-command route's files byte for byte, apart from the timings and the command line (in_process); the clustering
+# (labels, levels, silhouette widths, purities, the RNA and SCT columns) is identical to M27's direct R run of the same
+# profile (same_profile), and in the production profile to the saved objects, with the numbers the rerun's jobs
+# logged (saved, K12's checks). The portable profile differs from the saved objects only in the scores' last bits, as
+# R's own portable runs do (Part C's floor; M27).
+[emptydrops.cluster]
+criterion = "identical"
+objects = 7
+profiles = ["portable", "production"]
+saved_profile = "production"
+
+# Option A (E3, E5 "Saved normalisation"): scuttle's logcounts (rna_logcounts.mtx.gz, the RNA data layer) and the
+# metadata columns sizeFactor, nCount_originalexp, nFeature_originalexp, Sample, Barcode and percent.mt, against M27's
+# direct runs and the saved objects, in both profiles (no BLAS); and in the loaders' tests, the data layer and the
+# size factors against scuttle's own logNormCounts() in the R env.
+[emptydrops.saved_normalisation]
+criterion = "exact"
+objects = 7
+profiles = ["portable", "production"]

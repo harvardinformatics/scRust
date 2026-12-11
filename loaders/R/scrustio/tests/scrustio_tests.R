@@ -434,5 +434,42 @@ run("sctransform", "--counts", counts_in, "--seed", "12345", "--percent-mt", "--
     "--out", pm_sct, "--threads", "2")
 check(identical(load_seurat(pm_sct)$percent.mt, pmo$percent.mt), "percent.mt: scrust sctransform's cell_metadata.tsv")
 
+# 8. scrust emptydrops --cluster --cluster-export (M31) ------------------------------------------------
+# the called cells' clustering loads on its own; the saved object's own parts (option A): scuttle's
+# logcounts in the RNA data layer (the SCE's logcounts assay) and sizeFactor, exactly as scuttle's
+# logNormCounts() makes them in this session from the same counts; nCount_originalexp, nFeature_originalexp,
+# Sample and Barcode typed as the workflow's object holds them, in its column order
+ed_in <- file.path(root, "tests", "fixtures", "emptydrops", "test", "input")
+ed <- file.path(tmp, "emptydrops")
+run("emptydrops", "--raw", ed_in, "--out", ed, "--cluster", "--cluster-export", "--sample", "007", "--threads", "2")
+edo <- load_seurat(file.path(ed, "cells_clusters"))
+ed_cells <- read.delim(gzfile(file.path(ed, "cells", "barcodes.tsv.gz")), header = FALSE)$V1
+check(identical(colnames(edo), ed_cells) && identical(DefaultAssay(edo), "SCT") && is.factor(edo$seurat_clusters),
+      "scrust emptydrops: the called cells' clustering loads on its own, with the export")
+ed_cnt <- LayerData(edo, assay = "RNA", layer = "counts")
+ref <- scuttle::logNormCounts(SingleCellExperiment(list(counts = ed_cnt)))
+# scuttle's @x carries the size factors' names (each value named by its cell's barcode), a by-product of
+# its division; the values, entries and dimnames are compared
+ed_dat <- LayerData(edo, assay = "RNA", layer = "data")
+ed_lc <- logcounts(ref)
+check(identical(ed_dat@x, unname(ed_lc@x)) && identical(ed_dat@i, ed_lc@i) && identical(ed_dat@p, ed_lc@p) &&
+        identical(ed_dat@Dim, ed_lc@Dim) && identical(dimnames(ed_dat), dimnames(ed_lc)),
+      "scrust emptydrops: the RNA data layer is scuttle's logNormCounts(), bit for bit")
+check(identical(unname(edo$sizeFactor), unname(sizeFactors(ref))), "scrust emptydrops: sizeFactor is scuttle's, bit for bit")
+check(identical(colnames(edo[[]])[1:9], c("orig.ident", "nCount_originalexp", "nFeature_originalexp", "Sample", "Barcode",
+                                          "sizeFactor", "nCount_RNA", "nFeature_RNA", "percent.mt")),
+      "scrust emptydrops: the columns in the workflow's object's order")
+check(is.double(edo$nCount_originalexp) && is.integer(edo$nFeature_originalexp) && identical(unname(edo$Sample), rep("007", ncol(edo))) &&
+        identical(unname(edo$Barcode), ed_cells) && identical(unname(edo$nCount_originalexp), unname(edo$nCount_RNA)),
+      "scrust emptydrops: the originalexp columns typed as as.Seurat makes them, Sample kept as text")
+eds <- load_sce(file.path(ed, "cells_clusters"))
+check(identical(assayNames(eds), c("counts", "logcounts")) && identical(unname(sizeFactors(eds)), unname(sizeFactors(ref))) &&
+        identical(unname(as.matrix(logcounts(eds))), unname(as.matrix(logcounts(ref)))),
+      "scrust emptydrops as an SCE: logcounts and sizeFactors()")
+refuses(read_for_slot(read_manifest(file.path(ed, "cells_clusters")), "rna_logcounts", "Seurat RNA counts"), "refusing",
+        "the logcounts never go into the RNA counts")
+edp <- load_seurat(ed)
+check(identical(colnames(edp), ed_cells) && identical(SeuratObject::Assays(edp), "RNA"), "scrust emptydrops: the called cells' raw counts load")
+
 cat(sprintf("scrustio %s: %d tests, %d failed\n", as.character(packageVersion("scrustio")), n_tests, length(failures)))
 if (length(failures)) quit(status = 1)

@@ -15,6 +15,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..",
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 COUNTS_IN = os.path.join(FIXTURES, "clustering", "filtered_seurat_tenx_test", "input")
 DF_IN = os.path.join(FIXTURES, "doubletfinder", "soupx_tenx_test", "input")
+ED_IN = os.path.join(FIXTURES, "emptydrops", "test", "input")
 
 
 def _bin() -> str:
@@ -34,7 +35,7 @@ def _run(*args):
 def outputs(tmp_path_factory):
     d = tmp_path_factory.mktemp("scrust")
     out = {k: str(d / k) for k in ("export", "sctransform", "cluster", "doubletfinder", "doubletfinder_nested", "export_percent_mt",
-                                   "scdblfinder")}
+                                   "scdblfinder", "emptydrops")}
     _run("cluster", "--counts", COUNTS_IN, "--preset", "workflow", "--export", "--out", out["export"], "--threads", "2")
     _run("sctransform", "--counts", COUNTS_IN, "--seed", "12345", "--corrected-counts", "--out", out["sctransform"], "--threads", "2")
     _run("cluster", "--counts", COUNTS_IN, "--preset", "workflow", "--out", out["cluster"], "--threads", "2")
@@ -46,6 +47,9 @@ def outputs(tmp_path_factory):
          "--recluster", "--recluster-export", "--threads", "2")
     # M26: scrust scdblfinder, with the singlets' re-clustering and its export (singlets_clusters/)
     _run("scdblfinder", "--counts", DF_IN, "--out", out["scdblfinder"], "--recluster", "--recluster-export", "--threads", "2")
+    # M31: scrust emptydrops, with the called cells' clustering and its export (cells_clusters/)
+    _run("emptydrops", "--raw", ED_IN, "--out", out["emptydrops"], "--cluster", "--cluster-export", "--sample", "007",
+         "--threads", "2")
     # M15b: an export with percent.mt (a stand-in list of ids: the test data has no mitochondrial
     # gene), regressed with nCount_RNA
     import gzip
