@@ -5,7 +5,7 @@ Instructions for AI coding agents working in scRust; a summary for human contrib
 ## What scRust is
 
 - Standalone Rust reimplementations of the tools in the scRNA-seq preprocessing workflow. They are validated against the original tools, not against a rebuilt workflow.
-- One binary, `scrust <tool>`. GPL-3.0 ([LICENSE](LICENSE); upstream licenses in [NOTICE](NOTICE)).
+- One binary, `scrust <tool>`. GPL-3.0 ([LICENSE](LICENSE)), except `crates/rcompat/src/dqrng.rs` (AGPL-3.0, so the binary is also under AGPL-3.0 section 13); upstream licenses in [NOTICE](NOTICE).
 - Status and the order of the tools: [README.md](README.md) and PLAN A7.
 
 ## Reading order for a task

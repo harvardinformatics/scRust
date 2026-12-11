@@ -4,6 +4,16 @@ Copyright (C) 2026 Harvard Informatics
 scRust is free software, licensed under the GNU General Public License,
 version 3 only (SPDX: GPL-3.0-only). See LICENSE.
 
+crates/rcompat/src/dqrng.rs is ported from dqrng 0.3.2, which is licensed
+under the GNU Affero General Public License, version 3 (AGPL-3.0;
+third_party/licenses/AGPL-3.0.txt). That file is distributed under the
+AGPL-3.0, and crates/rcompat with it (SPDX: GPL-3.0-only AND AGPL-3.0-only).
+As section 13 of the GPL-3.0 permits, scRust combines it with the GPL-3.0
+code; the GPL-3.0 still applies to the rest, but the combined work (the
+scrust binary, and any program built with crates/rcompat) is also subject to
+section 13 of the AGPL-3.0: if you modify it and let users interact with it
+over a network, you must offer them its source code.
+
 scRust reimplements in Rust the algorithms of the software listed below.
 Where a reimplementation is ported from the original source code, it is a
 derivative of that software and is distributed under the GPL-3.0 as permitted
@@ -33,6 +43,10 @@ KernSmooth 2.23-27                     Unlimited
 Matrix 1.7-6                           GPL (>= 2)
 R 4.5.3                                GPL-2 | GPL-3 (random number generation
                                        and numerical routines)
+dqrng 0.3.2                            AGPL-3 (seed generation and conversion;
+                                       see "Ported code" below)
+pcg-cpp, as bundled in dqrng 0.3.2     Apache-2.0 OR MIT (see "Ported code")
+Boost.Random 1.90 (BH 1.90.0-1)        BSL-1.0 (see "Ported code" below)
 
 Ported code
 -----------
@@ -340,6 +354,36 @@ crates/scrust/src/recluster.rs and cmd_scdblfinder.rs) follows the workflow's
 scdblfinder.R (scRNAseq-preprocessing, workflow/scripts/) as M15's follows
 doubletfinder.R: the same chain after scDblFinder, and the PCA guard's message
 of require_min_cells_for_pca(context = "scdblfinder").
+
+emptyDrops' primitives in crates/rcompat (milestone M28) port, as DropletUtils
+1.30.0's montecarlo_pval and R code use them:
+
+- dqrng 0.3.2 (these files Copyright 2019 Aaron Lun, per dqrng's LICENSE
+  file; AGPL-3, third_party/licenses/AGPL-3.0.txt):
+  generateSeedVectors (src/generateSeedVectors.cpp), R_random_u32 and
+  R_random_int (inst/include/R_randgen.h), and convert_seed for int words
+  into uint64_t (inst/include/convert_seed.h), in crates/rcompat/src/dqrng.rs.
+- pcg-cpp, as bundled in dqrng 0.3.2 (inst/include/pcg_random.hpp; Copyright
+  2014-2017 Melissa O'Neill, Apache-2.0 (third_party/licenses/Apache-2.0.txt)
+  or MIT): pcg32, i.e. setseq_xsh_rr_64_32 (the engine's constructor with a
+  stream, bump, base_generate0, xsh_rr_mixin's output and rotr), in
+  crates/rcompat/src/pcg.rs.
+- Boost.Random 1.90, as BH 1.90.0-1 bundles it (Copyright Jens Maurer 2000-2001,
+  Steven Watanabe 2009-2011; Boost Software License 1.0,
+  third_party/licenses/BSL-1.0.txt): uniform_int_distribution's
+  generate_uniform_int for an integral engine with detail::add and
+  detail::subtract (uniform_int_distribution.hpp, detail/
+  signed_unsigned_tools.hpp), new_uniform_01 (uniform_01.hpp), and
+  discrete_distribution's real_alias_table, its construction and its draw
+  (discrete_distribution.hpp), in crates/rcompat/src/boost.rs. Only the paths
+  a 32-bit engine and real weights reach are ported.
+- R 4.5.3 (GPL-2 | GPL-3): p.adjust's "BH" method (src/library/stats/R/
+  p.adjust.R) with cummin (src/main/cum.c), in crates/rcompat/src/padjust.rs;
+  findInterval (src/library/base/R/findInt.R, do_findinterval in
+  src/main/util.c, findInterval2 in src/appl/interv.c), in
+  crates/rcompat/src/findinterval.rs; rle (src/library/base/R/rle.R), in
+  crates/rcompat/src/rle.rs; order() by two keys (src/main/radixsort.c), in
+  crates/rcompat/src/order.rs. Each is translated statement by statement.
 
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------

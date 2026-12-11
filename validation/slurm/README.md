@@ -177,3 +177,7 @@ Results: [`docs/validation/emptydrops.md`](../../docs/validation/emptydrops.md) 
 - [`m27_harness.sbatch`](m27_harness.sbatch) `<build dir> [<instrumented run dir>...]`: builds the Monte Carlo harness ([`../emptydrops_harness/build.sh`](../emptydrops_harness/build.sh)) if absent, then runs it on each instrumented run's `stages/` and compares its `n.above` with R's, into `<run>/harness/`.
 - [`emptydrops_panel.sh`](emptydrops_panel.sh) `<snakemake log>...`: the full panel's table, [`../emptydrops_panel.tsv`](../emptydrops_panel.tsv), from the rerun's Snakemake log, the raw matrices' headers, the saved barcodes, sacct and scontrol. A login node is enough.
 - [`../python/m27_compare.py`](../python/m27_compare.py), [`../python/m27_report.py`](../python/m27_report.py) and [`../python/m27_manifest.py`](../python/m27_manifest.py): the comparisons (against the saved `_filtered_matrix/` and objects, across kernels, instrumented against direct, the harness), the report's table (`docs/validation/emptydrops_m27.tsv`) and the manifest's section (run its hashing through srun).
+
+## emptyDrops' primitives (M28)
+
+- [`m28_cargo_tests.sbatch`](m28_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M15b's, into `data/emptydrops/m28/cargo_tests/<job id>/` (each test's outcome in `results.tsv`). Its R0 tests read M27's runs under `data/emptydrops/`.
