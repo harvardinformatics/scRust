@@ -5,6 +5,8 @@
 #   mt_genes.txt    a list of feature ids for percent.mt (tier T has no mt- genes: M15b's stand-in list)
 #   metadata.tsv    a per-cell table with a barcode column and a numeric column, score (M15b's)
 #   hook.toml, re.toml   parameter files for scrust doubletfinder's two clusterings
+#   raw/            a raw 10x directory, every barcode: the workflow's test raw matrix (tier T of Part E,
+#                   tests/fixtures/emptydrops/test/input), for scrust emptydrops (M32)
 # validation/python/check_docs.py checks that every `scrust ...` line in the guide's bash blocks is
 # one of these lines, and checks the guide's files, columns and options against what they wrote.
 # One command per line (no continuation lines), so that the check can match them.
@@ -42,9 +44,17 @@ scrust scdblfinder --counts input --out sdf_recl --recluster --recluster-export 
 # the in-process route against the commands (chaining.md): singlets_clusters/
 scrust cluster --counts sdf_recl/singlets --preset workflow --export --out sdf_recl_cl --threads 4
 
+# emptyDrops (emptydrops.md, chaining.md): the call, another FDR cut, and the whole rule in one process with the
+# saved object's own parts
+scrust emptydrops --raw raw --out ed --threads 4
+scrust emptydrops --raw raw --fdr 0.01 --out ed_fdr01 --threads 4
+scrust emptydrops --raw raw --out ed_cl --cluster --cluster-export --sample test --threads 4
+# the in-process route against the commands (chaining.md): cells_clusters/
+scrust cluster --counts ed_cl/cells --preset workflow --percent-mt --log-norm-counts --metadata ed_cl/cells_metadata.tsv --export --out ed_cells_cl --threads 4
+
 # knn (knn.md), on the final run's embeddings of df_fly's stage dumps: 300 real cells
 scrust knn --from-stages df_fly/stages --context final --queries 300 --neighbours 20 --output count --out knn_count.npy
 
 # validate manifest (validate.md), on every output
 scrust validate manifest --dir cl
-for d in cl export cl_regress sct pca nn cl_sct cl_pca cl_snn cl_snn_only cl_res cl_dump sct_cc df df_fly df_fly/clusters df_fly/singlets_clusters df_singlets_cl df_fly_hook df_fly_recl sdf sdf_sct sdf_recl sdf_recl/singlets_clusters sdf_recl_cl; do scrust validate manifest --dir "$d"; done
+for d in cl export cl_regress sct pca nn cl_sct cl_pca cl_snn cl_snn_only cl_res cl_dump sct_cc df df_fly df_fly/clusters df_fly/singlets_clusters df_singlets_cl df_fly_hook df_fly_recl sdf sdf_sct sdf_recl sdf_recl/singlets_clusters sdf_recl_cl ed ed_fdr01 ed_cl ed_cl/cells_clusters ed_cells_cl; do scrust validate manifest --dir "$d"; done

@@ -17,6 +17,9 @@ lines only: `git log 8d34de1^..ea053fa` touches them only in 8d34de1). Milestone
 scDblFinder uses scdblfinder.R as the workflow's rerun after its fix ran it, with its two helpers:
   PYTHONNOUSERSITE=1 python3 -I make_workflow_copies.py --rev eafeafe --out workflow_scdblfinder \
       --only scdblfinder.R silhouette_utils.R regression_utils.R
+Milestone M32's benchmark of emptyDrops uses emptydrops.R as the workflow's rerun of 2026-12-03 ran it (SCRIPTS_BY_OUT):
+  PYTHONNOUSERSITE=1 python3 -I make_workflow_copies.py --rev eafeafe --out workflow_emptydrops \
+      --only emptydrops.R silhouette_utils.R regression_utils.R
 Copies:  validation/benchmark/<out>/scripts/<name> (out: workflow), plus SOURCES.tsv.
 """
 
@@ -101,6 +104,25 @@ SCRIPTS = {
     "regression_utils.R": [],
 }
 
+# milestone M32: emptydrops.R as the workflow's rerun of 2026-12-03 ran it (eafeafe, unchanged since 9dbbf1e), whose
+# emptyDrops, logNormCounts and as.Seurat scrust emptydrops now ports (--cluster --cluster-export); its copies go to
+# --out workflow_emptydrops, with these markers in place of SCRIPTS' (made for ea053fa's emptydrops.R)
+SCRIPTS_BY_OUT = {
+    "workflow_emptydrops": {
+        "emptydrops.R": [
+            ("droputil_rawdata <-read10xCounts(raw)", 'bench_phase("read", "read")'),
+            ("set.seed(WORKFLOW_SEED)", 'bench_phase("emptydrops", "compute")'),
+            ("droputil_filtered <- logNormCounts(", 'bench_phase("lognorm", "compute")'),
+            ("seurat_droputil_filtered <- as.Seurat(", 'bench_phase("as_seurat", "compute")'),
+            ("seurat_droputil_filtered <- add_percent_mt(", 'bench_phase("percent_mt", "compute")'),
+        ] + chain_markers("seurat_droputil_filtered")[1:] + write_markers(
+            "saveRDS(seurat_droputil_filtered,file=seurat_output)",
+            "write_cluster_metadata(seurat_droputil_filtered,") + [
+            ("dir.create(matrix_outdir", 'bench_phase("write_matrix", "write")'),
+        ],
+    },
+}
+
 # helpers: sourced by the scripts, not run; no start or end marker
 HELPERS = {"silhouette_utils.R", "regression_utils.R"}
 
@@ -131,7 +153,8 @@ def main():
         ["timeout", "60", "git", "--no-optional-locks", "-C", PIPE, "status", "--porcelain", "--",
          "workflow/scripts", "workflow/rules"]).decode().strip() if args.rev == "HEAD" else ""
     rows = []
-    for name, markers in SCRIPTS.items():
+    scripts = dict(SCRIPTS, **SCRIPTS_BY_OUT.get(args.out, {}))
+    for name, markers in scripts.items():
         if args.only and name not in args.only:
             continue
         src = os.path.join(PIPE, "workflow", "scripts", name)

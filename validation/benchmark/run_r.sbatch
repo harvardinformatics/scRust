@@ -10,6 +10,10 @@
 # (validation/benchmark/workflow_scdblfinder/, the pipeline at eafeafe), and checks scDblFinder's
 # messages against the rerun's job log (M18's export, log.json) and the clusters against the numbers
 # that job logged (validation/scdblfinder_recluster_panel.tsv).
+# Tool emptydrops (milestone M32) runs emptydrops.R as the workflow's rerun of 2026-12-03 ran it
+# (validation/benchmark/workflow_emptydrops/, the pipeline at eafeafe), and checks the clusters against the
+# numbers that job logged (validation/clustering_panel.tsv) and the called cells' matrix directory against the
+# rerun's saved <sample>_emptydrops_filtered_matrix/ (decompressed, file by file).
 #
 #   sbatch --mem=<mem> --time=<time> --job-name=bench-r-<tool> run_r.sbatch <tool> <object> <rep>
 #   (submit_r.sh takes <mem> and <time> from r_runs.tsv)
@@ -66,6 +70,7 @@ mkdir -p "$run/out" "$run/work"
 wf=workflow
 [ "$tool" = cluster_regress ] && wf=workflow_regress
 [ "$tool" = scdblfinder ] && wf=workflow_scdblfinder
+[ "$tool" = emptydrops ] && wf=workflow_emptydrops
 ln -s "$S/validation/benchmark/$wf" "$run/work/workflow"
 args=${args//\{out\}/$run/out}
 
@@ -115,7 +120,7 @@ cat "$run/outputs.tsv"
 {
     ncl=$(cat "$run"/out/*_nclusters.txt 2>/dev/null)
     echo "nclusters=$ncl ids=$(paste -sd, "$run"/out/*_cluster_ids.txt 2>/dev/null)"
-    if [ "$tool" = cluster ]; then
+    if [ "$tool" = cluster ] || [ "$tool" = emptydrops ]; then
         want=$(awk -F'\t' -v o="$obj" 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $1 == o {print $c["log_final_clusters"]}' \
             $S/validation/clustering_panel.tsv)
         echo "workflow's final clusters (clustering_panel.tsv): $want"
@@ -143,6 +148,16 @@ for l in got:
         i += 1
 print("scdblfinder messages: same" if i == len(want) else "scdblfinder messages: DIFFERENT (%d of %d found in order)" % (i, len(want)))' \
             "$S/data/scdblfinder/$obj/export/rerun/saved/log.json" "$run/stderr.txt"
+    fi
+    if [ "$tool" = emptydrops ]; then
+        # the called cells' 10x directory, as the rerun saved it (gzip's header aside)
+        sample=${obj#filtered_seurat_emptydrops_}
+        saved=/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocessing/scRNAseq-preprocessing/results/emptydrops/${sample}_emptydrops_filtered_matrix
+        ok=1
+        for f in matrix.mtx.gz barcodes.tsv.gz features.tsv.gz; do
+            cmp -s <(zcat "$run/out/${sample}_emptydrops_filtered_matrix/$f") <(zcat "$saved/$f") || { ok=0; echo "$f: DIFFERENT"; }
+        done
+        [ $ok = 1 ] && echo "emptydrops matrix: same" || echo "emptydrops matrix: DIFFERENT"
     fi
 } > "$run/check.txt" 2>&1
 cat "$run/check.txt"

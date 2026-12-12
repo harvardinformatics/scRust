@@ -51,7 +51,7 @@ mkdir -p "$tmp"/{bin,help,input}
 ln -s "$bin" "$tmp/bin/scrust"
 echo "binary=$bin sha256=$(sha256sum "$bin" | cut -d' ' -f1) $("$bin" --version)" | tee "$tmp/binary.txt"
 "$bin" fingerprint > "$tmp/fingerprint.json"
-for c in "" doubletfinder scdblfinder sctransform pca neighbors cluster knn validate; do
+for c in "" doubletfinder scdblfinder emptydrops sctransform pca neighbors cluster knn validate; do
     "$bin" $c --help > "$tmp/help/${c:-scrust}.txt"
 done
 
@@ -60,6 +60,8 @@ src=$root/data/doubletfinder/soupx_tenx_test/input
 given=$root/data/clustering/m15b/inputs/soupx_tenx_test
 cp "$src"/{matrix.mtx.gz,barcodes.tsv.gz,features.tsv.gz} "$tmp/input/"
 cp "$given/mt_genes.txt" "$given/metadata.tsv" "$tmp/"
+mkdir -p "$tmp/raw"
+cp "$root"/tests/fixtures/emptydrops/test/input/{matrix.mtx.gz,barcodes.tsv.gz,features.tsv.gz} "$tmp/raw/"
 printf '[sctransform]\nvars_to_regress = ["percent.mt", "nCount_RNA"]\nmt_genes = "mt_genes.txt"\n' > "$tmp/hook.toml"
 printf '[sctransform]\nvars_to_regress = ["percent.mt", "score"]\nmt_genes = "mt_genes.txt"\n' > "$tmp/re.toml"
 
@@ -86,6 +88,9 @@ $py "$root/validation/python/compare_runs.py" df_fly_recl df_fly/singlets_cluste
 $py "$root/validation/python/compare_runs.py" sdf_recl_cl sdf_recl/singlets_clusters --ignore summary.json:run.outdir \
     --json checks/inprocess_sdf_recluster.json > checks/inprocess_sdf_recluster.txt 2>&1 \
     || { cat checks/inprocess_sdf_recluster.txt >&2; echo "scdblfinder's singlets_clusters/ differs from scrust cluster's" >&2; exit 1; }
+$py "$root/validation/python/compare_runs.py" ed_cells_cl ed_cl/cells_clusters --ignore summary.json:run.outdir \
+    --json checks/inprocess_ed_cluster.json > checks/inprocess_ed_cluster.txt 2>&1 \
+    || { cat checks/inprocess_ed_cluster.txt >&2; echo "emptydrops' cells_clusters/ differs from scrust cluster's" >&2; exit 1; }
 tail -n 1 checks/inprocess_*.txt
 cd "$root"
 mv "$tmp" "$out"

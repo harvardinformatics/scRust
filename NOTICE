@@ -240,7 +240,11 @@ each with phase-marker lines added and nothing else changed:
 validation/benchmark/workflow/scripts/. make_workflow_copies.py checks that
 removing the markers gives back each source byte for byte, and
 validation/benchmark/workflow/SOURCES.tsv records each source's git blob and
-SHA-256.
+SHA-256. In the same way, validation/benchmark/workflow_scdblfinder/ (milestone
+M26: scdblfinder.R, silhouette_utils.R and regression_utils.R) and
+validation/benchmark/workflow_emptydrops/ (milestone M32: emptydrops.R,
+silhouette_utils.R and regression_utils.R) copy the workflow's scripts at
+eafeafe, as its rerun ran them, each with its SOURCES.tsv.
 
 The xgboost harness, validation/xgb_harness/ (milestone M18), builds xgboost
 3.2.0.1's R package sources (Copyright XGBoost contributors, Apache-2.0,

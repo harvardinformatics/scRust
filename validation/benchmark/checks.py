@@ -9,6 +9,8 @@ log_final_clusters; for DoubletFinder, Rust's clustering of the same singlets), 
 the output .rds against the size of the workflow's saved .rds. For cluster_regress (M15b), the
 number of clusters and their ids against M15b's R reference run of the same chain (case pm; the
 run's check.txt), and the .rds size only recorded: no saved object has the regression.
+For emptydrops (M32), the .rds size against the rerun's, the clusters its job logged, and the called cells'
+matrix against the rerun's saved _emptydrops_filtered_matrix/ (run_r.sbatch's check).
 Rust runs: same.txt (outputs against the reference runs: identical / identical data lines /
 DIFFERENT) and the exit code.
 """
@@ -56,6 +58,18 @@ for d in sorted(glob.glob(os.path.join(B, "runs", "r", "*", "*", "rep*"))):
         print("\t".join(["R", tool, obj, rep, "workflow script", "clusters", ncl, want + " (the rerun's job log)", "same" if ncl == want else "DIFFERENT"]))
         print("\t".join(["R", tool, obj, rep, "workflow script", "scDblFinder's messages", "-", "the rerun's job log (M18's log.json)",
                          "same" if "scdblfinder messages: same" in chk else "DIFFERENT"]))
+        continue
+    if tool == "emptydrops":
+        # milestone M32: the rerun's saved object (its .rds size), the clusters its job logged, and the called
+        # cells' matrix directory against the rerun's saved one (run_r.sbatch's check, decompressed)
+        saved_size = os.path.getsize(os.path.join(PIPE, panel[obj]["saved"]))
+        for k in rds:
+            print("\t".join(["R", tool, obj, rep, "workflow script", "output .rds bytes", str(outs[k]), str(saved_size),
+                             "same" if outs[k] == saved_size else "differs by %+d" % (outs[k] - saved_size)]))
+        want = panel[obj]["log_final_clusters"]
+        print("\t".join(["R", tool, obj, rep, "workflow script", "clusters", ncl, want + " (the rerun's job log)", "same" if ncl == want else "DIFFERENT"]))
+        print("\t".join(["R", tool, obj, rep, "workflow script", "the called cells' matrix", "-", "the rerun's _emptydrops_filtered_matrix/",
+                         "same" if "emptydrops matrix: same" in chk else "DIFFERENT"]))
         continue
     saved = panel[obj]["saved"] if tool == "cluster" else dfsets[obj]["saved"]
     saved_size = os.path.getsize(os.path.join(PIPE, saved))
