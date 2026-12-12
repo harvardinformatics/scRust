@@ -54,6 +54,20 @@ pub fn rng_digest(state: &[i32]) -> String {
 }
 
 /// Writes the chain's outputs into `out`.
+/// metadata.tsv's manifest description: its columns in order. Without percent.mt and sizeFactor it is the text
+/// every earlier binary wrote, so those outputs are unchanged.
+fn metadata_description(percent_mt: bool, size_factor: bool) -> String {
+    format!(
+        "one row per cell, in the counts' column order: barcode, nCount_RNA, nFeature_RNA, {}nCount_SCT and nFeature_SCT (with --export), each res. column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, {}then --metadata's columns; Seurat's meta.data",
+        if percent_mt {
+            "percent.mt (PercentageFeatureSet of the mitochondrial features; summary.json's result.sctransform.percent_mt says which), "
+        } else {
+            ""
+        },
+        if size_factor { "sizeFactor (scuttle's librarySizeFactors(), centred to mean 1; --log-norm-counts), " } else { "" },
+    )
+}
+
 pub struct Writer {
     pub out: PathBuf,
     pub barcodes: Vec<String>,
@@ -424,11 +438,11 @@ impl Writer {
             }
             let found = |v: &[Entry]| v.iter().find(|e| &e.path == f).cloned();
             let e = match f.as_str() {
-                "metadata.tsv" => Entry::new(f, "cell_metadata", "none", "tsv", if self.rna.as_ref().is_some_and(|r| r.percent_mt.is_some()) {
-                    "one row per cell, in the counts' column order: barcode, nCount_RNA, nFeature_RNA, percent.mt (PercentageFeatureSet of the mitochondrial features; summary.json's result.sctransform.percent_mt says which), nCount_SCT and nFeature_SCT (with --export), each res. column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, then --metadata's columns; Seurat's meta.data"
-                } else {
-                    "one row per cell, in the counts' column order: barcode, nCount_RNA, nFeature_RNA, nCount_SCT and nFeature_SCT (with --export), each res. column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, then --metadata's columns; Seurat's meta.data"
-                })
+                "metadata.tsv" => Entry::new(f, "cell_metadata", "none", "tsv", &metadata_description(
+                    self.rna.as_ref().is_some_and(|r| r.percent_mt.is_some()),
+                    // scrust cluster --log-norm-counts (M31) puts sizeFactor first among the extra columns
+                    self.extra.as_ref().is_some_and(|(names, _)| names.first().is_some_and(|n| n == "sizeFactor")),
+                ))
                 .header(true)
                 .rows(cells(f)),
                 "seurat_clusters.tsv" => Entry::new(f, "cluster_labels", "none", "tsv", "the cluster labels (seurat_clusters), as scrust doubletfinder --clusters reads them: barcode, seurat_clusters").header(true).rows(cells(f)),
@@ -865,5 +879,25 @@ mod tests {
     fn r_s_rng_digest() {
         // digest::digest("1,2,3", algo = "sha256", serialize = FALSE)
         assert_eq!(rng_digest(&[1, 2, 3]), scio::sha256::hex(b"1,2,3"));
+    }
+}
+
+#[cfg(test)]
+mod metadata_description_tests {
+    use super::metadata_description;
+
+    #[test]
+    fn earlier_outputs_keep_their_text_and_size_factor_is_named() {
+        // the texts the binaries before this change wrote, without --log-norm-counts
+        assert_eq!(
+            metadata_description(false, false),
+            "one row per cell, in the counts' column order: barcode, nCount_RNA, nFeature_RNA, nCount_SCT and nFeature_SCT (with --export), each res. column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, then --metadata's columns; Seurat's meta.data"
+        );
+        assert_eq!(
+            metadata_description(true, false),
+            "one row per cell, in the counts' column order: barcode, nCount_RNA, nFeature_RNA, percent.mt (PercentageFeatureSet of the mitochondrial features; summary.json's result.sctransform.percent_mt says which), nCount_SCT and nFeature_SCT (with --export), each res. column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, then --metadata's columns; Seurat's meta.data"
+        );
+        let d = metadata_description(true, true);
+        assert!(d.contains("purity_maximum, sizeFactor (scuttle's librarySizeFactors(), centred to mean 1; --log-norm-counts), then --metadata's columns"));
     }
 }
