@@ -290,7 +290,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     let mut hook_done: Option<(Json, usize)> = None;
     if let (Some(c), Some((hp, preset, file, stats))) = (hook_result.take(), &hook) {
         let dir = out.join(CLUSTERS);
-        let s = Settings { params: hp.clone(), threads, keep: false, export: false, dumps: None, purity_lists: false, annoy: false };
+        let s = Settings { params: hp.clone(), threads, keep: false, export: false, dumps: None, purity_lists: false, annoy: false, log_norm: false };
         let mut provenance_inputs = vec![counts_prov.get_or_insert(counts_digest()?).clone()];
         provenance_inputs.append(&mut hook_inputs);
         let rec = Record {
@@ -304,6 +304,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
             metadata: args.get("cluster-metadata").map(str::to_string),
             stats_note: Vec::new(),
             notes: c.notes.clone(),
+            size_factors: None,
         };
         phases.borrow_mut().mark("clustering: digest");
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;

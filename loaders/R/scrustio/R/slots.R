@@ -11,6 +11,7 @@
 
 .SLOTS <- list(
   `Seurat RNA counts`                      = list(role = "raw_counts", format = "matrix_market", scale = "raw_counts", raw = TRUE),
+  `Seurat RNA data`                        = list(role = "rna_logcounts", format = "matrix_market", scale = "log_normalized_counts", normalised = TRUE),
   `Seurat SCT counts`                      = list(role = "sct_counts", format = "matrix_market", scale = "corrected_counts", normalised = TRUE),
   `Seurat SCT data`                        = list(role = "sct_data", format = "matrix_market", scale = "log1p_corrected_counts", normalised = TRUE),
   `Seurat SCT scale.data`                  = list(role = "sct_scale_data", format = "npy", scale = "residuals"),
@@ -20,6 +21,7 @@
   `Seurat graph SCT_nn`                    = list(role = "graph_nn", format = "matrix_market", scale = "graph_nn"),
   `Seurat graph SCT_snn`                   = list(role = "graph_snn", format = "matrix_market", scale = "graph_snn"),
   `SingleCellExperiment counts`            = list(role = "raw_counts", format = "matrix_market", scale = "raw_counts", raw = TRUE),
+  `SingleCellExperiment logcounts`         = list(role = "rna_logcounts", format = "matrix_market", scale = "log_normalized_counts", normalised = TRUE),
   `SingleCellExperiment altExp SCT corrected_counts` = list(role = "sct_counts", format = "matrix_market", scale = "corrected_counts", normalised = TRUE),
   `SingleCellExperiment altExp SCT logcounts` = list(role = "sct_data", format = "matrix_market", scale = "log1p_corrected_counts", normalised = TRUE),
   `SingleCellExperiment altExp SCT_scale_data scaledata` = list(role = "sct_scale_data", format = "npy", scale = "residuals"),
@@ -68,8 +70,8 @@ slot_table <- function() {
          call. = FALSE)
   }
   if (isTRUE(s$normalised) && !marked) {
-    stop("scrustio: refusing to put ", path, " into ", slot, ": scrust marks SCTransform's layers ",
-         "\"NOT raw counts\" in their comment lines, and this file is not so marked", call. = FALSE)
+    stop("scrustio: refusing to put ", path, " into ", slot, ": scrust marks its normalised matrices ",
+         "(SCTransform's layers, scuttle's logcounts) \"NOT raw counts\" in their comment lines, and this file is not so marked", call. = FALSE)
   }
   invisible(TRUE)
 }

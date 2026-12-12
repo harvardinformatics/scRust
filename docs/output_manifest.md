@@ -2,7 +2,7 @@
 
 Every scrust command that writes `summary.json` (`scrust sctransform`, `pca`, `neighbors`, `cluster`, `doubletfinder`, `scdblfinder`, `emptydrops`) lists there every file of its output directory: what the file is (its **role**), the **scale** of its values, its format and shape, where its row and column identifiers are, its size and SHA-256, and how the output was made (its **provenance**). This document is the schema's specification (docs/PLAN.md C3f; milestone M13). The loaders (C3g, milestone M14) are written against it: they find each file by its role, and put a matrix only into a slot meant for its scale.
 
-The schema is **`scrust-files`, version 1**. A reader checks both and refuses other versions; a later version that changes the meaning of a field changes the version number. Fields and roles may be added within a version (M15 added the role `nested_output`; M30 `droplet_table` and `ambient_profile`); a reader ignores the fields it does not know and the roles it does not use.
+The schema is **`scrust-files`, version 1**. A reader checks both and refuses other versions; a later version that changes the meaning of a field changes the version number. Fields and roles may be added within a version (M15 added the role `nested_output`; M30 `droplet_table` and `ambient_profile`; M31 `rna_logcounts` and `cell_annotations`, with the scale `log_normalized_counts`); a reader ignores the fields it does not know and the roles it does not use.
 
 The implementation is `crates/scio/src/manifest.rs`; `scrust validate manifest --dir <output dir>` checks a directory against its manifest. For users, the guide in [docs/guide/](guide/README.md) lists each command's files and columns and how to read them (milestone M14b).
 
@@ -126,6 +126,7 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `raw_counts` | the input's UMI counts (or a subset of its cells), as stored |
 | `corrected_counts` | SCTransform's corrected counts: sctransform's `correct()`, every cell corrected to the median sequencing depth and rounded; integers, but **not raw counts** (Seurat's SCT `counts` layer) |
 | `log1p_corrected_counts` | `log1p` of the corrected counts (Seurat's SCT `data` layer) |
+| `log_normalized_counts` | scuttle's `logNormCounts()` of the raw counts: `log2(x/sizeFactor + 1)` of every stored entry, with the library-size factors centred to mean 1 (Seurat's RNA `data` layer as the workflow's `emptydrops.R` makes it; M31); **not raw counts** |
 | `residuals` | SCTransform's Pearson residuals of the variable features, clipped at ±sqrt(cells/30) and centred (Seurat's SCT `scale.data`) |
 | `pca_embeddings`, `pca_loadings`, `pca_stdev` | RunPCA's embeddings (`u %*% diag(d)`), loadings and standard deviations |
 | `graph_nn`, `graph_snn` | FindNeighbors' `SCT_nn` (0/1) and `SCT_snn` (Jaccard) graphs |
@@ -142,7 +143,7 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `raw_counts_cells` | `counts/barcodes.tsv(.gz)`, `singlets/barcodes.tsv.gz`, `cells/barcodes.tsv.gz` | tsv without header | |
 | `raw_counts_features` | `counts/features.tsv(.gz)`, `singlets/features.tsv.gz`, `cells/features.tsv.gz`: id, name, type | tsv without header | |
 | `rna_cell_metadata` | `cell_metadata.tsv` (`sctransform`, `pca`, `neighbors`): barcode, nCount_RNA, nFeature_RNA, and percent.mt when asked for (M15b: `--percent-mt`, `--mt-genes`, `--vars-to-regress percent.mt`; its shape then has 4 columns) | tsv | cells (`barcode`) |
-| `cell_metadata` | `metadata.tsv` (`cluster`): barcode, nCount_RNA, nFeature_RNA, percent.mt (when asked for, M15b), nCount_SCT and nFeature_SCT (with `--export`), each `res.` column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, then `--metadata`'s columns | tsv | cells (`barcode`) |
+| `cell_metadata` | `metadata.tsv` (`cluster`): barcode, nCount_RNA, nFeature_RNA, percent.mt (when asked for, M15b), nCount_SCT and nFeature_SCT (with `--export`), each `res.` column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, then sizeFactor (with `--log-norm-counts`, M31) and `--metadata`'s columns | tsv | cells (`barcode`) |
 | `cluster_labels` | `seurat_clusters.tsv`: barcode, seurat_clusters | tsv | cells (`barcode`) |
 | `cluster_levels` | `seurat_clusters_levels.txt`, `<column>_levels.txt`: a factor's levels in order, one per line | tsv without header | |
 | `cluster_columns` | `clusters.tsv`: barcode, one column per resolution | tsv | cells (`barcode`) |
@@ -156,6 +157,7 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `sct_scale_data` | `scale_data.npy` | npy, `residuals` | variable_features (`variable_features.tsv`, `name`); cells (`cell_attr.tsv`, `barcode`) |
 | `sct_counts` | `corrected_counts.mtx.gz` | matrix_market, `corrected_counts` | features (`sct_features.tsv.gz`, column 1); cells (`sct_cells.tsv.gz`, column 1) |
 | `sct_data` | `log1p_corrected_counts.mtx.gz` | matrix_market, `log1p_corrected_counts` | as `sct_counts` |
+| `rna_logcounts` | `rna_logcounts.mtx.gz` (`cluster --export --log-norm-counts`, M31; `emptydrops --cluster-export`'s `cells_clusters/`): scuttle's logcounts, the input counts' entries | matrix_market, `log_normalized_counts` | features (`counts/`'s features file, column 2); cells (`counts/`'s barcodes) |
 | `sct_features` | `sct_features.tsv.gz`: the model genes' names, in the counts' order | tsv without header | |
 | `sct_cells` | `sct_cells.tsv.gz`: the cells' barcodes | tsv without header | |
 | `pca_embeddings` | `pca/embeddings.tsv`: barcode, PC_1, ... | tsv, `pca_embeddings` | cells (`barcode`) |
@@ -171,6 +173,7 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `doublet_selected_features` | `selected_features.tsv` (`scdblfinder`): feature (the counts' row names), scDblFinder.selected | tsv | |
 | `messages` | `messages.tsv` (`scdblfinder`): the call's messages and warnings, in order: `message` or `warning`, a tab, the text | tsv without header | |
 | `droplet_table` | `emptydrops.tsv.gz` (`emptydrops`, M30): emptyDrops' `DataFrame`, one row per barcode in input order: barcode, Total, LogProb, PValue, Limited, FDR (`NA` for the barcodes not tested) | tsv (gzipped) | cells (`barcode`): every barcode of the raw matrix |
+| `cell_annotations` | `cells_metadata.tsv` (`emptydrops --cluster-export`, M31): barcode, nCount_originalexp, nFeature_originalexp, Sample (with `--sample`), Barcode: the saved object's metadata columns besides the clustering's, given to the clustering as `--metadata` | tsv | cells (`barcode`) |
 | `ambient_profile` | `ambient.tsv` (`emptydrops`, M30): the ambient proportions, one row per kept gene: index (its row in the input, 1-based), id, symbol, name (`make.unique` of the symbols), proportion | tsv | features (`name`) |
 | `doublet_sweep_stats`, `doublet_bcmvn` | `sweep_stats.tsv`, `bcmvn.tsv` (`doubletfinder`) | tsv | |
 | `stage_dump`, `stage_index`, `stage_scalars`, `start_partitions` | `stages/` (`--dump-stages`, `--keep-stages`): the instrumented R runs' layout, for validation | npy, tsv, json | |
@@ -197,7 +200,7 @@ The loaders, `loaders/R/scrustio` (Seurat, SingleCellExperiment) and `loaders/py
 
 - Find files by `role`, never by name; refuse a manifest whose `schema` or `version` is not this one.
 - Ignore the roles a loader does not use, `nested_output` among them: a nested output's files are its own manifest's, and it loads on its own, from its directory ([Nested outputs](#nested-outputs-m15)).
-- Put a matrix only into a slot meant for its `scale`: `raw_counts` into counts slots (Seurat's RNA `counts`, SingleCellExperiment's `counts`, AnnData's `layers["counts"]`); `corrected_counts` and `log1p_corrected_counts` only into the SCT assay's `counts` and `data` (or `altExp(sce, "SCT")`, AnnData's `layers["sct_corrected_counts"]` and `X`); `residuals` only into `scale.data` (or its equivalents). Each slot takes exactly one role, one scale and one format; the loaders refuse any other, a Matrix Market file whose comment lines say "NOT raw counts" for a raw-count slot, and a file not so marked for a slot of SCTransform's layers.
+- Put a matrix only into a slot meant for its `scale`: `raw_counts` into counts slots (Seurat's RNA `counts`, SingleCellExperiment's `counts`, AnnData's `layers["counts"]`); `corrected_counts` and `log1p_corrected_counts` only into the SCT assay's `counts` and `data` (or `altExp(sce, "SCT")`, AnnData's `layers["sct_corrected_counts"]` and `X`); `residuals` only into `scale.data` (or its equivalents); `log_normalized_counts` only into Seurat's RNA `data` layer (the SingleCellExperiment's `logcounts` assay, AnnData's `layers["logcounts"]`; M31). Each slot takes exactly one role, one scale and one format; the loaders refuse any other, a Matrix Market file whose comment lines say "NOT raw counts" for a raw-count slot, and a file not so marked for a slot of normalised data.
 - Take row and column names from `rows` and `columns`, and check their counts against `shape`.
 - `sct_scale_data`'s rows are in `VariableFeatures()` order; Seurat keeps `scale.data`'s rows in the SCT assay's gene order (C3g), which `sct_features` gives.
 - Check `sha256` before reading, when the user asks for it (a file can be large).

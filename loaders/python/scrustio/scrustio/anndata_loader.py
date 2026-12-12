@@ -27,8 +27,11 @@ from .read import read_first_line, read_lines, read_tsv
 from .sctmodel import model_parts, sct_tables
 from .slots import check_slot, read_for_slot
 
-META_DOUBLE = ("nCount_RNA", "percent.mt", "nCount_SCT", "silhouette_width", "neighborhood_purity")
-META_INTEGER = ("nFeature_RNA", "nFeature_SCT")
+META_DOUBLE = ("nCount_RNA", "percent.mt", "nCount_SCT", "silhouette_width", "neighborhood_purity", "sizeFactor",
+               "nCount_originalexp")
+META_INTEGER = ("nFeature_RNA", "nFeature_SCT", "nFeature_originalexp")
+# The emptyDrops object's text columns (M31): kept as text, even when a sample id looks like a number.
+META_TEXT = ("Sample", "Barcode")
 
 
 def libm_log1p(x: np.ndarray) -> np.ndarray:
@@ -130,6 +133,8 @@ def read_metadata(m: Manifest) -> pd.DataFrame | None:
         elif col in ("silhouette_other", "purity_maximum") and "seurat_clusters" in levels:
             vals = [None if v == "NA" else v for v in df[col].tolist()]
             df[col] = _categorical(vals, levels["seurat_clusters"], col)
+        elif col in META_TEXT:
+            df[col] = df[col].astype(object)
         elif col not in numeric and col not in integer:
             conv = pd.to_numeric(df[col].replace("NA", np.nan), errors="coerce")
             if conv.notna().sum() == (df[col] != "NA").sum():
@@ -227,6 +232,13 @@ def load_anndata(path, check_sha256: bool = False):
             raise ScrustError("the raw counts' cells differ from the output's")
         layers["counts"] = sp.csr_matrix(counts.T.tocsr())
         layers["counts"].sort_indices()
+        if m.has_role("rna_logcounts"):
+            # scuttle's logcounts (M31, scrust cluster --log-norm-counts), read as written
+            ld = read_for_slot(m, "rna_logcounts", 'AnnData layers["logcounts"]')
+            if not (np.array_equal(ld.indices, counts.indices) and np.array_equal(ld.indptr, counts.indptr)):
+                raise ScrustError("the logcounts' entries differ from the counts'")
+            layers["logcounts"] = sp.csr_matrix(ld.T.tocsr())
+            layers["logcounts"].sort_indices()
     else:
         var = None
     n_var = None

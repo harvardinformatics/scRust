@@ -4,8 +4,12 @@
 
 # Columns of metadata.tsv with a known type (docs/output_manifest.md, role cell_metadata);
 # percent.mt (M15b) when the output computed it.
-.META_DOUBLE <- c("nCount_RNA", "percent.mt", "nCount_SCT", "silhouette_width", "neighborhood_purity")
-.META_INTEGER <- c("nFeature_RNA", "nFeature_SCT")
+.META_DOUBLE <- c("nCount_RNA", "percent.mt", "nCount_SCT", "silhouette_width", "neighborhood_purity",
+                  "sizeFactor", "nCount_originalexp")
+.META_INTEGER <- c("nFeature_RNA", "nFeature_SCT", "nFeature_originalexp")
+# The emptyDrops object's text columns (M31, scrust emptydrops --cluster-export): kept as text, even when a
+# sample id looks like a number.
+.META_CHARACTER <- c("Sample", "Barcode")
 
 # Factor levels, from the files of role cluster_levels: each holds one column's levels in order,
 # one per line, and is named after its column (`<column>_levels.txt`, docs/output_manifest.md);
@@ -51,7 +55,7 @@
       bad <- setdiff(unique(x[!is.na(x)]), levels[["seurat_clusters"]])
       if (length(bad)) stop("scrustio: column ", col, " names clusters missing from seurat_clusters' levels", call. = FALSE)
       df[[col]] <- factor(x, levels = levels[["seurat_clusters"]])
-    } else if (is.character(df[[col]]) && !col %in% c(numeric, integer)) {
+    } else if (is.character(df[[col]]) && !col %in% c(numeric, integer, .META_CHARACTER)) {
       df[[col]] <- utils::type.convert(df[[col]], as.is = TRUE, na.strings = "NA")
     }
   }

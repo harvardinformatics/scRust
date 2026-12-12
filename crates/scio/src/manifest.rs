@@ -31,10 +31,11 @@ pub const RAW_ROLES: [&str; 3] = ["raw_counts", "raw_counts_cells", "raw_counts_
 
 /// The scales a numeric file can have. `raw_counts` is the only one a counts reader may take;
 /// `none` marks files that hold no matrix of values (tables of mixed columns, labels, text).
-pub const SCALES: [&str; 12] = [
+pub const SCALES: [&str; 13] = [
     "raw_counts",
     "corrected_counts",
     "log1p_corrected_counts",
+    "log_normalized_counts",
     "residuals",
     "pca_embeddings",
     "pca_loadings",

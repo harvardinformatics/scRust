@@ -63,6 +63,15 @@ load_seurat <- function(dir, check_sha256 = FALSE) {
     if (!identical(colnames(counts), cells)) stop("scrustio: the raw counts' cells differ from the output's", call. = FALSE)
     rownames(counts) <- feat$seurat
     obj <- SeuratObject::CreateSeuratObject(counts = counts)
+    if (.has_role(m, "rna_logcounts")) {
+      # scuttle's logcounts (M31, scrust cluster --log-norm-counts): the RNA data layer, as emptydrops.R's
+      # as.Seurat(data = "logcounts") puts it
+      ld <- read_for_slot(m, "rna_logcounts", "Seurat RNA data")
+      if (!identical(colnames(ld), cells)) stop("scrustio: the RNA data layer's cells differ from the counts'", call. = FALSE)
+      if (!identical(ld@i, counts@i) || !identical(ld@p, counts@p)) stop("scrustio: the RNA data layer's entries differ from the counts'", call. = FALSE)
+      dimnames(ld) <- dimnames(counts)
+      obj <- SeuratObject::SetAssayData(obj, assay = "RNA", layer = "data", new.data = ld)
+    }
   }
   md <- .read_metadata(m)
   if (!is.null(obj) && !is.null(md) && "percent.mt" %in% colnames(md)) {
@@ -98,6 +107,19 @@ load_seurat <- function(dir, check_sha256 = FALSE) {
   if ("seurat_clusters" %in% colnames(obj[[]])) {
     SeuratObject::Idents(obj) <- "seurat_clusters"
   }
+  obj <- .emptydrops_column_order(obj)
+  obj
+}
+
+# The emptyDrops object's columns (M31) in the order the workflow's object holds them: as.Seurat's
+# nCount_originalexp and nFeature_originalexp, then Sample, Barcode and sizeFactor, after orig.ident.
+.ORIGINALEXP <- c("nCount_originalexp", "nFeature_originalexp", "Sample", "Barcode", "sizeFactor")
+.emptydrops_column_order <- function(obj) {
+  md <- obj[[]]
+  have <- intersect(.ORIGINALEXP, colnames(md))
+  if (!"nCount_originalexp" %in% have) return(obj)
+  first <- intersect("orig.ident", colnames(md))
+  obj@meta.data <- md[, c(first, have, setdiff(colnames(md), c(first, have))), drop = FALSE]
   obj
 }
 

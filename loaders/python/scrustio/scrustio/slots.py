@@ -18,6 +18,7 @@ from .read import read_mm, read_npy, read_tsv
 
 SLOTS = {
     'AnnData layers["counts"]': {"role": "raw_counts", "format": "matrix_market", "scale": "raw_counts", "raw": True},
+    'AnnData layers["logcounts"]': {"role": "rna_logcounts", "format": "matrix_market", "scale": "log_normalized_counts", "normalised": True},
     "AnnData X": {"role": "sct_data", "format": "matrix_market", "scale": "log1p_corrected_counts", "normalised": True},
     'AnnData layers["sct_corrected_counts"]': {"role": "sct_counts", "format": "matrix_market", "scale": "corrected_counts", "normalised": True},
     'AnnData obsm["sct_scale_data"]': {"role": "sct_scale_data", "format": "npy", "scale": "residuals"},

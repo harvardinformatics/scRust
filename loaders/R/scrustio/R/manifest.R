@@ -17,8 +17,8 @@
             "knn_distance", "graph_nn", "graph_snn", "annoy_index", "doublet_calls",
             "doublet_sweep_stats", "doublet_bcmvn", "doublet_table", "doublet_selected_features",
             "messages", "stage_dump", "stage_index", "stage_scalars", "start_partitions",
-            "nested_output")
-.SCALES <- c("raw_counts", "corrected_counts", "log1p_corrected_counts", "residuals",
+            "nested_output", "droplet_table", "ambient_profile", "cell_annotations", "rna_logcounts")
+.SCALES <- c("raw_counts", "corrected_counts", "log1p_corrected_counts", "log_normalized_counts", "residuals",
              "pca_embeddings", "pca_loadings", "pca_stdev", "graph_nn", "graph_snn",
              "neighbour_indices", "neighbour_distances", "none")
 .FORMATS <- c("matrix_market", "tsv", "npy", "json", "text", "annoy")

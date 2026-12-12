@@ -47,10 +47,18 @@ pub fn chain_params_of(args: &Args, prefix: &str, stats: Option<&str>) -> Result
 /// [--metadata <tsv>] [--export]`; `--metadata` stays only when its columns are regressed (M15b),
 /// as in `scrust cluster`'s own command.
 pub fn equivalent_command(counts: &Path, cp: &ChainParams, preset: &str, params: Option<&str>, stats: Option<&str>, metadata: Option<&str>, export: bool) -> String {
+    equivalent_command_with(counts, cp, preset, params, stats, metadata, export, &[])
+}
+
+/// [`equivalent_command`] with further `scrust cluster` options (`--percent-mt`, `--mt-genes <file>`,
+/// `--log-norm-counts`; `scrust emptydrops --cluster`, M31), after `--params`.
+#[allow(clippy::too_many_arguments)]
+pub fn equivalent_command_with(counts: &Path, cp: &ChainParams, preset: &str, params: Option<&str>, stats: Option<&str>, metadata: Option<&str>, export: bool, more: &[String]) -> String {
     let mut a: Vec<String> = vec!["--counts".into(), counts.display().to_string(), "--preset".into(), preset.into()];
     if let Some(p) = params {
         a.extend(["--params".into(), p.into()]);
     }
+    a.extend(more.iter().cloned());
     if let Some(s) = stats {
         a.extend(["--stats".into(), s.into()]);
     }
@@ -61,7 +69,7 @@ pub fn equivalent_command(counts: &Path, cp: &ChainParams, preset: &str, params:
         a.push("--export".into());
     }
     let mut switches: Vec<&str> = chain_params::PARAM_SWITCHES.to_vec();
-    switches.extend(["keep-stages", "export"]);
+    switches.extend(["keep-stages", "export", "log-norm-counts"]);
     scio::manifest::canonical_command("cluster", &a, &cmd_cluster::output_only(cp), &switches)
 }
 
@@ -82,26 +90,52 @@ pub fn nested_result(dir: &str, c: &cluster::chain::Chain) -> Json {
     ])
 }
 
-/// What `--recluster` and its options ask for.
+/// What `--recluster` and its options ask for (or `scrust emptydrops --cluster`'s, M31: the same
+/// mechanism under another prefix and directory).
 pub struct Recluster {
     pub params: ChainParams,
     pub preset: String,
     pub file: Option<String>,
     pub export: bool,
     pub metadata: Option<String>,
+    /// The option's name (`recluster`, `cluster`) and the nested output's directory.
+    pub flag: &'static str,
+    pub dir: &'static str,
+    /// `--log-norm-counts` in the clustering (M31).
+    pub log_norm: bool,
+    /// `scrust cluster` options besides the parameter file's, in the equivalent command.
+    pub more: Vec<String>,
 }
 
 impl Recluster {
     /// From the command's arguments: `None` without `--recluster`, whose options are then refused.
     pub fn from_args(args: &Args) -> Result<Option<Recluster>, String> {
-        if !args.flag("recluster") {
-            if let Some(o) = OPTIONS.into_iter().find(|o| args.get(o).is_some() || args.flag(o)) {
-                return Err(format!("--{o} goes with --recluster"));
+        Recluster::from_args_as(args, "recluster", SINGLETS_CLUSTERS)
+    }
+
+    /// From the arguments `--<flag>`, `--<flag>-preset`, `--<flag>-params`, `--<flag>-export` and
+    /// `--<flag>-metadata`, into the directory `dir`: `None` without `--<flag>`, whose options are then
+    /// refused.
+    pub fn from_args_as(args: &Args, flag: &'static str, dir: &'static str) -> Result<Option<Recluster>, String> {
+        let options: Vec<String> = OPTIONS.iter().map(|o| o.replacen("recluster", flag, 1)).collect();
+        if !args.flag(flag) {
+            if let Some(o) = options.iter().find(|o| args.get(o).is_some() || args.flag(o)) {
+                return Err(format!("--{o} goes with --{flag}"));
             }
             return Ok(None);
         }
-        let (params, preset, file) = chain_params_of(args, "recluster", None)?;
-        Ok(Some(Recluster { params, preset, file, export: args.flag("recluster-export"), metadata: args.get("recluster-metadata").map(str::to_string) }))
+        let (params, preset, file) = chain_params_of(args, flag, None)?;
+        Ok(Some(Recluster {
+            params,
+            preset,
+            file,
+            export: args.flag(&format!("{flag}-export")),
+            metadata: args.get(&format!("{flag}-metadata")).map(str::to_string),
+            flag,
+            dir,
+            log_norm: false,
+            more: Vec::new(),
+        }))
     }
 
     /// `run.parameters.recluster` in the parent's `summary.json`.
@@ -123,14 +157,20 @@ impl Recluster {
         Json::obj(vec![("dir", Json::Str(SINGLETS_CLUSTERS.into())), ("singlets_from", Json::Str("memory".into()))])
     }
 
+    /// The parent's `run.<flag>` for any directory: where it is, and that the cells came from memory.
+    pub fn run_json_of(&self) -> Json {
+        Json::obj(vec![("dir", Json::Str(self.dir.into())), ("cells_from", Json::Str("memory".into()))])
+    }
+
     /// The re-clustering's provenance inputs for the parent's manifest (`recluster-params`,
     /// `recluster-metadata`).
     pub fn inputs(&self) -> Result<Vec<ProvInput>, String> {
         let mut v = Vec::new();
-        for (option, file) in [("recluster-params", &self.file), ("recluster-metadata", &self.metadata)] {
+        for (option, file) in [("params", &self.file), ("metadata", &self.metadata)] {
             if let Some(f) = file {
                 let p = Path::new(f);
-                v.push(ProvInput::digest(option, p.parent().unwrap_or(Path::new("")), &[p]).map_err(|e| e.to_string())?);
+                let option = format!("{}-{option}", self.flag);
+                v.push(ProvInput::digest(&option, p.parent().unwrap_or(Path::new("")), &[p]).map_err(|e| e.to_string())?);
             }
         }
         Ok(v)
@@ -143,7 +183,7 @@ impl Recluster {
     /// re-clustering's phases are added to `phases`, on its clock, as `recluster: <phase>`.
     pub fn run(&self, singlets: scio::Counts, written: &scio::tenx::Written, out: &Path, singlets_dir: &str, command_line: Vec<String>, guard: &'static str, threads: usize, phases: &mut Phases) -> Result<Done, String> {
         let sdir = out.join(singlets_dir);
-        let rdir = out.join(SINGLETS_CLUSTERS);
+        let rdir = out.join(self.dir);
         let (input, entries, export_s) = if self.export {
             // the export's counts/ is singlets/ copied byte for byte, with its checksums
             cmd_cluster::counts_input(&sdir, &rdir, true)?
@@ -151,14 +191,14 @@ impl Recluster {
             let files = written.files.iter().map(|f| InputFile { name: f.name.clone(), bytes: f.bytes, sha256: f.sha256.clone() }).collect();
             (ProvInput { option: "counts".into(), path: sdir.display().to_string(), files }, Vec::new(), 0.0)
         };
-        let s = Settings { params: self.params.clone(), threads, keep: false, export: self.export, dumps: None, purity_lists: false, annoy: false };
+        let s = Settings { params: self.params.clone(), threads, keep: false, export: self.export, dumps: None, purity_lists: false, annoy: false, log_norm: self.log_norm };
         // percent.mt's ids and --recluster-metadata's regressed columns, for the singlets (M15b)
-        let (cov, more) = cmd_cluster::read_covariates(&self.params, self.metadata.as_deref(), &singlets.barcodes).map_err(|e| format!("re-clustering the singlets: {e}"))?;
+        let (cov, more) = cmd_cluster::read_covariates(&self.params, self.metadata.as_deref(), &singlets.barcodes).map_err(|e| format!("clustering into {}/: {e}", self.dir))?;
         let mut provenance_inputs = vec![input];
         provenance_inputs.extend(more);
         let rec = Record {
             command_line,
-            command: equivalent_command(&sdir, &self.params, &self.preset, self.file.as_deref(), None, self.metadata.as_deref(), self.export),
+            command: equivalent_command_with(&sdir, &self.params, &self.preset, self.file.as_deref(), None, self.metadata.as_deref(), self.export, &self.more),
             start_time: crate::cli::utc_now(),
             inputs: vec![("counts", Json::Str(sdir.display().to_string()))],
             provenance_inputs,
@@ -167,16 +207,17 @@ impl Recluster {
             metadata: self.metadata.clone(),
             stats_note: Vec::new(),
             notes: Vec::new(),
+            size_factors: None,
         };
         let mut p = Phases::new();
         p.mark("load");
-        let d = cmd_cluster::run_counts(singlets, &rdir, &s, rec, p, Some(guard), &cov).map_err(|e| format!("re-clustering the singlets: {e}"))?;
+        let d = cmd_cluster::run_counts(singlets, &rdir, &s, rec, p, Some(guard), &cov).map_err(|e| format!("clustering into {}/: {e}", self.dir))?;
         // the re-clustering's own phases, on this command's clock
         let offset = d.started.saturating_duration_since(phases.started()).as_secs_f64();
         for (name, t, rss) in &d.phases {
-            phases.marks.push((format!("recluster: {name}"), t + offset, *rss));
+            phases.marks.push((format!("{}: {name}", self.flag), t + offset, *rss));
         }
-        phases.mark("recluster");
+        phases.mark(self.flag);
         Ok(d)
     }
 }

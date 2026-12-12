@@ -116,6 +116,13 @@ Outputs (--out, which must not hold a previous run):
                     files: the manifest, every file's role, scale, shape, identifiers, size and
                     SHA-256, and how the output was made (docs/output_manifest.md)
 
+--log-norm-counts (from --counts only; M31): scuttle 1.20.0's logNormCounts() on the input counts,
+as the workflow's emptydrops.R makes its object's RNA data layer (as.Seurat(data = \"logcounts\")):
+the library-size factors centred to mean 1 (sizeFactors), and log2(x/sf + 1) of every stored
+entry, computed as scuttle does (log1p(x/sf)/log(2)). metadata.tsv gains sizeFactor, before the
+columns of --metadata; with --export, rna_logcounts.mtx.gz holds the values (genes x cells, the
+input's entries; NOT raw counts), its rows and columns those of counts/.
+
 --export (from --counts only) writes the export (docs/PLAN.md C3f): SCTransform's normalised data
 with the input counts and the per-cell metadata, as plain files that no 10x reader takes for raw
 counts. In addition to the files above:
@@ -300,6 +307,9 @@ pub struct Settings {
     pub purity_lists: bool,
     /// `--annoy yes`: `neighbors/annoy.ann`.
     pub annoy: bool,
+    /// `--log-norm-counts` (M31): scuttle's size factors in `metadata.tsv`, and with the export its
+    /// `logcounts` (`rna_logcounts.mtx.gz`).
+    pub log_norm: bool,
 }
 
 impl Settings {
@@ -341,6 +351,8 @@ pub struct Record {
     /// Warnings about `percent.mt` and the regression (`run.notes`, written only when there are
     /// some; M15b).
     pub notes: Vec<String>,
+    /// `--log-norm-counts`: scuttle's centred size factors, one per cell (M31).
+    pub size_factors: Option<Vec<f64>>,
 }
 
 /// The input counts of a run from a 10x directory, as the manifest records them: with `export`,
@@ -378,6 +390,39 @@ pub struct Done {
     pub started: std::time::Instant,
 }
 
+/// The export's file of scuttle's `logcounts` (M31).
+pub const RNA_LOGCOUNTS: &str = "rna_logcounts.mtx.gz";
+
+/// `--log-norm-counts`: scuttle 1.20.0's `logNormCounts()` on the input counts, as `emptydrops.R` calls it
+/// (`librarySizeFactors`, centred to mean 1, then `normalizeCounts`' `log1p(x/sf)/log(2)` on the stored
+/// entries; scDblFinder's port, M20). Returns the size factors and, with the export, the manifest entry of
+/// `rna_logcounts.mtx.gz`, written here (its rows and columns are `counts/`'s).
+fn log_norm_counts(counts: &scio::Counts, out: &Path, s: &Settings, rec: &Record) -> Result<(Vec<f64>, Vec<Entry>), String> {
+    let sf = scdblfinder::processing::library_size_factors(&counts.matrix);
+    if !s.export {
+        return Ok((sf, Vec::new()));
+    }
+    let logcounts = scdblfinder::processing::normalize_counts(&counts.matrix, &sf).map_err(|e| format!("logNormCounts: {e}"))?;
+    let mut comments = vec![
+        " scrust: scuttle's logNormCounts() of the input counts: log2(x/sizeFactor + 1) of every stored entry (Seurat's RNA assay, data layer, as as.Seurat(data = \"logcounts\") makes it). NOT raw counts.".to_string(),
+        " sizeFactor: scuttle's librarySizeFactors(), centred to mean 1 (metadata.tsv). Rows: the features of counts/; columns: the cells of counts/. The raw counts are in counts/.".to_string(),
+        format!(" Made by scrust {}: {}", env!("CARGO_PKG_VERSION"), rec.command),
+    ];
+    for (sha, name) in cli::input_checksums(&rec.provenance_inputs) {
+        comments.push(format!(" Input sha256: {sha}  {name}"));
+    }
+    comments.push(" Described in summary.json (files) and README.txt.".into());
+    scio::mtx::write_gz(&out.join(RNA_LOGCOUNTS), &logcounts, &comments, s.threads).map_err(|e| format!("{}: {e}", out.join(RNA_LOGCOUNTS).display()))?;
+    let path = |k: usize| rec.counts_entries.get(k).map(|e| e.path.clone()).ok_or("--log-norm-counts with --export: no counts/ entries");
+    let (bf, ff) = (path(1)?, path(2)?);
+    let e = Entry::new(RNA_LOGCOUNTS, "rna_logcounts", "log_normalized_counts", "matrix_market", "scuttle's logNormCounts() of the input counts, log2(x/sizeFactor + 1) on the stored entries (Seurat's RNA data layer as the workflow's emptydrops.R makes it); genes x cells, counts/' entries. NOT raw counts")
+        .shape(&[logcounts.nrow, logcounts.ncol])
+        .nnz(logcounts.nnz())
+        .rows(Ids::numbered("features", &ff, 2))
+        .columns(Ids::numbered("cells", &bf, 1));
+    Ok((sf, vec![e]))
+}
+
 /// The chain from counts in memory, written into `out` as `scrust cluster --counts` writes it: the
 /// entry point ([`chain::cluster_counts`]; docs/PLAN.md A3, C3h), then its result written by the
 /// same code as every route, the manifest and `summary.json`. `scrust cluster --counts` reads the
@@ -403,6 +448,12 @@ pub fn run_counts(counts: scio::Counts, out: &Path, s: &Settings, mut rec: Recor
     if let Some(level) = s.dumps {
         w = w.with_dumps(level);
     }
+    if s.log_norm {
+        // scuttle's logNormCounts() on the input counts (M31), before the chain takes them
+        let (sf, entry) = log_norm_counts(&counts, out, s, &rec)?;
+        rec.size_factors = Some(sf);
+        rec.counts_entries.extend(entry);
+    }
     let opts = Options { guard_context, ..s.options() };
     let c = chain::cluster_counts_with(Cow::Owned(counts), &s.params, cov, s.threads, opts, &mut w).map_err(|e| e.to_string())?;
     for n in &c.notes {
@@ -419,9 +470,9 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     let mut phases = Phases::new();
     let start_time = cli::utc_now();
     let mut switches: Vec<&str> = PARAM_SWITCHES.to_vec();
-    switches.extend(["keep-stages", "export"]);
+    switches.extend(["keep-stages", "export", "log-norm-counts"]);
     let args = Args::parse_with_flags(argv, &switches)?;
-    let mut known: Vec<&str> = vec!["counts", "sct", "pca", "snn", "out", "preset", "params", "metadata", "keep-stages", "export", "dump-stages", "purity-lists", "annoy", "threads"];
+    let mut known: Vec<&str> = vec!["counts", "sct", "pca", "snn", "out", "preset", "params", "metadata", "keep-stages", "export", "log-norm-counts", "dump-stages", "purity-lists", "annoy", "threads"];
     known.extend(PARAM_FLAGS);
     known.extend(PARAM_SWITCHES);
     args.only(&known)?;
@@ -456,6 +507,10 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     if export && start != "counts" {
         return Err("--export needs --counts: the export copies the input counts (counts/) and makes the corrected counts from vst's residuals of every model gene, which only a run from the counts has (scrust sctransform keeps only the variable features' clipped residuals); run scrust cluster --counts <dir> --export, or scrust sctransform --corrected-counts for the SCT part alone".into());
     }
+    let log_norm = args.flag("log-norm-counts");
+    if log_norm && start != "counts" {
+        return Err("--log-norm-counts needs --counts: scuttle's logNormCounts() works on the input counts".into());
+    }
     if start != "counts" && params.needs_covariates() {
         return Err("--vars-to-regress, --mt-genes and --percent-mt act where SCTransform runs: give them to scrust cluster --counts, or to scrust sctransform, whose cell_metadata.tsv carries percent.mt on to scrust pca, scrust neighbors and the staged starts (the regression is in its scale_data.npy)".into());
     }
@@ -463,7 +518,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     if out.join("summary.json").exists() || out.join("clusters.tsv").exists() {
         return Err(format!("{}: holds a previous run; choose another --out", out.display()));
     }
-    let settings = Settings { params, threads, keep, export, dumps, purity_lists, annoy };
+    let settings = Settings { params, threads, keep, export, dumps, purity_lists, annoy, log_norm };
     let opts = settings.options();
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut rec = Record {
@@ -477,6 +532,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         metadata: args.get("metadata").map(str::to_string),
         stats_note: Vec::new(),
         notes: Vec::new(),
+        size_factors: None,
     };
     let params = &settings.params;
 
@@ -634,6 +690,16 @@ pub fn finish_run(out: &Path, start: &str, s: &Settings, rec: Record, mut w: Wri
         if !provenance_inputs.iter().any(|i| i.option == "metadata") {
             provenance_inputs.push(Input::digest("metadata", Path::new(m).parent().unwrap_or(Path::new("")), &[Path::new(m)]).map_err(|e| e.to_string())?);
         }
+    }
+    if let Some(sf) = &rec.size_factors {
+        // --log-norm-counts (M31): sizeFactor before --metadata's columns
+        let (mut names, mut cols) = w.extra.take().unwrap_or_default();
+        if names.iter().any(|n| n == "sizeFactor") {
+            return Err("--metadata: column sizeFactor is one --log-norm-counts writes".into());
+        }
+        names.insert(0, "sizeFactor".into());
+        cols.insert(0, sf.iter().map(|&v| scio::fmt17(v)).collect());
+        w.extra = Some((names, cols));
     }
     w.finish_labels(&r.clusters, r.silhouette.as_ref(), r.purity.as_ref()).map_err(|e| e.to_string())?;
     w.finish_dumps().map_err(|e| e.to_string())?;

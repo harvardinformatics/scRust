@@ -38,7 +38,17 @@ load_sce <- function(dir, check_sha256 = FALSE) {
     if (!identical(colnames(counts), cells)) stop("scrustio: the raw counts' cells differ from the output's", call. = FALSE)
     rownames(counts) <- feat$sce
     rd <- S4Vectors::DataFrame(ID = feat$id, Symbol = feat$name, Type = feat$type, row.names = feat$sce)
-    sce <- SingleCellExperiment::SingleCellExperiment(assays = list(counts = counts), colData = cd, rowData = rd)
+    assays <- list(counts = counts)
+    if (.has_role(m, "rna_logcounts")) {
+      # scuttle's logcounts (M31): the logcounts assay, with sizeFactor in colData (sizeFactors())
+      ld <- read_for_slot(m, "rna_logcounts", "SingleCellExperiment logcounts")
+      if (!identical(colnames(ld), cells) || !identical(ld@i, counts@i) || !identical(ld@p, counts@p)) {
+        stop("scrustio: the logcounts' entries or cells differ from the counts'", call. = FALSE)
+      }
+      dimnames(ld) <- dimnames(counts)
+      assays$logcounts <- ld
+    }
+    sce <- SingleCellExperiment::SingleCellExperiment(assays = assays, colData = cd, rowData = rd)
   } else {
     sce <- SingleCellExperiment::SingleCellExperiment(colData = cd)
   }
