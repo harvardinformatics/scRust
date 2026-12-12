@@ -57,12 +57,14 @@ PROFILES = ("portable", "production")
 PAGES = {
     "cluster.md": ("cluster", ["cl", "export", "cl_regress", "cl_sct", "cl_pca", "cl_snn", "cl_snn_only", "cl_res",
                                "cl_dump", "df_singlets_cl", "df_fly_hook", "df_fly_recl", "df_fly/clusters",
-                               "df_fly/singlets_clusters", "sdf_recl/singlets_clusters", "sdf_recl_cl"]),
+                               "df_fly/singlets_clusters", "sdf_recl/singlets_clusters", "sdf_recl_cl",
+                               "ed_cl/cells_clusters", "ed_cells_cl"]),
     "sctransform.md": ("sctransform", ["sct", "sct_cc"]),
     "pca.md": ("pca", ["pca"]),
     "neighbors.md": ("neighbors", ["nn"]),
     "doubletfinder.md": ("doubletfinder", ["df", "df_fly"]),
     "scdblfinder.md": ("scdblfinder", ["sdf", "sdf_sct", "sdf_recl"]),
+    "emptydrops.md": ("emptydrops", ["ed", "ed_fdr01", "ed_cl"]),
     "knn.md": ("knn", []),
     "validate.md": ("validate", []),
 }

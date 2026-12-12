@@ -4,9 +4,9 @@ This page compares each Rust port with the workflow's R step it replaces. It rep
 
 It grows with the ports. Each new tool adds its rows, with the same method and columns, and the findings are updated (docs/PLAN.md, A7's cycle, step 6).
 
-**Last updated:** 2026-12-10. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule. On 2026-12-10, scDblFinder alone again, with xgboost's training on `--threads`.
+**Last updated:** 2026-12-12. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule. On 2026-12-10, scDblFinder alone again, with xgboost's training on `--threads`. M32 added emptyDrops (Step 4), alone and its whole rule.
 
-## Findings (2026-11-19; scDblFinder 2026-12-09 and 2026-12-10)
+## Findings (2026-11-19; scDblFinder 2026-12-09 and 2026-12-10; emptyDrops 2026-12-12)
 
 - **CPU time:** at one thread, Rust uses 2.1–7.1× less CPU time than R:
   - the clustering chain: 2.6–7.1× without `--export`, 2.1–4.6× with it;
@@ -35,14 +35,18 @@ It grows with the ports. Each new tool adds its rows, with the same method and c
   - **Where Rust's time goes:** xgboost's training, 39–79% of `scrust scdblfinder`'s CPU time at one thread (210 of 265 s on soupx_emptydrops_4500871lane), 90–92% of it in ColMaker's split search. In M26's binary it ran on one thread at any `--threads`, so at 32 threads `scrust scdblfinder` alone finished only 1.5–6.5× sooner than R.
   - **xgboost's training on `--threads` (2026-12-10):** the training now splits across the threads only work whose result does not depend on the split (the five CV folds at once, the split search by feature, the rows), with `--xgb-threads 1`'s sums and every output unchanged. At 32 threads the training takes 3.1–13× less wall time, and `scrust scdblfinder` alone finishes 2.0–6.7× sooner than with M26's binary on the same node, so 5.4–13× sooner than R. At one thread nothing changes (0.99–1.04× the wall time). [Below](#scdblfinder-xgboosts-training-on---threads-2026-12-10).
   - **In one process** the whole rule takes the two commands' CPU time and peak (0.96–0.99× the CPU, 1.0–1.1× the peak), as DoubletFinder's did.
+- **emptyDrops (M32):** against `emptydrops.R` as the workflow's rerun of 2026-12-03 ran it ([below](#emptydrops-m32)):
+  - **emptyDrops alone:** 1.6–6.6× less CPU time than R at one thread, and 3.1–6.1× less memory; 4.8–17× sooner at 32 threads.
+  - **The whole rule** (emptyDrops, `logNormCounts`, then the called cells' clustering), in one process: 1.8–3.6× less CPU time at one thread, 3.8–18× less memory, and 6.4–14× sooner at 32 threads. R peaks at 3.2–61 GiB, Rust at 0.24–4.5 GiB.
+  - **In one process** the whole rule takes the two commands' CPU time (0.90–1.03×) and peak (1.0–1.04×).
 - **The chain with `vars.to.regress` (M15b):** against R's scripts as they ran with the regression, Rust takes 2.7–6.7× less CPU time at one thread (2.1–3.7× with `--export`), 8.8–44× less memory, and finishes 14–20× sooner at 32 threads. The regression costs Rust nothing measurable (0.98–1.01× on the same node) and raises R's peak by up to 12%.
 
 ## Method
 
-- **R** runs copies of the workflow's own scripts, with phase-marker lines added and nothing else changed (checked byte for byte; sources at pipeline commit `ea053fa`; for M15b's rows, at `8d34de1^`, when they still regressed `percent.mt`; for M26's, `scdblfinder.R` and its two helpers at `eafeafe`, as the workflow's rerun after its fix ran them).
+- **R** runs copies of the workflow's own scripts, with phase-marker lines added and nothing else changed (checked byte for byte; sources at pipeline commit `ea053fa`; for M15b's rows, at `8d34de1^`, when they still regressed `percent.mt`; for M26's, `scdblfinder.R` and its two helpers at `eafeafe`, as the workflow's rerun after its fix ran them; for M32's, `emptydrops.R` and its two helpers at `eafeafe`, as the rerun of 2026-12-03 ran them).
   - It runs as the workflow's jobs do: 1 CPU, the six `*_NUM_THREADS` set to 1, the production R env, seed 12345, the production inputs.
-  - Steps not yet ported are timed but left out of the comparison: SoupX, emptyDrops with `logNormCounts` and `as.Seurat`, and RunUMAP. Their cost is in the [last table](#workflow-steps-not-yet-ported).
-- **Rust** runs `scrust` (binary built from `b6f6e4e`; M15's rows, `8ab8fc8` and `49e8be7`, [below](#doubletfinder-clustering-its-own-input-and-the-whole-rule-in-one-process-m15); M15b's, `25fe846`, [below](#the-chain-with-sctransforms-varstoregress-m15b); M26's, `a92100a`, [below](#scdblfinder-m26); xgboost's training on `--threads`, `436f7fd` against `a92100a`, [below](#scdblfinder-xgboosts-training-on---threads-2026-12-10)) in the production profile, at `--threads 1` and `--threads 32`.
+  - Steps not yet ported are timed but left out of the comparison: SoupX and RunUMAP (emptyDrops with `logNormCounts` and `as.Seurat` until M32). Their cost is in the [last table](#workflow-steps-not-yet-ported).
+- **Rust** runs `scrust` (binary built from `b6f6e4e`; M15's rows, `8ab8fc8` and `49e8be7`, [below](#doubletfinder-clustering-its-own-input-and-the-whole-rule-in-one-process-m15); M15b's, `25fe846`, [below](#the-chain-with-sctransforms-varstoregress-m15b); M26's, `a92100a`, [below](#scdblfinder-m26); xgboost's training on `--threads`, `436f7fd` against `a92100a`, [below](#scdblfinder-xgboosts-training-on---threads-2026-12-10); M32's, `7a78e77`, [below](#emptydrops-m32)) in the production profile, at `--threads 1` and `--threads 32`.
 - **Repeats and nodes:** each case runs 3 times, and the tables give the median. All runs are on Xeon Platinum 8480CL nodes of the `sapphire` partition.
   - Inputs are evicted from the page cache before each run, so every read is cold.
   - Most R runs shared a node with other benchmark runs, as the workflow's 1-CPU jobs do. Repeats vary by up to 25% in CPU time for R and 13% for Rust.
@@ -250,6 +254,43 @@ R's wall times are M26's (scDblFinder alone, one CPU).
 - **CPU time at 32 threads** is 1.0–1.1× M26's binary's on 11 of the 15 repeats; the training's thread starts add 2–12 s of system time. The other four, all on two nodes (holy8a28107: three, holy8a30501: one), used 1.8–2.4× the CPU time of the same object's repeats elsewhere, and up to 1.8× the wall time. On those nodes M26's binary also used 4–30% more CPU at 32 threads than elsewhere, and both binaries ran faster than elsewhere at one thread, so it reads as those nodes running many busy threads slower (shared cores or memory), which the new binary's parallel training exposes more. The medians of soupx_tenx_10xmousebrain include two of them.
 - **Not measured again:** the whole rule (`r`, `p`), whose re-clustering this change does not touch: its training part gains as `s` does.
 
+### emptyDrops (M32)
+
+R runs `emptydrops.R` as the workflow's rerun of 2026-12-03 ran it (`read10xCounts`, `emptyDrops`, `logNormCounts`, `as.Seurat`, the chain, `saveRDS` and the called cells' matrix), on 1 CPU, on the six tier-P samples. Rust runs one binary, `scrust-7a78e77`, for every row:
+
+- **emptyDrops alone:** R's startup, `read10xCounts`, and `set.seed`, `emptyDrops`, the cut and the subset, against `scrust emptydrops`. R writes nothing in this part; Rust writes its table, the ambient profile and `cells/`.
+- **Rule, two commands:** `scrust emptydrops`, then `scrust cluster --counts <its cells/> --preset workflow --percent-mt --log-norm-counts --metadata <cells_metadata.tsv> --export`. CPU times are added; the peak is the larger of the two.
+- **Rule, one process:** `scrust emptydrops --cluster --cluster-export`, the cells clustered from memory with the saved object's own parts. Against R's whole script without RunUMAP.
+
+Every R run reproduces the rerun's number of clusters and its called cells' matrix, file by file, and its `.rds` is within 8 bytes of the rerun's (18 runs). Every Rust run's files equal R's production direct runs (M27, `scrust validate emptydrops`), and the one-process route's `cells/` and `cells_clusters/` equal the two commands' files (108 runs, 648 comparisons, all identical). Table by `validation/benchmark/emptydrops_bench.py`, in `data/benchmarks/emptydrops.tsv`.
+
+CPU s / wall s / peak GiB at one thread:
+
+| object | input barcodes | R: emptyDrops | Rust: emptyDrops | R ÷ Rust: CPU · peak | R: whole rule | Rust: two commands | Rust: one process | R ÷ one process: CPU · peak |
+|---|---|---|---|---|---|---|---|---|
+| filtered_seurat_emptydrops_SRR18256555 | 318,803 | 37.0 / 37.3 / 1.46 | 5.57 / 5.63 / 0.24 | 6.6× · 6.1× | 84.5 / 85.1 / 3.17 | 25.9 / 26.1 / 0.24 | 23.2 / 23.3 / 0.24 | 3.6× · 13× |
+| filtered_seurat_emptydrops_sc109 | 2,247,864 | 180 / 181 / 4.89 | 47.9 / 48.0 / 1.41 | 3.8× · 3.5× | 236 / 237 / 5.40 | 69.2 / 69.6 / 1.41 | 68.2 / 68.6 / 1.41 | 3.5× · 3.8× |
+| filtered_seurat_emptydrops_10xmousebrain | 1,872,742 | 91.2 / 91.8 / 5.87 | 40.2 / 40.3 / 1.66 | 2.3× · 3.5× | 341 / 344 / 12.4 | 155 / 156 / 1.66 | 150 / 151 / 1.67 | 2.3× · 7.4× |
+| filtered_seurat_emptydrops_ghirsutum2 | 3,130,002 | 188 / 189 / 8.16 | 65.6 / 65.9 / 2.63 | 2.9× · 3.1× | 338 / 340 / 16.2 | 136 / 137 / 2.63 | 130 / 131 / 2.63 | 2.6× · 6.2× |
+| filtered_seurat_emptydrops_sscovelli | 2,222,933 | 245 / 246 / 7.61 | 103 / 104 / 2.17 | 2.4× · 3.5× | 1,201 / 1,211 / 60.7 | 493 / 495 / 3.35 | 510 / 513 / 3.45 | 2.4× · 18× |
+| filtered_seurat_emptydrops_amellifera | 3,345,311 | 184 / 185 / 14.0 | 116 / 117 / 4.28 | 1.6× · 3.3× | 942 / 946 / 35.6 | 529 / 531 / 4.32 | 519 / 521 / 4.48 | 1.8× · 7.9× |
+
+At 32 threads (CPU s / wall s / peak GiB):
+
+| object | Rust: emptyDrops | R ÷ Rust: wall | Rust: one process | R ÷ one process: wall · peak |
+|---|---|---|---|---|
+| filtered_seurat_emptydrops_SRR18256555 | 5.66 / 2.26 / 0.24 | 17× | 34.2 / 6.21 / 0.29 | 14× · 11× |
+| filtered_seurat_emptydrops_sc109 | 48.1 / 14.7 / 1.41 | 12× | 152 / 21.3 / 1.41 | 11× · 3.8× |
+| filtered_seurat_emptydrops_10xmousebrain | 40.1 / 15.5 / 1.67 | 5.9× | 534 / 43.8 / 1.67 | 7.8× · 7.4× |
+| filtered_seurat_emptydrops_ghirsutum2 | 73.6 / 26.1 / 2.62 | 7.3× | 318 / 40.8 / 2.62 | 8.3× · 6.2× |
+| filtered_seurat_emptydrops_sscovelli | 109 / 24.0 / 2.17 | 10× | 1,331 / 113 / 3.57 | 11× · 17× |
+| filtered_seurat_emptydrops_amellifera | 116 / 39.0 / 4.28 | 4.8× | 1,862 / 147 / 4.55 | 6.4× · 7.8× |
+
+- **R's emptyDrops** takes 19.5–213 CPU s (medians), most of it the Monte Carlo; `read10xCounts` 3.2–32.6 s. Rust's whole `scrust emptydrops` (reading, the call and writing) takes 1.6–6.6× less.
+- **R's peak** comes from the clustering, SCTransform or RunPCA (60.7 GiB on sscovelli against 7.6 GiB up to the end of emptyDrops), except on sc109, whose 1,122 cells leave the peak to `logNormCounts` and `as.Seurat` on the raw matrix's object (5.4 GiB). Rust's peak is the larger of its two steps', and the clustering in one process adds up to 0.16 GiB (sscovelli, amellifera), as M31 found.
+- **At 32 threads** `scrust emptydrops` finishes 2.5–4.3× sooner than at one: its Monte Carlo splits its iterations, while reading the raw matrix and writing stay largely serial. The whole rule's CPU time grows 1.5–3.6× at 32 threads, far more than the clustering chain's 3–20% in the first benchmark; this benchmark did not measure where (no per-phase analysis), so it is a thing to look into.
+- **In one process** the whole rule takes the two commands' CPU time (0.90–1.03×) and peak (1.0–1.04×): the hand-off saves the second command's start and its reading of `cells/`.
+
 ### Workflow steps not yet ported
 
 R's CPU seconds for the steps inside the benchmarked scripts that no port covers yet (median of the same 3 runs). This is today's cost for the ports still to come; each port moves its rows into a table of its own above.
@@ -258,7 +299,6 @@ R's CPU seconds for the steps inside the benchmarked scripts that no port covers
 |---|---|---|
 | SoupX | `soupx`, `soupx_emptydrops` (soupx.R) | SRR18256555 13.2; 10xmousebrain 90.5; 4500871lane 96.6; sscovelli 137.6 |
 | reading SoupX's own inputs (the raw matrix and the base `.rds`) | the same | 9.6–68.3 (shown in R's read share above) |
-| emptyDrops, with `logNormCounts` and `as.Seurat` | `emptydrops` (emptydrops.R) | sscovelli 215.6 |
 | RunUMAP | every clustering rule; the DoubletFinder and scDblFinder rules | clustering 9.4–95.7; DoubletFinder 7.6–81.4; scDblFinder 11.1–93.3 |
 
 Not measured yet: decontX, CellBender (GPU), the marker steps (FindMarkers) and the post-hoc filtering.

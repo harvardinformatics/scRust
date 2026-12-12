@@ -364,3 +364,86 @@ The 2 new tests are in [`crates/scrust/tests/m31.rs`](../../crates/scrust/tests/
 - the refusals.
 
 M24's re-clustering tests pass unchanged on the shared module. Records: `data/emptydrops/m31/`, the loaders' test outputs and the sbatch logs, in the manifest (`milestone = "M31"`, [`validation/python/m31_manifest.py`](../../validation/python/m31_manifest.py)).
+
+## M32: the full panel, the benchmark and the guide
+
+M32 runs `scrust emptydrops --cluster --cluster-export` on all 30 outputs of the workflow's rerun of 2026-12-03, adds emptyDrops' rows to the benchmark, and adds its page to the user guide (PLAN E4, E6; A7's steps 5–7). The user's go-ahead was given on 2026-12-12. With it, Step 4 is complete.
+
+### The full panel
+
+[`m32_panel.sbatch`](../../validation/slurm/m32_panel.sbatch) ran one array task per sample (jobs 1958302 and 1958381), from the raw matrix read in place. It ran in the production profile, on the CPU type every rerun job ran on (Sapphire Rapids, OpenBLAS's own kernel), with 8 threads and binary `scrust-7a78e77` (main at M31's merge). Each sample ran in two ways:
+- in process (`inprocess/`: `--cluster --cluster-export --sample <sample>`);
+- as the two commands (`two/`: `scrust emptydrops`, then `scrust cluster --counts run/cells --preset workflow --percent-mt --log-norm-counts --metadata run/cells_metadata.tsv --export`).
+
+R is not re-run.
+
+| Check | Samples | Result |
+|---|---|---|
+| `cells/` against the saved `<sample>_emptydrops_filtered_matrix/` (`scrust validate emptydrops --saved`): the called barcodes in order, every stored entry, the feature lines | 30 | **identical** (856,270,532 values) |
+| (a) The in-process route against the two commands: every file byte for byte, the summaries' timings and command line aside | 30 | **identical** (1,170 files) |
+| (b) The clustering against the saved objects (M27's exports, K12's checks): labels and levels, silhouette widths, purities, the RNA and SCT columns, and the numbers FindClusters logged in the job | 30 | **identical** (5,582,367 values) |
+| Option A against the saved objects: `nCount_originalexp`, `nFeature_originalexp`, `Sample`, `Barcode`, `sizeFactor`, `percent.mt` and the RNA data layer (scuttle's logcounts) | 30 | **identical** (858,224,905 values) |
+| Every manifest: the in-process run's, with its nested output, and the second command's output | 30 | **pass** |
+
+The per-sample table is [`emptydrops_m32.tsv`](emptydrops_m32.tsv) ([`m32_summary.py`](../../validation/python/m32_summary.py)). In all, the 30 raw matrices hold 47,325,684 barcodes, of which 1,777,900 were tested and 620,233 called cells.
+
+Time and peak memory against the workflow's jobs. The jobs ran the whole `emptydrops.R`: `read10xCounts`, `emptyDrops`, `logNormCounts` and `as.Seurat`, the chain with `RunUMAP`, and `saveRDS` and the matrix, from `sacct`. scrust ran the whole rule in one process, reading the raw matrix and writing its files:
+
+| Tier | Samples | Workflow / scrust, time (median, range) | scrust / workflow, peak (median, max) | scrust, total | Workflow, total |
+|---|---|---|---|---|---|
+| P | 6 | 7.6× (6.4–13.1×) | 0.15 (0.31) | 0.13 h | 0.92 h |
+| F | 24 | 8.7× (5.0–17.8×) | 0.11 (0.29) | 0.28 h | 2.34 h |
+| all | 30 | 8.6× (5.0–17.8×) | 0.12 (0.31) | 0.41 h | 3.26 h |
+
+The five samples whose jobs peaked highest:
+
+| Sample | Cells | scrust | Workflow job |
+|---|---|---|---|
+| sscovelli | 79,409 | 158 s, 3.50 GiB | 1,155 s, 56.16 GiB |
+| chickenamygdala | 47,621 | 65 s, 1.87 GiB | 559 s, 35.29 GiB |
+| eberryi | 51,873 | 74 s, 2.31 GiB | 591 s, 34.35 GiB |
+| amellifera | 72,702 | 160 s, 4.51 GiB | 1,075 s, 34.28 GiB |
+| raegyptiacus | 36,863 | 112 s, 3.32 GiB | 753 s, 28.31 GiB |
+
+scrust ran at 8 threads; the workflow's jobs ran on one CPU. The benchmark below compares them at matched settings.
+
+### The benchmark
+
+[docs/benchmarks.md](../benchmarks.md#emptydrops-m32) has the tables, made by the harness in [`validation/benchmark/`](../../validation/benchmark/README.md) with its method unchanged:
+- the six tier-P samples, three repeats each, inputs evicted from the page cache, the production profile, 8480CL nodes;
+- R runs `emptydrops.R` as the workflow's rerun ran it (pipeline `eafeafe`; marker-annotated copies in `validation/benchmark/workflow_emptydrops/`, checked byte for byte against the sources), on 1 CPU;
+- Rust runs `scrust-7a78e77` at 1 and 32 threads: `scrust emptydrops`, `scrust cluster --log-norm-counts --export` on its `cells/`, and the whole rule in one process (`--cluster --cluster-export`).
+
+| Check | Runs | Result |
+|---|---|---|
+| R: the clusters against the rerun's job log; the called cells' matrix against the rerun's `_emptydrops_filtered_matrix/`, file by file; the `.rds` size against the rerun's | 18 | **same**; `.rds` within 8 bytes |
+| Rust: exit code; emptyDrops' files against R's production direct runs (M27, `scrust validate emptydrops`); the one-process route's `cells/` and `cells_clusters/` against the two commands' files | 108 runs, 648 comparisons | **identical** |
+
+At one thread, emptyDrops alone takes 1.6–6.6× less CPU time than R and 3.1–6.1× less memory. The whole rule in one process takes 1.8–3.6× less CPU time and 3.8–18× less memory (R peaks at 3.2–61 GiB, Rust at 0.24–4.5 GiB), and finishes 6.4–14× sooner at 32 threads. The pilots (repeat 0, on SRR18256555) are left out of the tables.
+
+**To look into:** at 32 threads the whole rule uses 1.5–3.6× its one-thread CPU time, far more than the chain's 3–20% in the first benchmark. The table script reads each run's totals only, so where the extra CPU goes was not measured.
+
+### The guide
+
+- **New page:** [`docs/guide/emptydrops.md`](../guide/emptydrops.md): the inputs and every option, every output file with its role, format and columns, `summary.json`, the clustering and the saved object's own parts, and how to read each file with standard readers and with the loaders.
+- **Updated pages:**
+  - [`chaining.md`](../guide/chaining.md): which outputs feed which tools (the raw matrix, `cells/`); the whole rule in one process, with its schematic; SoupX and decontX reading `cells/`, as an example that runs; the route for `emptydrops.R`;
+  - [`cluster.md`](../guide/cluster.md): `--log-norm-counts`, `sizeFactor` and `rna_logcounts.mtx.gz`, which M31 added, and where the loaders put them;
+  - the guide's index and its two schematics, and [`validate.md`](../guide/validate.md) (`scrust validate emptydrops`).
+- **The checks,** as M14b set them up, with binary `scrust-7a78e77` (label `m32-7a78e77`):
+  - [`m14b_runs.sbatch`](../../validation/slurm/m14b_runs.sbatch) ran every command line the guide shows in both profiles (jobs 1959623 and 1959625). The new runs use the workflow's test raw matrix (`raw/`, the committed tier-T fixture), and `ed_cl/cells_clusters/` equals the two commands' `ed_cells_cl/` (32 of 32 files identical in both profiles);
+  - [`m14b_examples.sbatch`](../../validation/slurm/m14b_examples.sbatch) ran its R, Python and shell examples as written: 41 of 41 in both profiles (jobs 1959949 and 1959953);
+  - [`render_mermaid.sh`](../../validation/docs/render_mermaid.sh) rendered its five diagrams;
+  - [`check_docs.py`](../../validation/python/check_docs.py) passes all 1,445 checks, none failing ([`emptydrops_m32_guide.tsv`](emptydrops_m32_guide.tsv)).
+- **The checker's additions:** the page and its runs (`ed`, `ed_fdr01`, `ed_cl`) in `PAGES`, and the new nested output and the second command's output on `cluster.md`.
+
+### Notes
+
+- **No new R reference runs.** The benchmark's R runs are timings of the workflow's script, checked against the rerun's saved outputs, as M26's were. The panel compares with the saved outputs and M27's exports.
+- **No Rust code changed.** The panel, the benchmark and the guide ran main's binary at M31's merge (`7a78e77`).
+- **The manifest's description of `metadata.tsv`** in `scrust cluster`'s output does not mention `sizeFactor`, which M31 added. The column itself and the guide are right; the description string is a small fix for later.
+- **Records:**
+  - `[emptydrops.M32_panel]` in `validation/tolerances.toml`;
+  - the manifest's M32 section (`validation/python/m32_manifest.py`);
+  - [`emptydrops_m32.tsv`](emptydrops_m32.tsv) and [`emptydrops_m32_guide.tsv`](emptydrops_m32_guide.tsv);
+  - `docs/benchmarks.md` and the harness's README.

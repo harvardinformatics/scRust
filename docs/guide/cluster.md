@@ -46,7 +46,7 @@ Other inputs:
 | `cluster_ids.txt` | `workflow_cluster_ids` | tsv, no header: one level per line | — | always, as the workflow's `write_cluster_metadata` writes it |
 | `nclusters.txt` | `workflow_nclusters` | text | — | always: the number of clusters |
 | `optimizer_ids.tsv` | `optimizer_ids` | tsv | `barcode`, `SCT_snn_res.<r>`... | always: each resolution's optimizer result before GroupSingletons, numbered by size |
-| `metadata.tsv` | `cell_metadata` | tsv | `barcode`, [`nCount_RNA`, `nFeature_RNA`], [`percent.mt`], [`nCount_SCT`, `nFeature_SCT`], `SCT_snn_res.<r>`..., `seurat_clusters`, [`silhouette_width`, `silhouette_other`], [`neighborhood_purity`, `purity_maximum`], [*--metadata's columns*] | always; the counts' columns from `--counts` (or carried by a staged input), `percent.mt` when asked for, `nCount_SCT` and `nFeature_SCT` with `--export`, the scores as `--stats` asks, then `--metadata`'s columns |
+| `metadata.tsv` | `cell_metadata` | tsv | `barcode`, [`nCount_RNA`, `nFeature_RNA`], [`percent.mt`], [`nCount_SCT`, `nFeature_SCT`], `SCT_snn_res.<r>`..., `seurat_clusters`, [`silhouette_width`, `silhouette_other`], [`neighborhood_purity`, `purity_maximum`], [`sizeFactor`], [*--metadata's columns*] | always; the counts' columns from `--counts` (or carried by a staged input), `percent.mt` when asked for, `nCount_SCT` and `nFeature_SCT` with `--export`, the scores as `--stats` asks, `sizeFactor` with `--log-norm-counts`, then `--metadata`'s columns |
 | `pca/embeddings.tsv` | `pca_embeddings` | tsv | `barcode`, `PC_<i>`... | from `--counts`, `--sct` or `--pca` ([pca.md](pca.md)) |
 | `pca/loadings.tsv` | `pca_loadings` | tsv | `id`, `name`, `PC_<i>`... | from `--counts`, `--sct` or `--pca` |
 | `pca/stdev.tsv` | `pca_stdev` | tsv | `pc`, `stdev` | from `--counts`, `--sct` or `--pca` |
@@ -66,6 +66,7 @@ Other inputs:
 | `sct/log1p_corrected_counts.mtx.gz` | `sct_data` | matrix_market | — | with `--export`: Seurat's SCT `data` |
 | `sct/sct_features.tsv.gz` | `sct_features` | tsv, no header | — | with `--export`: the corrected counts' rows, one name per line |
 | `sct/sct_cells.tsv.gz` | `sct_cells` | tsv, no header | — | with `--export`: their columns, one barcode per line |
+| `rna_logcounts.mtx.gz` | `rna_logcounts` | matrix_market | — | with `--log-norm-counts` and `--export`: scuttle's `logcounts`, Seurat's RNA `data` layer as the workflow's `emptydrops.R` makes it, **not raw counts**; genes × cells, the entries of `counts/` ([below](#scuttles-lognormcounts---log-norm-counts)) |
 | `counts/matrix.mtx.gz` | `raw_counts` | matrix_market | — | with `--export`: the input copied byte for byte (its own name and compression) |
 | `counts/barcodes.tsv.gz` | `raw_counts_cells` | tsv, no header | — | with `--export` |
 | `counts/features.tsv.gz` | `raw_counts_features` | tsv, no header | — | with `--export` |
@@ -85,6 +86,7 @@ The metadata columns, in order:
 | `seurat_clusters` | text | the last resolution's labels; levels in `seurat_clusters_levels.txt` |
 | `silhouette_width`, `silhouette_other` | double, text | bluster's approximate silhouette width and the closest other cluster |
 | `neighborhood_purity`, `purity_maximum` | double, text | bluster's neighbourhood purity and the cluster with the largest share of the neighbourhood |
+| `sizeFactor` | double | scuttle's library-size factor, centred to mean 1 (`--log-norm-counts`) |
 
 The workflow keeps `silhouette_width` and `neighborhood_purity`; scrust also writes bluster's `silhouette_other` and `purity_maximum`, which the workflow drops.
 
@@ -104,6 +106,7 @@ The workflow keeps `silhouette_width` and `neighborhood_purity`; scrust also wri
 - `--stats silhouette,purity|silhouette|purity|none`: which score columns `metadata.tsv` gets (`silhouette,purity` by default).
 - `--annoy yes|no`: `neighbors/annoy.ann`.
 - `--percent-mt`, `--mt-genes`, `--vars-to-regress percent.mt`: the `percent.mt` column.
+- `--log-norm-counts` (from `--counts` only): `sizeFactor` in `metadata.tsv` and, with `--export`, `rna_logcounts.mtx.gz` ([below](#scuttles-lognormcounts---log-norm-counts)).
 - `--metadata`: its columns at the end of `metadata.tsv`.
 - `--resolution 0.8[,1.2,...]`: one `SCT_snn_res.<r>` column, levels file and `optimizer_ids.tsv` column per resolution.
 
@@ -190,6 +193,14 @@ genes = gzip.open("export/sct/sct_features.tsv.gz", "rt").read().split("\n")[:-1
 print(cc.shape, len(genes))
 ```
 
+## scuttle's `logNormCounts` (`--log-norm-counts`)
+
+The workflow's `emptydrops.R` makes its object with `as.Seurat(logNormCounts(sce), data = "logcounts")`, so the saved object's RNA `data` layer holds scuttle 1.20.0's log-normalised counts, and its metadata the size factors. `--log-norm-counts` computes them from the input counts, as scuttle does: the library-size factors centred to mean 1, then `log1p(x/sizeFactor)/log(2)` of every stored entry. `sizeFactor` goes into `metadata.tsv`, before `--metadata`'s columns. With `--export`, the values go into `rna_logcounts.mtx.gz`, normalised data with its own role, never written as 10x counts, which the loaders put into the RNA `data` layer ([below](#reading-the-outputs-with-the-loaders)). `scrust emptydrops --cluster-export` passes it ([emptydrops.md](emptydrops.md#the-saved-objects-own-parts---cluster-export)):
+
+```bash
+scrust cluster --counts ed_cl/cells --preset workflow --percent-mt --log-norm-counts --metadata ed_cl/cells_metadata.tsv --export --out ed_cells_cl --threads 4
+```
+
 ## Reading the outputs with the loaders
 
 ```r
@@ -210,6 +221,7 @@ Where each file goes:
 | file | `load_seurat` | `load_sce` | `load_anndata` |
 |---|---|---|---|
 | `counts/` | `RNA` assay, `counts` layer | `counts` assay | `layers["counts"]` |
+| `rna_logcounts.mtx.gz` | `RNA` assay, `data` layer | `logcounts` assay (`sizeFactors()` from `metadata.tsv`) | `layers["logcounts"]` |
 | `sct/corrected_counts.mtx.gz` | `SCT` assay, `counts` | `altExp(sce, "SCT")`, assay `corrected_counts` | `layers["sct_corrected_counts"]` (0 outside the model's genes, flagged by `var["sct_modelled"]`) |
 | `sct/log1p_corrected_counts.mtx.gz` | `SCT` assay, `data` | `altExp(sce, "SCT")`, assay `logcounts` | `X`, with `uns["log1p"]` |
 | `sct/scale_data.npy` | `SCT` assay, `scale.data` (rows in the assay's gene order) | `altExp(sce, "SCT_scale_data")`, assay `scaledata` | `obsm["sct_scale_data"]` (`var["sct_variable"]`) |

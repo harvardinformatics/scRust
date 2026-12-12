@@ -36,6 +36,14 @@
 #     as M26's s) with M26's binary ($SCRUST_BIN_BASE, default bin/scrust-a92100a; variants a1, a32)
 #     and with $SCRUST_BIN (s1, s32), on the same node, in the order a1 s1 a32 s32; every run's files
 #     against R's direct run (M18) and s's against a's of the same thread count, byte for byte
+#   SCRUST_BIN=<binary> sbatch --job-name=bench-rust-<tool> run_rust.sbatch emptydrops filtered_seurat_emptydrops_<sample> <rep>
+#     milestone M32, with one binary: e: scrust emptydrops --raw <the raw matrix> (emptyDrops alone; its files
+#     against R's direct run in the production profile, M27, through scrust validate emptydrops); c: scrust cluster
+#     --counts <its cells/> --preset workflow --percent-mt --log-norm-counts --metadata <cells_metadata.tsv> --export
+#     (the clustering emptydrops.R runs after the call, with the saved object's own parts; the metadata file is
+#     M32's panel run's, data/emptydrops/m32/panel/<sample>/); p: the whole rule in one process, scrust emptydrops
+#     --cluster --cluster-export --sample <sample> (its cells/ against e's, its cells_clusters/ against c's), at 1
+#     and 32 threads: variants e1, c1, p1, e32, c32, p32, in that order (VARIANTS as for doubletfinder_m15)
 #
 # Submit from the repository's top directory (the paths below are the repository's). The binary is
 # $SCRUST_BIN, by default main's code as verified for M13 (data/benchmarks/bin/scrust-b6f6e4e,
@@ -69,7 +77,7 @@ source /n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq-preprocessi
 model=$(lscpu | sed -n 's/^Model name: *//p')
 case $model in *8480CL*) ;; *) echo "$(hostname -s): CPU model '$model', not an 8480CL; not run" >&2; exit 3 ;; esac
 
-[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder|scdblfinder_xgb <object> <rep>" >&2; exit 2; }
+[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder|scdblfinder_xgb|emptydrops <object> <rep>" >&2; exit 2; }
 tool=$1 obj=$2 rep=$3
 S=$(realpath "${SCRUST_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}")  # the repository (submit from its top directory)
 B=$S/data/benchmarks
@@ -131,7 +139,7 @@ same() {
             echo "$f: no reference" >> "$run/$v/same.txt"
         elif cmp -s "$out/$f" "$ref/$f"; then
             echo "$f: identical" >> "$run/$v/same.txt"
-        elif [[ $f == sct/*.mtx.gz ]] && cmp -s <(zcat "$out/$f" | grep -v '^%') <(zcat "$ref/$f" | grep -v '^%'); then
+        elif [[ $f == sct/*.mtx.gz || $f == rna_logcounts.mtx.gz ]] && cmp -s <(zcat "$out/$f" | grep -v '^%') <(zcat "$ref/$f" | grep -v '^%'); then
             # the export's matrices name the command and the input's path in their comment lines
             echo "$f: identical data lines (comment lines name the command's paths)" >> "$run/$v/same.txt"
         else
@@ -296,6 +304,51 @@ scdblfinder_xgb)
             fi
         fi
         prune "$out"; prune "$out2"
+    done
+    ;;
+emptydrops)
+    sample=${obj#filtered_seurat_emptydrops_}
+    input=$(awk -F'\t' -v s="$sample" '$1 == s {print $3}' "$S/validation/emptydrops_panel.tsv")
+    ref=$S/data/emptydrops/$sample/runs/direct-production-c1
+    meta=$S/data/emptydrops/m32/panel/$sample/inprocess/run/cells_metadata.tsv
+    [ -d "$input" ] && [ -d "$ref" ] && [ -f "$meta" ] || { echo "$obj: no input, R run or panel run" >&2; exit 2; }
+    VARIANTS=${VARIANTS:-e c p}
+    # emptyDrops' files against R's direct run (scrust validate emptydrops: the table, the ambient profile, the
+    # summary's result and cells/), into same.txt as one line
+    validate_ref() {
+        if "$BIN" validate emptydrops --candidate "$2" --reference "$ref" > "$run/$1/validate.txt" 2>&1; then
+            echo "validate emptydrops --reference: identical" >> "$run/$1/same.txt"
+        else
+            echo "validate emptydrops --reference: DIFFERENT" >> "$run/$1/same.txt"
+            status=1
+        fi
+        echo "  vs $ref: $(tail -n 1 "$run/$1/same.txt")"
+    }
+    clustering=(seurat_clusters.tsv seurat_clusters_levels.txt metadata.tsv nclusters.txt cluster_ids.txt pca/embeddings.tsv
+                neighbors/snn.mtx.gz sct/corrected_counts.mtx.gz sct/scale_data.npy counts/matrix.mtx.gz rna_logcounts.mtx.gz)
+    for t in 1 32; do
+        out=$scratch/e$t
+        out2=$scratch/c$t
+        out3=$scratch/p$t
+        if want e; then
+            measure "e$t" "$input" "$out" -- emptydrops --raw "$input" --out "$out" --threads "$t"
+            validate_ref "e$t" "$out"
+        fi
+        if want c; then
+            measure "c$t" "$out/cells" "$out2" -- cluster --counts "$out/cells" --preset workflow --percent-mt --log-norm-counts \
+                --metadata "$meta" --export --out "$out2" --threads "$t"
+            cp "$out2/nclusters.txt" "$run/c$t/nclusters.txt" 2>/dev/null
+            cp "$out2/cluster_ids.txt" "$run/c$t/cluster_ids.txt" 2>/dev/null
+        fi
+        if want p; then
+            measure "p$t" "$input" "$out3" -- emptydrops --raw "$input" --out "$out3" --cluster --cluster-export --sample "$sample" --threads "$t"
+            validate_ref "p$t" "$out3"
+            if want e && want c; then
+                same "p$t" "$out3" "$out" emptydrops.tsv.gz ambient.tsv cells/matrix.mtx.gz cells/barcodes.tsv.gz cells/features.tsv.gz
+                same "p$t" "$out3/cells_clusters" "$out2" "${clustering[@]}"
+            fi
+        fi
+        prune "$out"; prune "$out2"; prune "$out3"
     done
     ;;
 *) echo "unknown tool $tool" >&2; exit 2 ;;

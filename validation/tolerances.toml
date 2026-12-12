@@ -1550,3 +1550,16 @@ saved_profile = "production"
 criterion = "exact"
 objects = 7
 profiles = ["portable", "production"]
+
+# Milestone M32 (E4 "Full panel", E5): scrust emptydrops --cluster --cluster-export on the 30 outputs of the workflow's
+# rerun of 2026-12-03, in the production profile on the CPU type every rerun job ran on (Sapphire Rapids), from the raw
+# matrices read in place (validation/slurm/m32_panel.sbatch, docs/validation/emptydrops_m32.tsv). saved: cells/ against
+# the saved <sample>_emptydrops_filtered_matrix/ (the barcodes, every stored entry, the feature lines); a_files: the
+# in-process route against the two commands, byte for byte (the summaries' timings and command line aside); b_saved:
+# the clustering against the saved objects (K12's checks, with the numbers the jobs logged); b_object: option A's parts
+# against the saved objects (the six columns per cell and every stored logcount); manifests: both outputs of each run.
+# R is not re-run for the panel.
+[emptydrops.M32_panel]
+criterion = "identical"
+compare = "saved: cells/ against _emptydrops_filtered_matrix/; a_files: in process against two commands; b_saved: K12's (b); b_object: option A; manifests"
+settled = { samples = 30, saved_values = 856270532, a_files = 1170, b_values = 5582367, b_object_values = 858224905, manifests = 30 }
