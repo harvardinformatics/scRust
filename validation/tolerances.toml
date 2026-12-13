@@ -1563,3 +1563,55 @@ profiles = ["portable", "production"]
 criterion = "identical"
 compare = "saved: cells/ against _emptydrops_filtered_matrix/; a_files: in process against two commands; b_saved: K12's (b); b_object: option A; manifests"
 settled = { samples = 30, saved_values = 856270532, a_files = 1170, b_values = 5582367, b_object_values = 858224905, manifests = 30 }
+
+# decontX (Step 5, docs/PLAN.md Part F; milestone M33: reference data; docs/validation/decontx.md). Settled by M33's
+# runs on tier T (tenx_test, emptydrops_test) and the six tier-P runs, both profiles, one CPU. The criteria of F5
+# (X0-X5) are exact; these entries record what the reference itself showed.
+#
+# The direct runs of the workflow's call reproduce the saved objects' RNA counts: decontaminated/ against the rerun's
+# (tier T: the test references') saved counts, every stored entry and the barcodes byte for byte, the row names after
+# CreateSeuratObject's replacement of "_" by "-" (the saved objects' feature names): 16 runs (8 x 2 profiles),
+# 193,665,444 entries per profile.
+[decontx.saved_counts]
+criterion = "identical"
+runs = 16
+entries_per_profile = 193665444
+
+# The chain on the decontaminated cells, production profile, against the saved objects (export_decontx.R): every
+# metadata column (the counts' columns, percent.mt, the clusters, silhouette widths, purities), the level files and
+# cluster_ids identical on all 8. Portable profile: the clusters identical; silhouette widths (8) and neighbourhood
+# purities (3) differ in the last bits: Part C's floor.
+[decontx.saved_clustering]
+criterion = "identical"
+runs = 8
+profile = "production"
+
+# decontX's EM and counts use no BLAS: contamination.tsv, phi.tsv.gz, eta.tsv.gz, loglik.txt, decontaminated_unrounded/
+# and decontaminated/ are identical under Haswell and SapphireRapids, with z (8 runs) and with z = NULL (4 runs: tier T
+# and tenx_SRR18256555, emptydrops_10xmousebrain); the instrumented runs' files (with umap.tsv) equal the direct
+# runs' of their profile (12 pairs).
+[decontx.kernels]
+criterion = "identical"
+runs = 12
+
+[decontx.instrumented]
+criterion = "identical"
+pairs = 12
+
+# R's stream: the call leaves .Random.seed as set.seed(12345) left it (with_seed restores it), on every run (36);
+# with z given, nothing draws before rbeta (theta equals set.seed(12345); rbeta(nC, 10, 10), and the stream after it
+# equals the stream decontXInitialize sees; 12 instrumented runs).
+[decontx.rng]
+criterion = "exact"
+runs = 36
+
+# decontX's UMAP (X4's reference, M37): identical under both kernels on 5 of the 8 runs with z (tier T,
+# tenx_SRR18256555, tenx_opatagonica, emptydrops_10xmousebrain) and on the 4 z = NULL runs; on tenx_amellifera,
+# tenx_ghirsutum2 and emptydrops_sscovelli the two kernels give different layouts (largest coordinate difference
+# 17.2, 6.6 and 15.3 against largest coordinates of 15.2, 9.6 and 14.5). This is not a floor a port can be graded
+# within: X4's criterion across kernels is for M37 to settle with the user.
+[decontx.umap_kernels]
+criterion = "recorded"
+identical = 9
+different = 3
+max_abs_diff = { tenx_amellifera = 17.24105286466094, tenx_ghirsutum2 = 6.608452092155942, emptydrops_sscovelli = 15.253427743908572 }
