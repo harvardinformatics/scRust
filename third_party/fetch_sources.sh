@@ -56,6 +56,11 @@ BIOC=https://bioconductor.org/packages/3.22/bioc
 # (goodTuringProportions), beachmat 2.26.0 (the C++ matrix readers) and BH 1.90.0-1 (Boost's
 # discrete_distribution, uniform_int and uniform_01); DropletUtils' conda build was compiled against
 # these dqrng and BH versions (its recipe's host requirements).
+# Step 5, decontX (planning, docs/PLAN.md Part F): decontX 1.8.0 (decontX, its C++ EM) and what its code
+# path reaches: MCMCprecision 0.4.2 (fit_dirichlet), withr 3.0.3 (with_seed), and for decontX's UMAP and
+# own clustering uwot 0.2.5, RSpectra 0.16-2 (the spectral initialisation), FNN 1.1.4.1 (exact neighbours)
+# and dbscan 1.2.7; the versions installed in the production env (uwot, RSpectra, FNN and dbscan compile
+# their own code, so the installed version is the one that runs).
 SOURCES='
 R              4.5.3       R-4.5.3.tar.gz                  https://cran.r-project.org/src/base/R-4/R-4.5.3.tar.gz
 sctransform    0.4.3       sctransform_0.4.3.tar.gz        cran
@@ -94,6 +99,13 @@ dqrng          0.3.2       dqrng_0.3.2.tar.gz              cran
 edgeR          4.8.2       edgeR_4.8.2.tar.gz              bioc
 beachmat       2.26.0      beachmat_2.26.0.tar.gz          bioc
 BH             1.90.0-1    BH_1.90.0-1.tar.gz              cran
+decontX        1.8.0       decontX_1.8.0.tar.gz            bioc
+MCMCprecision  0.4.2       MCMCprecision_0.4.2.tar.gz      cran
+uwot           0.2.5       uwot_0.2.5.tar.gz               cran
+dbscan         1.2.7       dbscan_1.2.7.tar.gz             cran
+RSpectra       0.16-2      RSpectra_0.16-2.tar.gz          cran
+FNN            1.1.4.1     FNN_1.1.4.1.tar.gz              cran
+withr          3.0.3       withr_3.0.3.tar.gz              cran
 '
 
 die() { echo "fetch_sources.sh: $*" >&2; exit 1; }
