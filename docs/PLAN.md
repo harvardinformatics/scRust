@@ -90,7 +90,7 @@ Each tool's real inputs and outputs are sparse matrices and small per-cell table
 | emptyDrops | raw matrix; for `--cluster`, the clustering's parameters (and `--mt-genes`, C3j) | per-barcode statistics (`Total`, `LogProb`, `PValue`, `Limited`, `FDR`), the ambient profile, `lower`, `retain` (the knee), the called barcodes, **the called cells' matrix** (`cells/`); with `--cluster`, their clustering, as `scrust cluster` writes it (`cells_clusters/`, C3h; E3) |
 | SoupX | raw and filtered matrices, cluster labels | contamination estimate, **corrected matrix** |
 | CellBender | raw matrix | cell probabilities, ambient profile, **denoised matrix** |
-| decontX | filtered matrix, raw matrix (background), cluster labels (a file, or computed in process: C3h, or decontX's own) | contamination, `theta` and labels per cell, `phi`, `eta`, `delta`, the log-likelihoods and iterations, decontX's unrounded counts (`decontx_counts/`), its UMAP (with `--umap`), **the decontaminated matrix** (`decontaminated/`, the workflow's rounded counts); with `--cluster`, their clustering (`decontaminated_clusters/`, C3h; F3) |
+| decontX | filtered matrix, raw matrix (background), cluster labels (a file, or computed in process: C3h, or decontX's own) | contamination, `theta` and labels per cell, `phi`, `eta`, `delta`, the log-likelihoods and iterations, decontX's unrounded counts (`decontaminated_unrounded/`), its UMAP (with `--umap`), **the decontaminated matrix** (`decontaminated/`, the workflow's rounded counts); with `--cluster`, their clustering (`decontaminated_clusters/`, C3h; F3) |
 | DoubletFinder | counts matrix, cluster labels (for the homotypic adjustment), or none: it then clusters its input in process (C3h) | pANN, classification, pK, nExp, sweep table, **the singlets' matrix**; the labels it computed when given none (`clusters/`); with `--recluster`, the singlets' re-clustering, as `scrust cluster` writes it (`singlets_clusters/`); each a nested output (C3f, C3h) |
 | Clustering (Seurat chain) | counts matrix, parameters; for SCTransform's `vars.to.regress` (M15b), a list of mitochondrial feature ids and a per-cell table, when the covariates need them (C3j) | cluster labels, silhouette width and neighbourhood purity per cell; `percent.mt` when asked for (C3j); optionally the intermediates (SCTransform, PCA, neighbour graph) for reuse, and an export of SCTransform's normalised data with the counts and metadata (C3f) |
 | scDblFinder | counts matrix: the RNA counts (the reference, as the fixed workflow calls it); for the interim check against the outputs saved before the fix, SCTransform's corrected counts computed from them in process (D3) | class, score and the other columns per cell, the whole table with the artificial doublets, the selected features, the threshold, **the singlets' matrix**; with `--recluster`, the singlets' re-clustering (`singlets_clusters/`, C3h) |
@@ -1732,7 +1732,7 @@ scrust decontx --counts <10x filtered dir> --raw <10x raw dir> --out <dir>
 - `contamination.tsv`: one row per input cell, in input order: `barcode`, `contamination`, `decontX_clusters` (the renumbered labels decontX used), `theta`, and `dropped` (whether the workflow's rounding left the cell with no counts);
 - `phi.tsv.gz` and `eta.tsv.gz`: G × K, with each gene's ID and symbol (`eta`'s K columns are equal with a background, and are written as decontX returns them);
 - `summary.json`: `delta`, `iteration`, the log-likelihoods, whether it converged, the background's barcodes and total, the cluster source, K, the number of dropped cells, the parameters, versions, seed, the digest of `.Random.seed` after `rbeta`, timings, peak RSS and the manifest;
-- `decontx_counts/`: decontX's `decontXcounts` as decontX returns them, unrounded, every input cell, the input's feature lines (A3's 10x layout; values `%.17g`), role `decontx_counts`;
+- `decontaminated_unrounded/`: decontX's `decontXcounts` as decontX returns them, unrounded, every input cell, the input's feature lines (A3's 10x layout, with the MTX header's `real` field in place of `integer`; values `%.17g`), role `decontaminated_unrounded`. These counts are decontaminated too: `decontaminated/` is the same matrix rounded;
 - `decontaminated/` (A3, the bold matrix): the workflow's `drop0(round(decontXcounts))` without the cells left with no counts; integers on the raw count scale. This is what the saved object's RNA counts hold, and what the doublet callers read on this arm;
 - with `--umap` (or when decontX's own clustering runs): `umap.tsv`, `DecontX_UMAP_1` and `DecontX_UMAP_2` per cell;
 - with clusters computed on the fly (b): `clusters/`, as `scrust doubletfinder` writes the labels it computed (C3h);
@@ -1740,11 +1740,11 @@ scrust decontx --counts <10x filtered dir> --raw <10x raw dir> --out <dir>
 
 **`scrust validate decontx`:** compares the stage dumps and outputs with R's (F5). Only the UMAP's PCA (irlba, BLAS) and the chain after decontX are kernel-gated (A5b).
 
-**Decisions for the user** (recommendations first):
+**Decisions** (F-2 and F-4 decided on 2026-12-13; F-1 and F-3 open, recommendations first):
 - **F-1, the default source of clusters when `--clusters` is not given.** (b) clustering on the fly (recommended): it is what the workflow does (the base object's clusters), it avoids decontX's under-clustering (A7b), and it matches `scrust doubletfinder`. (c) decontX's own stays available as `--own-clusters`, and is the fallback when a source gives fewer than two clusters. The alternative is (c) as the default, as `decontX(z = NULL)` behaves.
-- **F-2, the unrounded counts.** Write both `decontx_counts/` (decontX's own output, unrounded) and `decontaminated/` (the workflow's rounded counts) (recommended): the first is decontX's output, which the port must keep (A3); the second is the workflow's and the one integer-count tools can read. Neither is normalised data (A3: both stay on the raw count scale), so both are 10x count data with their own roles. The alternative writes only `decontaminated/` and the unrounded values in the export.
+- **F-2, the unrounded counts: write both, the user's decision of 2026-12-13** (the user's words: "rename the two count directories"). Both `decontaminated_unrounded/` (decontX's own output, unrounded) and `decontaminated/` (the workflow's rounded counts) are written; the first was named `decontx_counts/` in the draft, renamed so that both names say the counts are decontaminated. The reasons: the first is decontX's output, which the port must keep (A3); the second is the workflow's and the one integer-count tools can read. Neither is normalised data (A3: both stay on the raw count scale), so both are 10x count data with their own roles. The unrounded counts also let the direct runs check the EM before rounding, which can hide a small difference. Some readers assume integer MTX; `scio`'s reader takes `real`, and the guide says what the directory holds. The alternative, not chosen, wrote only `decontaminated/` and the unrounded values in the export.
 - **F-3, decontX's UMAP when clusters are given.** decontX always computes it, but nothing uses it when `z` is given, and in R it is likely a large part of decontX's own time and memory (a dense cells × 5,000 matrix, irlba, the neighbours, 200–500 epochs; M33 measures it). Recommended: the port computes it only with `--umap` (and always for `--own-clusters`), so the default run keeps every output that reaches the counts and the contamination, and the UMAP stays available. The alternative computes it on every run, as R does.
-- **F-4, the scope of Step 5.** decontX's UMAP and own clustering (M37, M38) are the hardest part and the workflow never reaches them (its base objects have at least 10 clusters). Recommended: they stay in Step 5, after the core (M33–M36), with Step 5 complete when M36 and M39 are met and M37–M38 able to follow M39 if they take long; the alternative moves them to "Can follow".
+- **F-4, the scope of Step 5.** decontX's UMAP and own clustering (M37, M38) are the hardest part and the workflow never reaches them (its base objects have at least 10 clusters). **Decided 2026-12-13: they stay in Step 5** (the user's words: "proceed with (a) for F-4"). They come after the core (M33–M36) and may follow M39's panel and benchmark if they take long, but Step 5 is complete only when they are met: decontX's UMAP (`reducedDim` `decontX_UMAP`) and its own clusters are outputs of the original (A3). The alternative, not chosen, moved them to "Can follow", with `--umap` and `--own-clusters` absent and an input with fewer than two clusters refused.
 
 ### F4. Validation data
 
@@ -1783,7 +1783,7 @@ M33 confirms the roles from `decontx_panel.tsv` (cells, K, iterations).
 | X1 inputs | the background profile `eta`, the renumbered labels, `theta` after `rbeta` and `.Random.seed` after it | exact |
 | X2 EM | per iteration: `phi`, `native_total`, the contamination, `delta`, `theta`; the iterations; the log-likelihoods | exact (teacher-forced on R's iterates, and end to end) |
 | X3 counts | `decontXcounts` (every stored entry), the rounded counts, the dropped cells | exact |
-| Outputs | `contamination.tsv`, `phi.tsv.gz`, `eta.tsv.gz`, `summary.json`'s values, `decontx_counts/`, `decontaminated/` against the direct runs' files | identical on any kernel |
+| Outputs | `contamination.tsv`, `phi.tsv.gz`, `eta.tsv.gz`, `summary.json`'s values, `decontaminated_unrounded/`, `decontaminated/` against the direct runs' files | identical on any kernel |
 | Saved outputs (T, P and the panel) | `decontaminated/` against the saved objects' RNA counts | identical |
 | Clustering | `--cluster` against the saved objects (K12's checks) and against the two commands; source (b) against the base objects' labels | as K12 |
 | X4 UMAP (M37) | each stage against the instrumented runs; the coordinates | exact under the reference kernel; across kernels, within R's own floor (M33) |
@@ -1810,12 +1810,12 @@ Dependencies:
 - M36 needs M35;
 - M37 needs M35 (and M33's floor);
 - M38 needs M37;
-- M39 needs M36 (and M37–M38 for their rows in the guide, if F-4 keeps them in Step 5).
+- M39 needs M36 (and M37–M38 for their rows in the guide; F-4 keeps them in Step 5, so the guide is finished once they are met).
 
 As in Steps 1–4, the parts that use no BLAS are checked on R's own inputs first. In Step 5 that is the whole decontamination; only decontX's UMAP touches BLAS.
 
 **What belongs in Step 5, and what can follow:**
-- **In Step 5:** M33–M39 (F-4 decides whether M37–M38 stay). Step 5 is complete when M35, M36 and M39 are met (and M37–M38 if they stay).
+- **In Step 5:** M33–M39 (F-4). Step 5 is complete when M35–M39 are met; M37–M38 may be met after M39.
 - **Can follow:**
   - batches (`batch`, `bgBatch`);
   - the `SingleCellExperiment` method's own outputs (the same values in other slots: the loaders can build them);
@@ -1833,7 +1833,7 @@ As in Steps 1–4, the parts that use no BLAS are checked on R's own inputs firs
 - **Memory:** R reads the whole raw matrix (up to 3.3 M barcodes and 142 M entries) into a `dgCMatrix`, subsets it, and builds a dense cells × 5,000 matrix for the UMAP; the workflow's jobs peaked at up to 60 GiB.
   - Mitigation: the port needs only the background's row totals, which it accumulates while reading the raw matrix, and builds no dense matrix unless the UMAP is asked for; sscovelli and amellifera are the memory benchmarks.
 - **The UMAP** chains irlba (BLAS), `float` Annoy, Spectra's Lanczos and a `float` SGD over hundreds of epochs: a last-bit difference early can change neighbours, the initialisation and the coordinates, and DBSCAN's labels can jump.
-  - Mitigation: exact under the reference kernel stage by stage, teacher-forced on R's dumps; across kernels, R's own floor measured in M33; F-3 and F-4 keep it off the workflow's path.
+  - Mitigation: exact under the reference kernel stage by stage, teacher-forced on R's dumps; across kernels, R's own floor measured in M33; F-3 keeps it off the default path, and F-4 orders it after the core.
 - **Eigen and Annoy's SIMD** (Spectra's dot products, Annoy's AVX distance when compiled with it) decide summation orders.
   - Mitigation: M33 reads the compile flags of the conda builds (`uwot`, `RSpectra`, `RcppAnnoy`) and the C++ harness reproduces them; Part C's Annoy port already reproduces RcppAnnoy 0.0.23's index and search as Seurat uses them.
 
@@ -1851,4 +1851,4 @@ As in Steps 1–4, the parts that use no BLAS are checked on R's own inputs firs
 - **Part E:** check it against the sources (DropletUtils 1.30.0, edgeR 4.8.2, dqrng 0.3.2, BH 1.90.0-1, beachmat 2.26.0, scuttle 1.20.0), DropletUtils' conda recipe (its host requirements), the workflow's `emptydrops.R` at `9dbbf1e`, and the rerun's 30 outputs of 2026-12-03.
 - **Step 4 complete:** M30, M31 and M32 met: every stage exact, the full panel identical, and the benchmark showing the memory and time gains over the direct R run.
 - **Part F:** check it against the sources (decontX 1.8.0, MCMCprecision 0.4.2, withr 3.0.3, scater 1.38.1, scuttle 1.20.0, uwot 0.2.5, irlba 2.4.1, RcppAnnoy 0.0.23, FNN 1.1.4.1, RSpectra 0.16-2, dbscan 1.2.7, R 4.5.3's `rbeta` and `kmeans`), decontX's conda recipe (its host requirements), the workflow's `decontx.R` at `eafeafe`, and the rerun's 60 outputs of 2026-12-03.
-- **Step 5 complete:** M35, M36 and M39 met (and M37–M38, as F-4 decides): every stage of the decontamination exact, the full panel identical, and the benchmark showing the memory and time gains over the direct R run.
+- **Step 5 complete:** M35–M39 met (F-4): every stage of the decontamination exact, the full panel identical, and the benchmark showing the memory and time gains over the direct R run.
