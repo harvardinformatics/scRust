@@ -1,0 +1,110 @@
+# decontX (Step 5)
+
+Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
+
+## M33: reference data
+
+M33 builds the R reference data the port (M34–M39) is checked against (PLAN F4, F6). It ports nothing to Rust, so `cargo test` was not rerun. The new R runs were approved by the user on 2026-12-13. One row per run: [`decontx_m33.tsv`](decontx_m33.tsv).
+
+### Outcome
+
+| F6 criterion | Result |
+|---|---|
+| Sources | Fetched while planning: decontX 1.8.0, MCMCprecision 0.4.2, withr 3.0.3, uwot 0.2.5, dbscan 1.2.7, RSpectra 0.16-2, FNN 1.1.4.1. |
+| P1: the installed functions are the tarballs' | **Yes, 715 of 718** R functions of decontX, MCMCprecision, withr, scater, scuttle, uwot, irlba, RcppAnnoy, FNN, RSpectra and dbscan (formals and body). The three others are withr's, and the tarball explains them: `get_par`'s formals are replaced after its definition (`formals(get_par) <- formals(graphics::par)`), and `defer` is defined in both `standalone-defer.R` and `defer.R`, whose later definition (by the Collate order) then has its `priority` default evaluated. None is on decontX's path but `with_seed`'s `defer`. |
+| `rowVars` scater dispatches | **DelayedArray's** method for `DelayedMatrix` (`rowVars(DelayedArray(logcounts))`). Its values equal none of matrixStats' dense `rowVars`, sparseMatrixStats', DelayedMatrixStats' or a two-pass formula bit for bit (up to 4.9e-15 apart on the probe's matrix): M37 ports DelayedArray's block method. Every instrumented run's top genes are `head(order(rowVars, decreasing = TRUE), 5000)`. |
+| Compile flags | `-O2 -march=nocona -mtune=haswell -ftree-vectorize` (the R env's `CXXFLAGS` and `CXX17FLAGS`). The shared libraries of decontX, uwot (with Annoy), RSpectra (with Eigen), FNN, dbscan, irlba, MCMCprecision and scuttle hold **no AVX, AVX-512 or FMA instructions** (objdump): SSE2/SSE3 only, so summation orders are the compiled scalar or SSE ones. |
+| `decontXcounts` keeps the input's stored pattern | **Yes, on all 36 runs**: the same `i` and `p` as the input, no explicit zero. |
+| `round`'s ties | Ties to even (P4). No entry of `decontXcounts` is an exact half on any run, so the rule never applies to the reference data. |
+| The base objects' barcodes are the filtered matrices' | **Yes, on all 62 objects** (the 60 and tier T's two): the same barcodes in the same order, so `common` is the filtered matrix's columns and `z` is the base object's `Idents` (its `seurat_clusters`) in that order. The base objects have 10 to 44 clusters, so the fallback to decontX's own clustering is never reached. |
+| Nothing draws before `rbeta`; the stream after the call | **Yes**: `theta` equals `set.seed(12345); rbeta(nC, 10, 10)` and the stream `decontXInitialize` sees equals the one that leaves (12 instrumented runs, with and without `z`); the call leaves `.Random.seed` as `set.seed(12345)` left it on all 36 runs. |
+| The panel table | [`validation/decontx_panel.tsv`](../../validation/decontx_panel.tsv): the rerun's 60 jobs (2026-12-03), all completed on the first attempt, with dimensions, cells, dropped cells, the base objects' clusters, nodes, CPU type, time and peak RSS. Each saved object holds the filtered matrix's cells less the dropped cells the log reports (60 of 60). |
+| `export_decontx.R` for T, P and the 60 | **Yes**: tier T's two test references and the 60 saved objects (tier P among them), each with its base object's labels, production profile. |
+| Direct runs on T and P in both profiles; with `z = NULL` on T and two P samples; instrumented runs in one | **Yes**: 8 runs × 2 profiles direct (with the chain), 4 × 2 with `z = NULL`, 12 instrumented (portable), 8 UMAP-cost runs (production): 44 runs, all complete. |
+| Every direct run reproduces its saved counts | **Yes, 16 of 16**: `decontaminated/` equals the saved RNA counts (every stored entry, the barcodes; 193,665,444 entries per profile). The row names equal the saved ones after `CreateSeuratObject`'s replacement of `_` by `-` (four tier-P runs have features with `_`, such as `Trnaa-ggc_1`). |
+| … and its clustering | **Yes, 8 of 8 in the production profile** (every metadata column, the level files, `cluster_ids`). In the portable profile the clusters are identical and the silhouette widths (8) and purities (3) differ in the last bits, as in Steps 2–4 (Part C's floor). |
+| decontX's EM files are the same under both kernels | **Yes, 12 of 12** (8 with `z`, 4 with `z = NULL`): `contamination.tsv`, `phi.tsv.gz`, `eta.tsv.gz`, `loglik.txt`, `decontaminated_unrounded/`, `decontaminated/`. |
+| The UMAP's difference between kernels | **Recorded**: identical on 9 of 12 runs; on `tenx_amellifera`, `tenx_ghirsutum2` and `emptydrops_sscovelli` the two kernels give different layouts ([below](#decontxs-umap-across-kernels)). |
+| R's memory and time | **Measured** ([below](#memory-and-time)). |
+| Fixtures in the manifest | **Yes**: every run, export, probe, comparison and log. |
+
+The instrumented runs change nothing: their decontX files and UMAP equal the direct runs' in all 12 pairs. Each also checks its own dumps against the call's result: the last iteration's `theta`, contamination, `delta` and `phi` are the returned ones; the log-likelihoods returned are the `decontXLogLik` calls after the first (the first, `llRound`, is computed and discarded); the iterations equal the returned count; the last divergence is below 0.001; the UMAP is the SGD's output, transposed and centred. All hold on all 12.
+
+### What was run
+
+**The call** ([`lib/decontx.R`](../../validation/R/lib/decontx.R)) is the workflow's `decontx.R` at the pipeline's checkout (`eafeafe`; the call unchanged since `9b45ee7`), read-only: `Read10X` of the filtered and raw matrices, the base object's `Idents` intersected with the filtered barcodes, the background as the raw matrix's rows in the filtered order, `z_use`, `set.seed(12345)`, `decontX(x, z, background, seed = 12345, verbose = FALSE)` with every other default, `drop0(round())` and the cells left with no counts; then `CreateSeuratObject`, `percent.mt` by the pattern (no sample has an `mt_genes` list), and the chain (C1). With `--z own` it passes `z = NULL`.
+
+It ran in the production R env (R 4.5.3, decontX 1.8.0, MCMCprecision 0.4.2, withr 3.0.3, scater 1.38.1, uwot 0.2.5, irlba 2.4.1, RcppAnnoy 0.0.23, FNN 1.1.4.1, RSpectra 0.16-2, dbscan 1.2.7) on `sapphire` nodes, one CPU, in both profiles (A5b). Each job checked the kernel before running.
+
+**The instrumented runs** put recording wrappers around `.checkBackground`, `.decontxInitializeZ`, `.processCellLabels`, `decontXInitialize`, `decontXLogLik`, `decontXEM`, `calculateNativeMatrix` (decontX), `fit_dirichlet` and `dirichlet_fp` (MCMCprecision), `.get_mat_for_reddim` (scater), `pca_init`, `find_nn`, `fuzzy_simplicial_set`, `spectral_init`, `find_ab_params`, `make_epochs_per_sample` and `optimize_layout_r` (uwot) and `dbscan`. The call itself runs unchanged. In `stages/`:
+- X1: the background profile, the renumbered labels, `rbeta`'s start, the stream before and after it, `decontXInitialize`'s `phi` and `eta`;
+- X2: every iteration's `theta`, contamination, `delta` and divergence; `phi` in full after iterations 1–3 and the last, and its sha256 after every iteration; each `fit_dirichlet` call's steps (the shift, the means of `log x`, the moments, the start, `dirichlet_fp`'s result); every log-likelihood;
+- X3: `calculateNativeMatrix`'s pattern and digest;
+- X4: the variances and the top genes, the stream before the PCA, the scores, the neighbours, the fuzzy graph, the stream before the initialisation, the spectral coordinates, the SGD's start, `a` and `b`, the epochs per sample, the stream before the SGD, the SGD's output;
+- with `z = NULL`, DBSCAN's labels at each `eps`.
+
+uwot took the exact neighbours (FNN) on the four runs below 4,096 cells and Annoy on the others; 500 epochs up to 10,000 cells and 200 above; the PCG generator; a serial SGD.
+
+**The runs:**
+
+| run | tier | cells | features | K | iterations | `delta` | margin | dropped |
+|---|---|---|---|---|---|---|---|---|
+| tenx_test | T | 300 | 2,000 | 3 | 66 | 4.7340355054284364, 2.1470628076928895 | 3.6e-5 | 0 |
+| emptydrops_test | T | 267 | 2,000 | 4 | 104 | 4.572497331577285, 1.5852954498639602 | 2.3e-5 | 0 |
+| tenx_SRR18256555 | P | 3,108 | 32,285 | 15 | 172 | 3.6869516722161135, 0.68012248003135167 | 1.3e-6 | 1 |
+| tenx_amellifera | P | 29,235 | 12,398 | 37 | 120 | 2.487021688962368, 1.6253364097934377 | 2.3e-5 | 2 |
+| tenx_opatagonica | P | 15,636 | 39,638 | 34 | 99 | 0.93444248825040765, 0.35862697666059018 | 1.6e-5 | 306 |
+| tenx_ghirsutum2 | P | 6,777 | 99,452 | 22 | 187 | 1.6236405532611136, 1.2595327919868811 | 9.7e-6 | 5 |
+| emptydrops_10xmousebrain | P | 12,289 | 32,285 | 23 | 116 | 5.37816534171042, 1.2441125812230101 | 3.5e-6 | 4 |
+| emptydrops_sscovelli | P | 79,409 | 28,754 | 37 | 118 | 1.8897514147566759, 0.56155585816096287 | 3.5e-5 | 722 |
+
+The margin is 0.001 minus the last iteration's largest change in `theta`: how far inside the convergence test the run stopped. It is 1.3e-6 on `tenx_SRR18256555`, so a port whose EM is not exact could take a different number of iterations there. With `z = NULL`, decontX's own clustering gave K = 2 (tier T), 10 (`tenx_SRR18256555`) and 7 (`emptydrops_10xmousebrain`), from DBSCAN: at the first `eps` (1) on three runs, at the third (0.5625, after two tries that gave one label) on `emptydrops_test`; `kmeans` was never reached; those runs drop 249 and 335 cells after rounding on the two P samples.
+
+Every number is identical in both profiles and in the instrumented runs. The dropped cells equal those the workflow's logs report. The call prints nothing; on `tenx_amellifera` and `emptydrops_sscovelli` Matrix warns of its sparse-to-dense coercion (the UMAP's dense cells × 5,000 matrix, 1.1 and 3.0 GiB).
+
+### decontX's UMAP across kernels
+
+R's own UMAP (the one decontX computes and the workflow discards) is identical under the two kernels on tier T, `tenx_SRR18256555`, `tenx_opatagonica`, `emptydrops_10xmousebrain` and the four `z = NULL` runs. On the other three runs the layouts differ:
+
+| run | values differing | largest difference | largest coordinate |
+|---|---|---|---|
+| tenx_amellifera | 58,470 of 58,470 | 17.2 | 15.2 |
+| tenx_ghirsutum2 | 13,554 of 13,554 | 6.6 | 9.6 |
+| emptydrops_sscovelli | 158,818 of 158,818 | 15.3 | 14.5 |
+
+The differences are as large as the coordinates, so these are different layouts, not rounding noise: a difference in the PCA's last bits (irlba through BLAS, the only kernel-dependent step) changes neighbours or the initialisation, and 200 epochs of SGD carry it through. The plan's floor (F4) assumed a measurable R-vs-R distance to grade the port within; on these runs there is none. Under the reference kernel X4 stays exact. How to grade the UMAP across kernels is for M37 to settle with the user (a criterion on the layout's structure, or the reference kernel only).
+
+### Memory and time
+
+The UMAP's cost (`umap_cost_decontx.R`, production profile): `.decontxInitializeZ` as `decontX` calls it with `z`, then the whole call, each with its own peak (the kernel's high-water mark reset before each).
+
+| run | decontX (s) | UMAP (s) | UMAP's share | decontX peak (GiB) | UMAP peak (GiB) |
+|---|---|---|---|---|---|
+| tenx_SRR18256555 | 26.3 | 16.6 | 63% | 1.7 | 1.5 |
+| tenx_amellifera | 201.6 | 81.2 | 40% | 10.5 | 9.3 |
+| tenx_opatagonica | 98.5 | 58.6 | 59% | 3.1 | 2.8 |
+| tenx_ghirsutum2 | 171.7 | 49.6 | 29% | 5.3 | 4.3 |
+| emptydrops_10xmousebrain | 116.2 | 43.9 | 38% | 5.1 | 4.7 |
+| emptydrops_sscovelli | 624.5 | 473.5 | 76% | 11.1 | 10.2 |
+
+On tier T both take about 4 s and the first measured step also pays for loading packages, so the share is not meaningful there. The UMAP is 29–76% of decontX's time on tier P and most of its peak: the port's default (F-3: no UMAP unless asked for) leaves out that work, and the benchmark (M39) will say so.
+
+The whole script (the direct runs, production profile, one CPU, `/usr/bin/time -v`; the workflow's job from sacct):
+
+| run | R's peak RSS (KiB) | workflow job | job's peak RSS (KiB) |
+|---|---|---|---|
+| tenx_SRR18256555 | 3,309,424 | 00:02:15 | 3,052,624 |
+| tenx_amellifera | 17,737,584 | 00:12:01 | 16,881,900 |
+| tenx_opatagonica | 16,686,772 | 00:08:46 | 13,527,412 |
+| tenx_ghirsutum2 | 16,064,772 | 00:06:13 | 12,249,784 |
+| emptydrops_10xmousebrain | 14,036,700 | 00:07:21 | 11,974,476 |
+| emptydrops_sscovelli | 65,536,412 | 00:25:07 | 62,654,724 |
+
+The phases (read, decontX, writing, the object, each step of the chain) are in each run's `summary.json` and in [`decontx_m33.tsv`](decontx_m33.tsv).
+
+### Findings for Part F
+
+- **The UMAP is not graded across kernels within a floor** (above): F4's floor, F5's X4 and F7's risk now say so; M37 settles the criterion.
+- **`rowVars` is DelayedArray's**, and **no SIMD beyond SSE**: F1 and F7 updated.
+- **The saved objects' feature names** follow `CreateSeuratObject`'s replacement of `_` by `-`; `decontaminated/` keeps the input's feature lines, as the port will, and the checks against the saved objects apply Seurat's rule (F5).
+- **The UMAP's cost** (29–76% of decontX's time on tier P) is recorded under F-3.
