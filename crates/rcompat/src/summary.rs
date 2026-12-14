@@ -165,6 +165,39 @@ pub fn sd(x: &[f64], na_rm: bool) -> f64 {
     }
 }
 
+/// `colSums(x)` of a column-major double matrix, `na.rm = FALSE` (`do_colsum` in `src/main/array.c`,
+/// M34): each column summed in long double in row order, then rounded to double.
+pub fn col_sums(x: &[f64], nrow: usize, ncol: usize) -> Vec<f64> {
+    col_sums_ld(x, nrow, ncol).into_iter().map(F80::to_f64).collect()
+}
+
+/// `colMeans(x)`, `na.rm = FALSE` (`do_colsum`, M34): the long-double column sum divided by `nrow` in
+/// long double, then rounded to double. One pass, unlike `mean()`.
+pub fn col_means(x: &[f64], nrow: usize, ncol: usize) -> Vec<f64> {
+    let n = ld_n(nrow);
+    col_sums_ld(x, nrow, ncol).into_iter().map(|s| (s / n).to_f64()).collect()
+}
+
+fn col_sums_ld(x: &[f64], nrow: usize, ncol: usize) -> Vec<F80> {
+    assert_eq!(x.len(), nrow * ncol, "colSums: x is not nrow x ncol");
+    (0..ncol)
+        .map(|j| x[j * nrow..(j + 1) * nrow].iter().fold(F80::ZERO, |s, &v| s.add_f64(v)))
+        .collect()
+}
+
+/// `rowSums(x)` of a column-major double matrix, `na.rm = FALSE` (`do_colsum`, M34): a long-double
+/// accumulator per row, the columns added in order, then rounded to double.
+pub fn row_sums(x: &[f64], nrow: usize, ncol: usize) -> Vec<f64> {
+    assert_eq!(x.len(), nrow * ncol, "rowSums: x is not nrow x ncol");
+    let mut acc = vec![F80::ZERO; nrow];
+    for j in 0..ncol {
+        for (a, &v) in acc.iter_mut().zip(&x[j * nrow..(j + 1) * nrow]) {
+            *a = a.add_f64(v);
+        }
+    }
+    acc.into_iter().map(F80::to_f64).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

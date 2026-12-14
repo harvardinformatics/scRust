@@ -1615,3 +1615,23 @@ criterion = "recorded"
 identical = 9
 different = 3
 max_abs_diff = { tenx_amellifera = 17.24105286466094, tenx_ghirsutum2 = 6.608452092155942, emptydrops_sscovelli = 15.253427743908572 }
+
+# X0 primitives (F5; milestone M34): rcompat's additions for decontX, every value bit for bit, against R 4.5.3
+# with MCMCprecision 0.4.2 and Rcpp's sugar (validation/R/x0_vectors.R; crates/rcompat/tests/x0_vectors.rs):
+#   rbeta (BB and BC, shapes below, at and above 1, the degenerate shapes, w at DBL_MAX, recycled shapes with
+#     nmath's static state carried between cases), with .Random.seed after each case;
+#   inv_digamma (both starts, 0 to 10 Newton steps, NaN, NA, +-Inf), dirichlet_fp (the maximum-iterations
+#     warning, a NaN start), fit_dirichlet (2 to 4 components, zeros shifted with the constant computed and
+#     given, rows not summing to 1, and the runif restart with R's stream after it: one_row, equal_rows);
+#   Rcpp sugar's double sum, max (the first NaN), colSums and rowSums, and base R's long-double rowSums,
+#     colSums and colMeans;
+# and on R's own runs, M33's twelve instrumented runs (crates/rcompat/tests/x0_decontx.rs; data/, skipped
+# without it): rbeta(nC, 10, 10) from with_seed(12345)'s stream gives theta and the stream after it, and
+# fit_dirichlet(cbind(1 - contamination, contamination)) on every EM iteration (1,268 calls, 267 to 79,409
+# cells, 1,656 fixed-point steps) gives R's constant, logx.mean, x.mean, x.squares, start, alpha and sum, and
+# the iteration's delta, with no restart. No BLAS: exact on any machine. The env's Rcpp is 1.1.2; decontX and
+# MCMCprecision were compiled against 1.1.1, whose sugar differs only by integer overflow checks.
+[decontx.X0]
+criterion = "exact"
+runs = 12
+fit_dirichlet_calls = 1268

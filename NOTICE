@@ -48,6 +48,8 @@ dqrng 0.3.2                            AGPL-3 (seed generation and conversion;
                                        see "Ported code" below)
 pcg-cpp, as bundled in dqrng 0.3.2     Apache-2.0 OR MIT (see "Ported code")
 Boost.Random 1.90 (BH 1.90.0-1)        BSL-1.0 (see "Ported code" below)
+MCMCprecision 0.4.2                    GPL-3 (fit_dirichlet; see "Ported code")
+Rcpp 1.1.1                             GPL (>= 2) (sugar sums; see "Ported code")
 
 Ported code
 -----------
@@ -416,6 +418,22 @@ statement:
   (R/emptyDrops.R), in crates/emptydrops/src/run.rs. The engine, the seeds and
   the sampler montecarlo_pval uses are M28's ports of dqrng 0.3.2 and BH
   1.90.0-1, above.
+
+decontX's primitives in crates/rcompat (milestone M34) port, as decontX 1.8.0's
+decontXEM and .decontXoneBatch use them:
+
+- R 4.5.3 (GPL-2 | GPL-3): src/nmath/rbeta.c (Cheng 1978, algorithms BB and
+  BC, with its static state between calls) and random2 (src/library/stats/src/
+  random.c), in crates/rcompat/src/beta.rs; rowSums, colSums and colMeans of
+  a double matrix (do_colsum in src/main/array.c), in
+  crates/rcompat/src/summary.rs. Each is translated statement by statement.
+- MCMCprecision 0.4.2 (Daniel W. Heck; GPL-3): fit_dirichlet
+  (R/dirichlet_mle.R), and dirichlet_fp and inv_digamma
+  (src/dirichlet_minka.cpp), in crates/rcompat/src/dirichlet.rs.
+- Rcpp 1.1.1 (Dirk Eddelbuettel, Romain Francois and contributors;
+  GPL (>= 2)): the sugar's sum, max, colSums and rowSums of doubles
+  (inst/include/Rcpp/sugar/functions/sum.h, max.h, rowSums.h), in
+  crates/rcompat/src/rcpp.rs.
 
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------

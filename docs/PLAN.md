@@ -1806,6 +1806,8 @@ M33 confirmed the roles: the six cover the FNN path (`tenx_SRR18256555`, 3,108 c
 
 **Status (2026-12-13): M33 met** ([docs/validation/decontx.md](validation/decontx.md), M33): P1 holds (715 of 718 functions; withr's three differ only by its own post-definition edits); the base objects' barcodes are the filtered matrices' on all 62; nothing draws before `rbeta` and the call restores R's stream; `decontXcounts` keeps the input's pattern; the 44 runs on T and P (direct in both profiles with the chain, `z = NULL` on T and two P samples in both, instrumented in one, the UMAP's cost) reproduce the saved counts on 16 of 16 and the saved clustering on 8 of 8 in the production profile; decontX's EM files are identical under both kernels on all 12; R's own UMAP differs between kernels on 3 of 8 runs (X4's criterion is M37's, with the user); the UMAP is 29–76% of decontX's time on tier P; the 60 saved objects and tier T's two are exported with their base labels. New R runs approved by the user on 2026-12-13.
 
+**Status (2026-12-13): M34 met** ([docs/validation/decontx.md](validation/decontx.md), M34): X0 is exact: `rcompat`'s `rbeta` (BB and BC, with nmath's state), MCMCprecision's `fit_dirichlet`, `dirichlet_fp` and `inv_digamma` (with the `runif` restart), Rcpp's sugar sums and base R's long-double `rowSums`, `colSums` and `colMeans` match R's vectors (`x0_vectors.R`) bit for bit, and on M33's twelve instrumented runs `rbeta` gives R's `theta` and stream, and `fit_dirichlet` every recorded step and `delta` on all 1,268 EM iterations. The env's Rcpp is 1.1.2, not the 1.1.1 decontX was compiled against; their sugar differs only for integers.
+
 Dependencies:
 - M34 needs only M33;
 - M35 needs M34;
