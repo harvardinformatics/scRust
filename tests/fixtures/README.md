@@ -14,6 +14,8 @@ R 4.5.3's results for the `rcompat` crate (stage S0), made by [`validation/R/rco
 
 emptyDrops' primitives (milestone M28, stage R0) add the `r0_*.tsv` files: from [`validation/R/r0_vectors.R`](../../validation/R/r0_vectors.R) (`r0_seed_vectors`, `r0_p_adjust`, `r0_find_interval`, `r0_rle`, `r0_order2`) and from [`validation/cxx/r0_boost_vectors.sh`](../../validation/cxx/r0_boost_vectors.sh), built from the installed dqrng and BH headers (`r0_convert_seed`, `r0_pcg32`, `r0_uniform_int`, `r0_uniform_01`, `r0_alias`, with each engine's call count), checked by `crates/rcompat/tests/r0_vectors.rs`.
 
+decontX's primitives (milestone M34, stage X0) add the `x0_*.tsv` files, from [`validation/R/x0_vectors.R`](../../validation/R/x0_vectors.R) (run by `validation/slurm/m34_vectors.sbatch`): `x0_rbeta` (with `.Random.seed` after each case), `x0_inv_digamma`, `x0_dirichlet_fp`, `x0_fit_dirichlet` (MCMCprecision 0.4.2, with `fit_dirichlet`'s steps and its restart) and `x0_sums` (Rcpp's sugar and base R's sums), about 0.9 MB in all, checked by `crates/rcompat/tests/x0_vectors.rs`.
+
 ## doubletfinder/
 
 The five tier-T objects (the workflow's test data, plan B4), one directory each: `soupx_tenx_test`, `soupx_emptydrops_test`, `decontx_raw_tenx_test`, `decontx_raw_emptydrops_test`, `cellbender_fromraw_test`. Each is a copy of files under `data/doubletfinder/<object>/` (milestone M2; recipes and checks in [`docs/validation/doubletfinder_m2.md`](../../docs/validation/doubletfinder_m2.md)), made in the portable profile:

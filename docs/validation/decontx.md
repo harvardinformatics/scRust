@@ -1,6 +1,6 @@
 # decontX (Step 5)
 
-Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
+Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`, `"M34"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
 
 ## M33: reference data
 
@@ -108,3 +108,37 @@ The phases (read, decontX, writing, the object, each step of the chain) are in e
 - **`rowVars` is DelayedArray's**, and **no SIMD beyond SSE**: F1 and F7 updated.
 - **The saved objects' feature names** follow `CreateSeuratObject`'s replacement of `_` by `-`; `decontaminated/` keeps the input's feature lines, as the port will, and the checks against the saved objects apply Seurat's rule (F5).
 - **The UMAP's cost** (29–76% of decontX's time on tier P) is recorded under F-3.
+
+## M34: `rcompat`'s primitives (X0)
+
+M34 adds to `rcompat` what decontX's EM needs beyond what earlier steps ported (PLAN F3, F5):
+
+- `beta`: R's `rbeta`, Cheng's algorithms BB and BC, with the state `rbeta.c` keeps between calls;
+- `dirichlet`: MCMCprecision 0.4.2's `fit_dirichlet` (R), `dirichlet_fp` and `inv_digamma` (C++), including its `runif` restart;
+- `rcpp`: Rcpp's sugar `sum`, `max`, `colSums` and `rowSums` of doubles (a `double` sum from 0; `max` returns the first NaN);
+- base R's long-double `rowSums`, `colSums` and `colMeans` in `summary`.
+
+### Outcome
+
+X0 is exact on both checks:
+
+- **Against R's vectors** ([`x0_vectors.R`](../../validation/R/x0_vectors.R); `crates/rcompat/tests/x0_vectors.rs`; five fixtures, about 0.9 MB):
+  - 20 `rbeta` cases, with `.Random.seed` after each: BB and BC, shapes from 1e-300 to 1e6, `w` at `DBL_MAX`, the degenerate shapes and recycled shapes;
+  - `inv_digamma` on 24 cases; `dirichlet_fp` on 9, including the maximum-iterations warning;
+  - `fit_dirichlet` on 13 matrices of 1 to 3,000 rows and 1 to 4 columns: zeros shifted, the constant given, and three restarts, whose draws leave R's stream where R leaves it;
+  - the sums on 9 vectors.
+- **On R's own runs** (`crates/rcompat/tests/x0_decontx.rs`, M33's twelve instrumented runs):
+  - `rbeta(nC, 10, 10)`, from the stream `with_seed(12345)` sets, gives R's `theta` and leaves R's stream after it, on every run (267 to 79,409 cells);
+  - `fit_dirichlet(cbind(1 - contamination, contamination))` gives every recorded step (the constant, `logx.mean`, `x.mean`, `x.squares`, the start, `alpha`, `sum`) and the iteration's `delta` on all 1,268 EM iterations (1,656 fixed-point steps), with no restart.
+
+None of it uses BLAS, so it is exact on any machine.
+
+`cargo test --workspace` passes in debug and in release (393 tests, 5 ignored, no warnings; `validation/slurm/m34_cargo_tests.sbatch`, job 2286826, in `data/decontx/m34/cargo_tests/`).
+
+### Findings
+
+- **Rcpp's version.** The production env has Rcpp 1.1.2; decontX and MCMCprecision were compiled against 1.1.1 (their conda recipes). The sugar headers of the two versions differ only by 1.1.2's overflow checks on integer types (`tools/safe_math.h`, whose `safe_add` on doubles is `a + b`), so the vectors compiled against 1.1.2 stand for what decontX's binary does with doubles.
+- **NaN payloads in the sugar's sums.** The first workspace run failed in the debug build only: Rcpp's `sum` of `c(NaN, 1, NA, 2)` gave `NA`, where R gives `NaN`. Rust does not fix the operand order of `+`, and on x86 a sum of two NaNs keeps the first operand's payload. The compiled C++ is not consistent either: `Sum` keeps the running sum's NaN, while `detail::incr` in `rowSums` keeps the added value's (`NaN` then `NA` in a row gives `NA`). `rcompat::rcpp` now applies each rule explicitly, so both builds give R's bits. Only `sum` and `rowSums` have a vector with two NaNs; `colSums` uses `rowSums`' `incr`. decontX's sums never meet a NaN.
+- **The `rbeta` state.** The constants `rbeta.c` keeps between calls depend only on the shapes, so the draws do not depend on the earlier calls; the port keeps the state anyway, as R's process does.
+- **`fit_dirichlet` on decontX's input** takes few fixed-point steps (`abstol = 0.1`): 1,656 over the 1,268 calls. No contamination is exactly 0 or 1 on M33's runs, so the constant for zeros is never used (1,268 calls, none with a constant).
+

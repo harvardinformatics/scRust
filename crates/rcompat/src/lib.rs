@@ -51,6 +51,11 @@
 //!   an integer and a double key);
 //! - emptyDrops' deterministic stages (M29): [`summary::cumsum`] (`cumsum()` in long double, for
 //!   `barcodeRanks`' distances along the curve).
+//! - decontX's primitives (M34; X0 in `crates/rcompat/tests/x0_vectors.rs` and `x0_decontx.rs`, vectors from
+//!   `validation/R/x0_vectors.R`): [`beta`] (`rbeta`, Cheng's BB and BC, with the state R keeps between
+//!   calls), [`dirichlet`] (MCMCprecision's `fit_dirichlet`, `dirichlet_fp` and `inv_digamma`), [`rcpp`]
+//!   (Rcpp sugar's `double` `sum`, `max`, `colSums` and `rowSums`), and base R's long-double
+//!   [`summary::row_sums`], [`summary::col_sums`] and [`summary::col_means`].
 //!
 //! Indices are 0-based throughout (R's minus one). Functions that call the C math library ([`libm`])
 //! use the system glibc, as R does.
@@ -58,11 +63,13 @@
 pub mod approx;
 pub mod arith;
 pub mod bandwidth;
+pub mod beta;
 pub mod binom;
 pub mod boost;
 pub mod blas;
 pub mod cxx;
 pub mod density;
+pub mod dirichlet;
 pub mod dqrng;
 pub mod exponential;
 pub mod fft;
@@ -83,6 +90,7 @@ pub mod poisson;
 pub mod port;
 mod powl10;
 pub mod quantile;
+pub mod rcpp;
 pub mod rle;
 pub mod rng;
 pub mod sample;
