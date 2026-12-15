@@ -1,0 +1,303 @@
+{
+  "result": {
+    "inputs": {
+      "filtered_features": 2000,
+      "filtered_cells": 300,
+      "filtered_nnz": 64934,
+      "base_cells": 300,
+      "base_levels": ["0", "1", "2"],
+      "common": 300,
+      "common_is_filtered": true,
+      "base_barcodes_are_filtered": true,
+      "base_order_is_filtered": true,
+      "z_levels": ["0", "1", "2"],
+      "n_clusters": 3,
+      "raw_features": 2000,
+      "raw_barcodes": 20000,
+      "raw_rownames_are_filtered": true,
+      "background_barcodes_in_cells": 300
+    },
+    "n_cells": 300,
+    "n_features": 2000,
+    "K": 3,
+    "z_given": true,
+    "iteration": 66,
+    "delta": ["4.7340355054284364", "2.1470628076928895"],
+    "n_loglik": 7,
+    "loglik_last": "-1006563.5489034819",
+    "contamination_mean": "0.31693061201593975",
+    "background": {
+      "barcodes": 19700,
+      "total": "7215"
+    },
+    "decontxcounts": {
+      "class": "dgCMatrix",
+      "nnz": 64934,
+      "input_nnz": 64934,
+      "same_pattern_as_input": true,
+      "explicit_zeros": 0,
+      "field": "real",
+      "x_sha256": "1613d51d51d6e3672def869679bb111249a2e77e27a6ca0c952df98cc35026ae"
+    },
+    "rounded": {
+      "n_cells": 300,
+      "nnz": 57708,
+      "field": "integer",
+      "dropped": 0,
+      "probes": {
+        "n_halves": 0,
+        "round_is_ties_to_even": true,
+        "half_away_differs": 0
+      }
+    },
+    "dropped_barcodes": [],
+    "estimates_names": ["z", "phi", "eta", "delta", "theta", "contamination", "logLikelihood", "UMAP", "z", "iteration"],
+    "result_names": ["runParams", "estimates", "decontXcounts", "contamination", "z"],
+    "run_params": {
+      "maxIter": 500,
+      "delta": [10, 10],
+      "estimateDelta": true,
+      "convergence": 0.001,
+      "varGenes": 5000,
+      "dbscanEps": 1
+    },
+    "rng": {
+      "seed": 12345,
+      "before_sha256": "b082840818a686d8934883b7eafa8c0d49a7f4fb8f95714493b49df05ae1da02",
+      "after_sha256": "b082840818a686d8934883b7eafa8c0d49a7f4fb8f95714493b49df05ae1da02",
+      "after_is_set_seed": true
+    },
+    "printed": [],
+    "messages": [],
+    "warnings": [],
+    "decontx_elapsed_s": 5.8999999999999986,
+    "cluster": {
+      "level": "full",
+      "n_cells": 300,
+      "idents_equal_seurat_clusters": true,
+      "n_clusters": 3,
+      "cluster_sizes": [133, 125, 42],
+      "default_assay": "SCT",
+      "assays": {
+        "RNA": "Assay5",
+        "SCT": "SCTAssay"
+      },
+      "metadata_vst_attr_names": [],
+      "sct_n_features": 782,
+      "sct_nnz": 56279,
+      "sct_counts_integer": true,
+      "sct_counts_min": 1,
+      "sct_counts_explicit_zeros": 0,
+      "sct_data_is_log1p_counts": true,
+      "nCount_SCT_is_colSums": true,
+      "nFeature_SCT_is_nonzero": true,
+      "sct_counts_x_sha256": "271ab5510541cf7abae5ac54d1ae36099f751e3fab45c0534a5d8f3f1fc19bbe",
+      "sct_data_x_sha256": "e2fd01942475be10f3288ec500def6bff923e19cabfa43225c03d4151a20bbc3",
+      "scale_data_dim": [782, 300],
+      "scale_data_sha256": "bc435460765cd91c7dd700a2e28ca08a02012c68cf96399d7c5d2acd0deb6dc5",
+      "n_variable_features": 782,
+      "scale_data_rows_are_variable_features": true,
+      "scale_data_rows_in_variable_feature_order": false,
+      "sct_models": 1,
+      "model_feature_rows_are_sct_features": true,
+      "model_cell_rows_are_cells": true,
+      "optimizer": {
+        "nodes": 300,
+        "edges": 17256,
+        "max_modularity": "0.4728",
+        "communities": 3,
+        "singletons": 0,
+        "final_clusters": 3
+      },
+      "rng_after": {
+        "SCTransform": "6fd1c4c8188e63e0021a0394257f98a380f221a09f7b10cbfaa5506bef06c840",
+        "RunPCA": "0c5213d52746839740a78868e6bc8624080e7701c076c3fb81b7617eb2bbdfa9",
+        "RunUMAP": "aa99171186dcbc77f7bb48e635ae53f80a51f648e05b228c589c27e07bd3618c",
+        "FindNeighbors": "aa99171186dcbc77f7bb48e635ae53f80a51f648e05b228c589c27e07bd3618c",
+        "FindClusters": "aa99171186dcbc77f7bb48e635ae53f80a51f648e05b228c589c27e07bd3618c",
+        "add_silhouette_to_metadata": "aa99171186dcbc77f7bb48e635ae53f80a51f648e05b228c589c27e07bd3618c"
+      },
+      "printed": ["Modularity Optimizer version 1.3.0 by Ludo Waltman and Nees Jan van Eck", "", "Number of nodes: 300", "Number of edges: 17256", "", "Running Louvain algorithm...", "Maximum modularity in 10 random starts: 0.4728", "Number of communities: 3", "Elapsed time: 0 seconds"],
+      "messages": []
+    }
+  },
+  "run": {
+    "kind": "validation/R/reference_decontx.R",
+    "run": "tenx_test",
+    "filtered": "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocessing/scRNAseq-preprocessing/testdata/filtered_feature_bc_matrix",
+    "raw": "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocessing/scRNAseq-preprocessing/testdata/raw_feature_bc_matrix",
+    "base": "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocessing/scRNAseq-preprocessing/tests/reference_outputs/testdata/results/seurat_filtered/filtered_seurat_tenx_test.rds",
+    "outdir": "data/decontx/tenx_test/runs/direct-portable-c1.partial.2204354",
+    "start_time": "2026-12-13T12:00:01-0500",
+    "slurm_job_id": "2204354",
+    "profile": "portable",
+    "fingerprint": {
+      "scrust_version": "0.1.0",
+      "host": "holy8a32607.rc.fas.harvard.edu",
+      "kernel": "4.18.0-553.155.1.el8_10.x86_64",
+      "cpu_model": "Intel(R) Xeon(R) Platinum 8480CL",
+      "cpu_flags": ["avx2", "fma", "avx512f", "avx512bw", "avx512_bf16", "amx_tile"],
+      "glibc": "2.28",
+      "openblas_corename": "Haswell",
+      "openblas_config": "OpenBLAS 0.3.34 DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=128",
+      "openblas_num_threads": 1,
+      "openblas_library": "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRust/.envs/rust-dev/lib/libopenblasp-r0.3.34.so",
+      "OPENBLAS_CORETYPE": "Haswell",
+      "OPENBLAS_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": null,
+      "SLURM_JOB_ID": "2204354",
+      "SLURM_JOB_PARTITION": "sapphire",
+      "SLURMD_NODENAME": "holy8a32607",
+      "SLURM_CPUS_PER_TASK": "1",
+      "R": "R version 4.5.3 (2026-03-11)",
+      "platform": "x86_64-conda-linux-gnu",
+      "packages": {
+        "decontX": {
+          "version": "1.8.0"
+        },
+        "MCMCprecision": {
+          "version": "0.4.2"
+        },
+        "withr": {
+          "version": "3.0.3"
+        },
+        "plyr": {
+          "version": "1.8.9"
+        },
+        "scater": {
+          "version": "1.38.1"
+        },
+        "scuttle": {
+          "version": "1.20.0"
+        },
+        "uwot": {
+          "version": "0.2.5"
+        },
+        "irlba": {
+          "version": "2.4.1"
+        },
+        "RcppAnnoy": {
+          "version": "0.0.23"
+        },
+        "FNN": {
+          "version": "1.1.4.1"
+        },
+        "RSpectra": {
+          "version": "0.16-2"
+        },
+        "dbscan": {
+          "version": "1.2.7"
+        },
+        "DelayedArray": {
+          "version": "0.36.1"
+        },
+        "DelayedMatrixStats": {
+          "version": "1.32.0"
+        },
+        "MatrixGenerics": {
+          "version": "1.22.0"
+        },
+        "SingleCellExperiment": {
+          "version": "1.32.0"
+        },
+        "Matrix": {
+          "version": "1.7-6"
+        },
+        "Rcpp": {
+          "version": "1.1.2"
+        },
+        "RcppEigen": {
+          "version": "0.3.4.0.2"
+        },
+        "Seurat": {
+          "version": "5.5.1"
+        },
+        "SeuratObject": {
+          "version": "5.4.0"
+        },
+        "sctransform": {
+          "version": "0.4.3"
+        },
+        "glmGamPoi": {
+          "version": "1.22.0"
+        },
+        "bluster": {
+          "version": "1.20.0"
+        },
+        "BiocNeighbors": {
+          "version": "2.4.0"
+        },
+        "assorthead": {
+          "version": "1.4.0"
+        },
+        "future": {
+          "version": "1.82.0"
+        },
+        "future.apply": {
+          "version": "1.21.0"
+        }
+      },
+      "blas_library": "/n/holylfs05/LABS/informatics/Users/afreedman/smk-conda-envs/d3ca7f730a70e6f748bb65a12a5ed3f9_/lib/libopenblasp-r0.3.34.so",
+      "lapack_library": "/n/holylfs05/LABS/informatics/Users/afreedman/smk-conda-envs/d3ca7f730a70e6f748bb65a12a5ed3f9_/lib/libopenblasp-r0.3.34.so",
+      "lapack_version": "3.12.0",
+      "blas_md5": "d77a762c672e6e8c39a458506f73cfd1",
+      "rng_kind": ["Mersenne-Twister", "Inversion", "Rejection"],
+      "locale": "LC_CTYPE=en_US.UTF-8;LC_NUMERIC=C;LC_TIME=en_US.UTF-8;LC_COLLATE=en_US.UTF-8;LC_MONETARY=en_US.UTF-8;LC_MESSAGES=en_US.UTF-8;LC_PAPER=en_US.UTF-8;LC_NAME=C;LC_ADDRESS=C;LC_TELEPHONE=C;LC_MEASUREMENT=en_US.UTF-8;LC_IDENTIFICATION=C",
+      "sizeof_longdouble": 16
+    },
+    "z": "given",
+    "phases": {
+      "read": {
+        "elapsed_s": 4.7079999999999984,
+        "peak_rss_kib": 910868,
+        "rss_kib": 908544
+      },
+      "decontX": {
+        "elapsed_s": 10.620000000000005,
+        "peak_rss_kib": 1076628,
+        "rss_kib": 1032412
+      },
+      "write_results": {
+        "elapsed_s": 11.416000000000004,
+        "peak_rss_kib": 1076628,
+        "rss_kib": 1046316
+      },
+      "object": {
+        "elapsed_s": 13.236000000000004,
+        "peak_rss_kib": 1076628,
+        "rss_kib": 1060220
+      },
+      "SCTransform": {
+        "elapsed_s": 15.917000000000002,
+        "peak_rss_kib": 1183784,
+        "rss_kib": 1183784
+      },
+      "RunPCA": {
+        "elapsed_s": 16.188000000000002,
+        "peak_rss_kib": 1213456,
+        "rss_kib": 1213456
+      },
+      "RunUMAP": {
+        "elapsed_s": 20.137,
+        "peak_rss_kib": 1213672,
+        "rss_kib": 1213612
+      },
+      "FindNeighbors": {
+        "elapsed_s": 20.506999999999998,
+        "peak_rss_kib": 1213672,
+        "rss_kib": 1213620
+      },
+      "FindClusters": {
+        "elapsed_s": 20.569000000000003,
+        "peak_rss_kib": 1213716,
+        "rss_kib": 1213716
+      },
+      "cluster": {
+        "elapsed_s": 21.518000000000001,
+        "peak_rss_kib": 1213964,
+        "rss_kib": 1213964
+      }
+    },
+    "peak_rss_kib": 1213964
+  }
+}

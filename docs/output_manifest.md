@@ -1,8 +1,8 @@
 # The output manifest (`summary.json`'s `files` section)
 
-Every scrust command that writes `summary.json` (`scrust sctransform`, `pca`, `neighbors`, `cluster`, `doubletfinder`, `scdblfinder`, `emptydrops`) lists there every file of its output directory: what the file is (its **role**), the **scale** of its values, its format and shape, where its row and column identifiers are, its size and SHA-256, and how the output was made (its **provenance**). This document is the schema's specification (docs/PLAN.md C3f; milestone M13). The loaders (C3g, milestone M14) are written against it: they find each file by its role, and put a matrix only into a slot meant for its scale.
+Every scrust command that writes `summary.json` (`scrust sctransform`, `pca`, `neighbors`, `cluster`, `doubletfinder`, `scdblfinder`, `emptydrops`, `decontx`) lists there every file of its output directory: what the file is (its **role**), the **scale** of its values, its format and shape, where its row and column identifiers are, its size and SHA-256, and how the output was made (its **provenance**). This document is the schema's specification (docs/PLAN.md C3f; milestone M13). The loaders (C3g, milestone M14) are written against it: they find each file by its role, and put a matrix only into a slot meant for its scale.
 
-The schema is **`scrust-files`, version 1**. A reader checks both and refuses other versions; a later version that changes the meaning of a field changes the version number. Fields and roles may be added within a version (M15 added the role `nested_output`; M30 `droplet_table` and `ambient_profile`; M31 `rna_logcounts` and `cell_annotations`, with the scale `log_normalized_counts`); a reader ignores the fields it does not know and the roles it does not use.
+The schema is **`scrust-files`, version 1**. A reader checks both and refuses other versions; a later version that changes the meaning of a field changes the version number. Fields and roles may be added within a version (M15 added the role `nested_output`; M30 `droplet_table` and `ambient_profile`; M31 `rna_logcounts` and `cell_annotations`, with the scale `log_normalized_counts`; M35 `decontx_contamination`, `decontx_phi`, `decontx_eta`, `decontx_loglik` and the unrounded decontaminated counts' three roles, `decontaminated_unrounded`, `decontaminated_unrounded_cells` and `decontaminated_unrounded_features`); a reader ignores the fields it does not know and the roles it does not use.
 
 The implementation is `crates/scio/src/manifest.rs`; `scrust validate manifest --dir <output dir>` checks a directory against its manifest. For users, the guide in [docs/guide/](guide/README.md) lists each command's files and columns and how to read them (milestone M14b).
 
@@ -139,9 +139,11 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 |---|---|---|---|
 | `summary` | `summary.json` (all) | json | |
 | `readme` | `README.txt` (`cluster --export`, `sctransform --corrected-counts`) | text | |
-| `raw_counts` | `counts/matrix.mtx(.gz)` (`cluster --export`: the input, copied byte for byte); `singlets/matrix.mtx.gz` (`doubletfinder`, `scdblfinder`); `cells/matrix.mtx.gz` (`emptydrops`, M30: the called cells) | matrix_market, `raw_counts` | features (the features file, column 2); cells (the barcodes file) |
-| `raw_counts_cells` | `counts/barcodes.tsv(.gz)`, `singlets/barcodes.tsv.gz`, `cells/barcodes.tsv.gz` | tsv without header | |
-| `raw_counts_features` | `counts/features.tsv(.gz)`, `singlets/features.tsv.gz`, `cells/features.tsv.gz`: id, name, type | tsv without header | |
+| `raw_counts` | `counts/matrix.mtx(.gz)` (`cluster --export`: the input, copied byte for byte); `singlets/matrix.mtx.gz` (`doubletfinder`, `scdblfinder`); `cells/matrix.mtx.gz` (`emptydrops`, M30: the called cells); `decontaminated/matrix.mtx.gz` (`decontx`, M35: the workflow's rounded decontaminated counts, integers) | matrix_market, `raw_counts` | features (the features file, column 2); cells (the barcodes file) |
+| `raw_counts_cells` | `counts/barcodes.tsv(.gz)`, `singlets/barcodes.tsv.gz`, `cells/barcodes.tsv.gz`, `decontaminated/barcodes.tsv.gz` | tsv without header | |
+| `raw_counts_features` | `counts/features.tsv(.gz)`, `singlets/features.tsv.gz`, `cells/features.tsv.gz`, `decontaminated/features.tsv.gz`: id, name, type | tsv without header | |
+| `decontaminated_unrounded` | `decontaminated_unrounded/matrix.mtx.gz` (`decontx`, M35; docs/PLAN.md F3, decision F-2): decontX's `decontXcounts`, unrounded: every cell, the input's stored entries times their native probability. Decontaminated counts on the raw count scale, not integers (MTX field `real`) | matrix_market, `raw_counts` | features (the features file, column 2); cells (the barcodes file) |
+| `decontaminated_unrounded_cells`, `decontaminated_unrounded_features` | `decontaminated_unrounded/barcodes.tsv.gz`, `features.tsv.gz` (id, name, type) | tsv without header | |
 | `rna_cell_metadata` | `cell_metadata.tsv` (`sctransform`, `pca`, `neighbors`): barcode, nCount_RNA, nFeature_RNA, and percent.mt when asked for (M15b: `--percent-mt`, `--mt-genes`, `--vars-to-regress percent.mt`; its shape then has 4 columns) | tsv | cells (`barcode`) |
 | `cell_metadata` | `metadata.tsv` (`cluster`): barcode, nCount_RNA, nFeature_RNA, percent.mt (when asked for, M15b), nCount_SCT and nFeature_SCT (with `--export`), each `res.` column, seurat_clusters, silhouette_width, silhouette_other, neighborhood_purity, purity_maximum, then sizeFactor (with `--log-norm-counts`, M31) and `--metadata`'s columns | tsv | cells (`barcode`) |
 | `cluster_labels` | `seurat_clusters.tsv`: barcode, seurat_clusters | tsv | cells (`barcode`) |
@@ -174,6 +176,9 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `messages` | `messages.tsv` (`scdblfinder`): the call's messages and warnings, in order: `message` or `warning`, a tab, the text | tsv without header | |
 | `droplet_table` | `emptydrops.tsv.gz` (`emptydrops`, M30): emptyDrops' `DataFrame`, one row per barcode in input order: barcode, Total, LogProb, PValue, Limited, FDR (`NA` for the barcodes not tested) | tsv (gzipped) | cells (`barcode`): every barcode of the raw matrix |
 | `cell_annotations` | `cells_metadata.tsv` (`emptydrops --cluster-export`, M31): barcode, nCount_originalexp, nFeature_originalexp, Sample (with `--sample`), Barcode: the saved object's metadata columns besides the clustering's, given to the clustering as `--metadata` | tsv | cells (`barcode`) |
+| `decontx_contamination` | `contamination.tsv` (`decontx`, M35): one row per cell: barcode, contamination, decontX_clusters (the labels renumbered 1..K), theta, dropped (`TRUE` when the rounding left the cell with no counts) | tsv | cells (`barcode`) |
+| `decontx_phi`, `decontx_eta` | `phi.tsv.gz`, `eta.tsv.gz` (`decontx`, M35): genes x K, id, symbol, then one column per cluster | tsv (gzipped) | |
+| `decontx_loglik` | `loglik.txt` (`decontx`, M35): the log-likelihoods decontX records, one per line | text | |
 | `ambient_profile` | `ambient.tsv` (`emptydrops`, M30): the ambient proportions, one row per kept gene: index (its row in the input, 1-based), id, symbol, name (`make.unique` of the symbols), proportion | tsv | features (`name`) |
 | `doublet_sweep_stats`, `doublet_bcmvn` | `sweep_stats.tsv`, `bcmvn.tsv` (`doubletfinder`) | tsv | |
 | `stage_dump`, `stage_index`, `stage_scalars`, `start_partitions` | `stages/` (`--dump-stages`, `--keep-stages`): the instrumented R runs' layout, for validation | npy, tsv, json | |
@@ -185,10 +190,10 @@ In `scrust cluster`'s output these files sit under `sct/`, `pca/` and `neighbors
 
 They keep normalised data from being taken for raw counts (C3f):
 
-1. A file named as a 10x reader looks for (`matrix.mtx`, `barcodes.tsv`, `features.tsv`, `genes.tsv`, gzipped or not) has role `raw_counts`, `raw_counts_cells` or `raw_counts_features`.
+1. A file named as a 10x reader looks for (`matrix.mtx`, `barcodes.tsv`, `features.tsv`, `genes.tsv`, gzipped or not) has role `raw_counts`, `raw_counts_cells` or `raw_counts_features`, or (M35) one of the unrounded decontaminated counts' roles, `decontaminated_unrounded`, `decontaminated_unrounded_cells` or `decontaminated_unrounded_features`: counts on the raw count scale too, under roles a loader looking for `raw_counts` never takes (decision F-2, docs/PLAN.md F3).
 2. A directory holding such a file holds nothing else: no directory holding normalised data has a 10x name, and `scrust cluster --export`'s only 10x directory is `counts/`.
 3. No other file's name ends in `matrix.mtx` or `matrix.mtx.gz` (scanpy's `read_10x_mtx(path, prefix=p)` reads `<p>matrix.mtx.gz`).
-4. A file with role `raw_counts` has scale `raw_counts`.
+4. A file with role `raw_counts` or `decontaminated_unrounded` has scale `raw_counts`.
 
 So Seurat's `Read10X` and scanpy's `read_10x_mtx`, with or without `prefix=`, fail on `sct/` and on an export's top directory, and read `counts/` (checked by `validation/R/guard_read10x.R` and `validation/python/guard_read10x.py`, M13).
 

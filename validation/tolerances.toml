@@ -1635,3 +1635,33 @@ max_abs_diff = { tenx_amellifera = 17.24105286466094, tenx_ghirsutum2 = 6.608452
 criterion = "exact"
 runs = 12
 fit_dirichlet_calls = 1268
+
+# X1-X3 (F5; milestone M35): the decontx crate against M33's twelve instrumented runs (tiers T and P; the eight
+# with z given, and the four z = NULL runs with R's own labels, whose EM is the same code;
+# crates/decontx/tests/x123_decontx.rs, validation/slurm/m35_x123.sbatch), every value bit for bit:
+#   X1: the background profile (eta_tilda), the renumbered labels, theta from rbeta and .Random.seed after it,
+#     decontXInitialize's phi and eta, the first log-likelihood (llRound);
+#   X2: teacher-forced, decontXEM from R's phi, theta and delta of iterations 0 to 2 gives R's next ones; end to
+#     end, every iteration's theta, contamination, delta, divergence and phi (its SHA-256), the last phi, the number
+#     of iterations (1,268 in all, 32 to 187 per run), every log-likelihood, and R's stream untouched by the EM;
+#   X3: decontXcounts (the SHA-256 of its values) and the files contamination.tsv (columns 1-5), phi.tsv.gz,
+#     eta.tsv.gz, loglik.txt, decontaminated_unrounded/ and decontaminated/ (barcodes, features, banner, every
+#     entry) against the instrumented run's and both profiles' direct runs: 36 comparisons.
+# No BLAS: exact on any machine.
+[decontx.X1_X3]
+criterion = "exact"
+runs = 12
+em_iterations = 1268
+file_comparisons = 36
+
+# The command (scrust decontx, M35) on tiers T and P (8 runs with the base objects' labels; validation/slurm/
+# m35_tiers.sbatch, job 2603220): scrust validate decontx against M33's direct runs in both profiles (every file as
+# above, and summary.json's result field by field) and decontaminated/ against the saved objects' RNA counts (the
+# barcodes, Seurat's row names, every entry: 194,060,237 values compared); identical at --threads 8 and 1; each
+# output's manifest checks. In cargo test, tier T from committed fixtures (crates/scrust/tests/m35.rs), with the
+# in-memory route byte-identical to the command's.
+[decontx.M35_tiers]
+criterion = "identical"
+runs = 8
+saved_values = 194060237
+threads = [1, 8]
