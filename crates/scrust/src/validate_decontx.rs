@@ -99,6 +99,12 @@ pub fn compare(reference: &Path, candidate: &Path) -> Result<Report, String> {
             fields.push((format!("{o}.{k}"), rr.get(o).and_then(|m| m.get(k)), cr.get(o).and_then(|m| m.get(k))));
         }
     }
+    // without a background (decontX's default, no --raw) both record none
+    let no_background = matches!(rr.get("background"), Some(Json::Null)) && matches!(cr.get("background"), Some(Json::Null));
+    if no_background {
+        fields.retain(|(k, _, _)| !k.starts_with("background."));
+        checks.push(check("result", "background", Status::Identical, 1, 0, "none on both sides (no --raw)"));
+    }
     for (k, a, b) in fields {
         match (a, b) {
             (Some(a), Some(b)) => {

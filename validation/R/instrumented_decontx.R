@@ -5,7 +5,9 @@
 # wrapper draws from or sets R's stream. Run it only through validation/slurm/m33_decontx.sbatch.
 #
 #   Rscript validation/R/instrumented_decontx.R --run <id> --filtered <10x dir> --raw <10x raw dir> \
-#     --base <base .rds> --out <dir> [--z given|own]
+#     --base <base .rds> --out <dir> [--z given|own] [--background raw|none]
+#
+# --background none passes background = NULL (M35): decontXEM then estimates eta, which x2_eta_* record.
 #
 # Outputs: decontX's results as reference_decontx.R writes them (no cluster/), and stages/:
 #   x1_background.json            .checkBackground: the background's barcodes before and after, its total
@@ -21,6 +23,7 @@
 #   x2_divergence.npy             max(abs(theta.previous - theta)) per iteration, as the loop computes it
 #   x2_phi_<k>.npy                phi after iterations 1, 2, 3 and the last (G x K)
 #   x2_phi_sha256.txt             sha256 of every iteration's phi (its doubles, little-endian, column-major)
+#   x2_eta_<k>.npy, x2_eta_sha256.txt  the same for eta (M35; with --background raw, eta is the background's)
 #   x2_fit_dirichlet.tsv          per call of fit_dirichlet: const, logx_mean, x_mean, x_squares, the start
 #                                 (pmax(.01, alpha0)), dirichlet_fp's alpha, sum (doubles %.17g)
 #   x2_loglik.tsv                 every decontXLogLik call: call index, value (%.17g; the first is llRound)
@@ -48,8 +51,9 @@ source(file.path(here, "lib", "doubletfinder.R"))  # df_args
 source(file.path(here, "lib", "clustering.R"))
 source(file.path(here, "lib", "decontx.R"))
 
-args <- df_args(list(run = NULL, filtered = NULL, raw = NULL, base = NULL, out = NULL, z = "given"))
-stopifnot(args$z %in% c("given", "own"))
+args <- df_args(list(run = NULL, filtered = NULL, raw = NULL, base = NULL, out = NULL, z = "given",
+                     background = "raw"))
+stopifnot(args$z %in% c("given", "own"), args$background %in% c("raw", "none"))
 sdir <- file.path(args$out, "stages")
 dir.create(sdir, recursive = TRUE, showWarnings = FALSE)
 dx_setup()
@@ -118,8 +122,10 @@ wrap("decontX", "decontXLogLik", function(f) function(counts, theta, eta, phi, z
   ll <<- c(ll, fmt17(r))
   r
 })
-em <- list(theta = list(), contamination = list(), delta = list(), divergence = numeric(), phi_sha = character())
+em <- list(theta = list(), contamination = list(), delta = list(), divergence = numeric(), phi_sha = character(),
+           eta_sha = character())
 last_phi <- NULL
+last_eta <- NULL
 wrap("decontX", "decontXEM", function(f) function(counts, counts_colsums, theta, estimate_eta, eta, phi, z,
                                                   estimate_delta, delta, pseudocount) {
   r <- f(counts = counts, counts_colsums = counts_colsums, theta = theta, estimate_eta = estimate_eta, eta = eta,
@@ -130,8 +136,11 @@ wrap("decontX", "decontXEM", function(f) function(counts, counts_colsums, theta,
   em$delta[[k]] <<- r$delta
   em$divergence[k] <<- max(abs(theta - r$theta))
   em$phi_sha[k] <<- raw_sha256(r$phi)
+  em$eta_sha[k] <<- raw_sha256(r$eta)
   if (k <= 3) npy_write(st(sprintf("x2_phi_%d.npy", k)), r$phi)
+  if (k <= 3) npy_write(st(sprintf("x2_eta_%d.npy", k)), r$eta)
   last_phi <<- r$phi
+  last_eta <<- r$eta
   if (k == 1) log_call("decontXEM", estimate_eta = estimate_eta, estimate_delta = estimate_delta,
                        z_class = class(z)[1], colsums_class = class(counts_colsums)[1])
   r
@@ -248,7 +257,7 @@ wrap("dbscan", "dbscan", function(f) function(x, eps, ...) {
 
 # The call -----------------------------------------------------------------------------------------
 inp <- dx_inputs(args$filtered, args$raw, args$base)
-call <- dx_call(inp, own = identical(args$z, "own"))
+call <- dx_call(inp, own = identical(args$z, "own"), background = identical(args$background, "raw"))
 res <- dx_write_results(call, inp, args$out, software)
 
 n_it <- length(em$divergence)
@@ -259,6 +268,8 @@ if (n_it > 0) {
   npy_write(st("x2_divergence.npy"), em$divergence)
   npy_write(st(sprintf("x2_phi_%d.npy", n_it)), last_phi)
   writeLines(em$phi_sha, st("x2_phi_sha256.txt"))
+  npy_write(st(sprintf("x2_eta_%d.npy", n_it)), last_eta)
+  writeLines(em$eta_sha, st("x2_eta_sha256.txt"))
 }
 if (length(fd)) {
   m <- do.call(rbind, fd)
@@ -297,7 +308,7 @@ checks <- list(
     identical(unname(scale(t(npy_read(st("u6_sgd.npy"))), center = TRUE, scale = FALSE)[, 1:2]),
               unname(est$UMAP[, 1:2])))
 res$checks <- checks
-json_write(list(result = res, run = c(info, list(z = args$z, elapsed_s = proc.time()[["elapsed"]] - t0,
+json_write(list(result = res, run = c(info, list(z = args$z, background = args$background, elapsed_s = proc.time()[["elapsed"]] - t0,
                                                  peak_rss_kib = peak_rss_kib()))),
            file.path(args$out, "summary.json"))
 cat(sprintf("done: %d iterations (margin %s), %d fit_dirichlet calls, %d loglik calls, peak RSS %s KiB, %.0f s\n",

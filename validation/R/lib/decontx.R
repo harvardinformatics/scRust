@@ -90,16 +90,21 @@ dx_inputs <- function(filtered, raw, base) {
 
 # The call as the workflow makes it. `own = TRUE` passes z = NULL (decontX's own clustering; M38's references).
 # Records R's stream before and after: with_seed restores it, so after the call it must be set.seed(12345)'s.
-dx_call <- function(inp, own = FALSE) {
+#
+# `background = FALSE` passes background = NULL, decontX's own default (M35): decontX then estimates eta from the
+# other clusters (estimate_eta = TRUE). The workflow always passes the raw matrix; these runs are references of the
+# original tool alone, for scrust decontx without --raw.
+dx_call <- function(inp, own = FALSE, background = TRUE) {
   z_use <- if (own) NULL else inp$z_use
+  bg <- if (background) inp$background else NULL
   set.seed(WORKFLOW_SEED)
   before <- rng_state()
   t0 <- proc.time()[["elapsed"]]
-  cap <- dx_capture(decontX(x = inp$decon_counts, z = z_use, background = inp$background, seed = WORKFLOW_SEED,
+  cap <- dx_capture(decontX(x = inp$decon_counts, z = z_use, background = bg, seed = WORKFLOW_SEED,
                             verbose = FALSE))
   elapsed <- proc.time()[["elapsed"]] - t0
   after <- rng_state()
-  list(res = cap$value, z_given = !is.null(z_use), elapsed_s = elapsed, printed = cap$printed,
+  list(res = cap$value, z_given = !is.null(z_use), background = background, elapsed_s = elapsed, printed = cap$printed,
        messages = cap$messages, warnings = cap$warnings,
        rng = list(seed = WORKFLOW_SEED, before_sha256 = digest::digest(paste(before, collapse = ","), algo = "sha256",
                                                                        serialize = FALSE),
@@ -177,8 +182,10 @@ dx_write_results <- function(call, inp, outdir, software) {
     iteration = est$iteration, delta = I(fmt17(est$delta)), n_loglik = length(est$logLikelihood),
     loglik_last = fmt17(tail(est$logLikelihood, 1)),
     contamination_mean = fmt17(mean(res$contamination)),
-    background = list(barcodes = ncol(inp$background) - inp$facts$background_barcodes_in_cells,
-                      total = fmt17(sum(Matrix::colSums(inp$background)[!(colnames(inp$background) %in% cells)]))),
+    background = if (isTRUE(call$background))
+      list(barcodes = ncol(inp$background) - inp$facts$background_barcodes_in_cells,
+           total = fmt17(sum(Matrix::colSums(inp$background)[!(colnames(inp$background) %in% cells)])))
+    else NULL,
     decontxcounts = list(class = class(dc)[1], nnz = length(dc@x), input_nnz = length(x@x),
                          same_pattern_as_input = identical(dc@i, x@i) && identical(dc@p, x@p),
                          explicit_zeros = sum(dc@x == 0), field = unrounded_field,

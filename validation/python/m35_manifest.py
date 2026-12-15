@@ -4,7 +4,8 @@ from the files on disk. From the repository's top directory:
   PYTHONNOUSERSITE=1 .envs/loaders-py/bin/python -I validation/python/m35_manifest.py > section.toml
 
 and put the section at the end of the manifest (replacing an earlier M35 section). Lists, with milestone = "M35":
-the tier-T fixtures (tests/fixtures/decontx/), the command's runs on tiers T and P with their validation reports
+the tier-T fixtures (tests/fixtures/decontx/), the R runs without a background (data/decontx/<run>/runs/
+{direct,instrumented}-nobg-portable-c1/, validation/slurm/m33_decontx.sbatch), the command's runs on tiers T and P with their validation reports
 (data/decontx/m35/tiers/, validation/slurm/m35_tiers.sbatch), the cargo tests' outputs (data/decontx/m35/cargo_tests/)
 and the sbatch logs (data/decontx/logs/m35/: the tiers, X1-X3 on the twelve instrumented runs, the cargo tests).
 The reference data they compare against are M33's, already in the manifest.
@@ -41,6 +42,14 @@ def main():
     for f in sorted(glob.glob("tests/fixtures/decontx/*/reference/*")):
         out.append(entry(f, "fixture", "copy of data/decontx/<run>/runs/direct-portable-c1/ (validation/R/reference_decontx.R)",
                          note="R's direct run of the workflow's call on tier T, the reference of crates/scrust/tests/m35.rs"))
+    for f in sorted(glob.glob("tests/fixtures/decontx/*/reference_nobg/*")):
+        out.append(entry(f, "fixture", "copy of data/decontx/<run>/runs/direct-nobg-portable-c1/ (validation/R/reference_decontx.R --background none)",
+                         note="R's run with background = NULL on tier T, the reference of crates/scrust/tests/m35.rs without --raw"))
+    for f in sorted(p for p in glob.glob("data/decontx/*/runs/*-nobg-portable-c1/**", recursive=True) if os.path.isfile(p)):
+        mode = "instrumented-nobg" if "/instrumented-nobg-" in f else "direct-nobg"
+        out.append(entry(f, "reference", f"validation/slurm/m33_decontx.sbatch portable {mode} (new R runs approved by the user on 2026-12-15)",
+                         note="decontX 1.8.0 with z given and background = NULL (decontX's default), portable profile, one CPU; "
+                              "the R env is the workflow's; the node is in the run's summary.json"))
     for f in sorted(glob.glob("tests/fixtures/decontx/tenx_test/filtered/*")):
         out.append(entry(f, "fixture", "copy of the workflow's testdata/filtered_feature_bc_matrix/ (pipeline checkout, read-only)",
                          note="tenx_test's cells, the --counts of crates/scrust/tests/m35.rs"))
