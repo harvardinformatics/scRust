@@ -435,6 +435,22 @@ decontXEM and .decontXoneBatch use them:
   (inst/include/Rcpp/sugar/functions/sum.h, max.h, rowSums.h), in
   crates/rcompat/src/rcpp.rs.
 
+decontX's decontamination (milestone M35) ports, statement by statement:
+
+- decontX 1.8.0 (Shiyi Yang, Yuan Yin, Joshua Campbell and contributors;
+  MIT): the C++ decontXInitialize, decontXEM, decontXLogLik and
+  calculateNativeMatrix (src/DecontX.cpp), in crates/decontx/src/em.rs; and
+  .checkBackground, .processCellLabels, .decontXoneBatch's start, EM loop and
+  background profile, and .decontX's assembly of the result (R/decon.R), in
+  crates/decontx/src/run.rs.
+- Matrix 1.7-6 (GPL (>= 2)): rowSums and colSums of a dgCMatrix
+  (Csparse_rowsum and Csparse_colsum in src/sparse.c), in
+  crates/decontx/src/em.rs.
+- The workflow's decontx.R (scRNAseq-preprocessing, workflow/scripts/, at
+  eafeafe): the cells as the base object's barcodes among the filtered
+  matrix's, drop0(round()) and the cells left with no counts, in
+  crates/decontx/src/run.rs and crates/scrust/src/cmd_decontx.rs.
+
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with

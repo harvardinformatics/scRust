@@ -15,6 +15,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "decontx"
+version = "0.1.0"
+dependencies = [
+ "rcompat",
+ "scio",
+]
+
+[[package]]
 name = "doubletfinder"
 version = "0.1.0"
 dependencies = [
@@ -91,6 +99,7 @@ name = "scrust"
 version = "0.1.0"
 dependencies = [
  "cluster",
+ "decontx",
  "doubletfinder",
  "emptydrops",
  "knn",

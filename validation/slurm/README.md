@@ -219,3 +219,11 @@ Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M34).
 
 - [`m34_vectors.sbatch`](m34_vectors.sbatch): [`../R/x0_vectors.R`](../R/x0_vectors.R) on a compute node (it compiles Rcpp's sugar with `Rcpp::cppFunction`), into `tests/fixtures/rcompat/x0_*.tsv`; the build directory and the log in `data/decontx/x0/`.
 - [`m34_cargo_tests.sbatch`](m34_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M31's, into `data/decontx/m34/cargo_tests/<job id>/` (each test's outcome in `results.tsv`). Its X0 test on R's runs (`crates/rcompat/tests/x0_decontx.rs`) reads M33's instrumented runs under `data/decontx/`.
+
+## decontX's EM, the command and the library entry point (M35)
+
+Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M35).
+
+- [`m35_x123.sbatch`](m35_x123.sbatch): X1-X3 (`crates/decontx/tests/x123_decontx.rs`) on all twelve of M33's instrumented runs, tiers T and P (`SCRUST_X123_RUNS=all`; `cargo test` alone checks tier T's four), in release; the log in `data/decontx/logs/m35/`.
+- [`m35_tiers.sbatch`](m35_tiers.sbatch): `scrust decontx` on tiers T and P (eight runs) with the base objects' labels, at 8 and at 1 thread, validated against M33's direct runs in both profiles and against the saved objects' RNA counts, with each output's manifest; into `data/decontx/m35/tiers/<job id>/` (`tiers.tsv`: one row per run).
+- [`m35_cargo_tests.sbatch`](m35_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M34's, into `data/decontx/m35/cargo_tests/<job id>/`.

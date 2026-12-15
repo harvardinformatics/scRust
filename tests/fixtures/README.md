@@ -47,6 +47,16 @@ Tier T of `scrust emptydrops` (milestone M30; [`docs/validation/emptydrops.md`](
 
 `crates/scrust/tests/m30.rs` runs the command on `input/` and checks the files byte for byte, the cells at both cuts, `cells/`, the summary's numbers and the digests of `.Random.seed`, the in-memory route and `--threads`. emptyDrops uses no BLAS, so these hold under any kernel.
 
+## decontx/
+
+Tier T of `scrust decontx` (milestone M35; [`docs/validation/decontx.md`](../../docs/validation/decontx.md#m35-the-em-the-command-and-the-library-entry-point)), one directory per run of the workflow's test data, `tenx_test/` and `emptydrops_test/`:
+
+- `labels.tsv`: the base object's clusters (barcode, cluster), copied from M33's export (`data/decontx/<run>/export/base/labels.tsv`);
+- `reference/`: R's direct run of the workflow's call (`validation/R/reference_decontx.R`, the portable profile; copies of `data/decontx/<run>/runs/direct-portable-c1/`): `contamination.tsv`, `phi.tsv.gz`, `eta.tsv.gz`, `loglik.txt` and `summary.json` (its `result` section holds the SHA-256 of `decontXcounts`' values, which stands for R's `decontaminated_unrounded/`);
+- `tenx_test/filtered/`: the workflow's test filtered matrix (`testdata/filtered_feature_bc_matrix/` in the pipeline's checkout, copied unchanged: 2,000 features, 300 cells).
+
+The other inputs are already committed: the background is `emptydrops/test/input/` (the test raw matrix), `emptydrops_test`'s cells are its columns in `emptydrops/test/reference/cells_fdr0.001.txt` (the workflow's `test_emptydrops_filtered_matrix/`, which the test rebuilds), and the saved objects' RNA counts, which `decontaminated/` must equal, are `doubletfinder/decontx_raw_*_test/input/`. About 0.4 MB in all. `crates/scrust/tests/m35.rs` runs the command and checks the files against R's, the summary's numbers and digests, `decontaminated/` against the saved counts, the in-memory route and `--threads`. decontX's decontamination uses no BLAS, so these hold under any kernel.
+
 ## clustering/
 
 Step 2's committed reference data (milestone M8; [`docs/validation/clustering_m8.md`](../../docs/validation/clustering_m8.md)): the K0 vectors of the clustering chain's generators (`k0/`: Seurat's `JavaRandom`, RcppAnnoy's `Kiss64Random`, R's draw in GroupSingletons), and, for seven tier-T objects (the two base objects and the five DoubletFinder inputs, whose counts are the `doubletfinder/` fixtures above), the expected labels and scores of the portable profile and of the saved object and the instrumented optimizer's per-start results; for the two base objects also their counts and the stage references from R's own embeddings (the Annoy index, the neighbours, both graphs, silhouette's and purity's intermediates). Some files are gzipped (`gzip -n -9`) to stay near the size budget. Details in [clustering/README.md](clustering/README.md); the other 20 tier-T objects and the tier-P objects are in `data/clustering/`, listed in `validation/manifest.toml`.

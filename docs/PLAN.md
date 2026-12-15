@@ -1657,12 +1657,12 @@ The `"ANY"` method's defaults apply: `maxIter = 500`, `delta = c(10, 10)`, `esti
      - the coordinates centred, returned as `DecontX_UMAP_1`, `DecontX_UMAP_2`.
    - with `z = NULL` only: `dbscan::dbscan(umap, eps)` (`minPts = 5`, border points, ANN's kd-tree), with `eps` multiplied by 0.75 while one label results (at most nine tries; the noise label 0 counts as a cluster); if still one label, `stats::kmeans(t(logcounts), 2)` (Hartigan–Wong, `sample.int` from the outer stream, a dense matrix of every gene).
    - **The UMAP does not reach the decontamination.** With `z` given, its only use is the returned `estimates$all_cells$UMAP`; it draws inside its own `with_seed`, so the outer stream is unaffected.
-5. **The start** (outer stream, right after `with_seed(12345)`): `theta = rbeta(nC, 10, 10)` (R's `rbeta`, Cheng's algorithm BB, two uniforms per trial with rejection). `decontXInitialize` (C++): `phi[i,k]` starts at `1e-20` and accumulates `x·theta[j]` over the stored entries in column order; `eta` is computed and then replaced by the background: `eta_tilda = rowSums(background) + 1e-20` (Matrix's long-double margin sums), `eta = eta_tilda/sum(eta_tilda)` (R's long-double `sum`), repeated in K identical columns.
+5. **The start** (outer stream, right after `with_seed(12345)`): `theta = rbeta(nC, 10, 10)` (R's `rbeta`, Cheng's algorithm BB, two uniforms per trial with rejection). `decontXInitialize` (C++): `phi[i,k]` starts at `1e-20` and accumulates `x·theta[j]` over the stored entries in column order; `eta` is computed and then replaced by the background: `eta_tilda = rowSums(background) + 1e-20` (Matrix's margin sums of a `dgCMatrix`, a `double` per row in stored order: `Csparse_rowsum`, M35), `eta = eta_tilda/sum(eta_tilda)` (R's long-double `sum`), repeated in K identical columns.
 6. **The EM** (`decontXEM`, C++, `estimate_eta = FALSE`, `estimate_delta = TRUE`), until `max(abs(theta.previous − theta)) < 0.001` or 500 iterations:
    - for each stored entry in column order: `pnative = (phi[i,k] + 1e-20)·(theta[j] + 1e-20)`, `pcontamin = (eta[i,k] + 1e-20)·(1 − theta[j] + 1e-20)`, `normp = pnative/(pcontamin + pnative)`; `new_phi[i,k] += normp·x`, `native_total[j] += normp·x`;
    - `phi`'s columns normalised by Rcpp sugar's `colSums`; `eta` returned unchanged;
    - `contamination = (colsums − native_total)/colsums`; the matrix `cbind(1 − contamination, contamination)` goes to MCMCprecision's `fit_dirichlet` (R): zeros shifted by `min(x[x > 0])·0.01`, rows renormalised (`rowSums`, long double), `colMeans(log(x))` (long double), a moment start, then `dirichlet_fp` (C++: Minka's fixed point with `R::digamma` and `R::psigamma(·, 1)`, which equal `rcompat`'s `digamma` and `trigamma` bit for bit; five Newton steps of the inverse digamma; `abstol = 0.1`); its random restart (`runif`) is reached only if the first fit gives NA;
-   - `theta = (native_total + delta[1])/(colsums + delta[1] + delta[2])`;
+   - `theta = (native_total + delta[1])/(colsums + sum(delta))`, with Rcpp sugar's `double` `sum` from 0 (M35);
    - `decontXLogLik` every 10th iteration and at convergence: `Σ x·log(phi·theta + eta·(1 − theta) + 1e-20)` in double, in column order.
    The returned `contamination` is the last E-step's, computed before the last `theta` update.
 7. **The decontaminated counts** (`calculateNativeMatrix`, C++): each stored entry times `exp(log(phi + 1e-20) + log(theta + 1e-20)) / (exp(log(eta + 1e-20) + log(1 − theta + 1e-20)) + exp(…))`, with glibc's `log` and `exp`; the stored entries are kept: after `cbind` and the column reorder, `decontXcounts` has the input's pattern, with no explicit zero (M33, all 36 runs).
@@ -1689,7 +1689,7 @@ Part C reproduces the chain on these objects: M17 compared the 60 objects of the
 | the EM, `fit_dirichlet` | none, unless the first fit gives NA (`runif`) | M33 records `.Random.seed` after the call |
 | SCTransform onwards | as C2 | `seed.use = 12345` resets the stream |
 
-**Threads.** R's call is serial. In the port, the E-step's columns are independent and each column's contributions go to its own `native_total`, but `new_phi[i,k]` accumulates across the cells of a cluster in column order: a split across threads must keep that order (per-thread partial sums would change the bits). M35 splits by gene rows or keeps the accumulation serial; `--threads` never changes an output.
+**Threads.** R's call is serial. In the port, the E-step's columns are independent and each column's contributions go to its own `native_total`, but `new_phi[i,k]` accumulates across the cells of a cluster in column order: a split across threads must keep that order (per-thread partial sums would change the bits). M35 splits it by clusters: each cell belongs to one cluster, so a thread owning whole clusters owns their columns of `new_phi` and their cells' `native_total`, and every sum keeps R's order; the log-likelihood (one running sum) stays serial and `calculateNativeMatrix` splits by cells. `--threads` never changes an output.
 
 ### F3. Rust design
 
@@ -1808,6 +1808,8 @@ M33 confirmed the roles: the six cover the FNN path (`tenx_SRR18256555`, 3,108 c
 
 **Status (2026-12-13): M34 met** ([docs/validation/decontx.md](validation/decontx.md), M34): X0 is exact: `rcompat`'s `rbeta` (BB and BC, with nmath's state), MCMCprecision's `fit_dirichlet`, `dirichlet_fp` and `inv_digamma` (with the `runif` restart), Rcpp's sugar sums and base R's long-double `rowSums`, `colSums` and `colMeans` match R's vectors (`x0_vectors.R`) bit for bit, and on M33's twelve instrumented runs `rbeta` gives R's `theta` and stream, and `fit_dirichlet` every recorded step and `delta` on all 1,268 EM iterations. The env's Rcpp is 1.1.2, not the 1.1.1 decontX was compiled against; their sugar differs only for integers.
 
+**Status (2026-12-15): M35 met** ([docs/validation/decontx.md](validation/decontx.md), M35): the crate `decontx` (the background, the labels, the start, `decontXInitialize`, `decontXEM` with `fit_dirichlet`, the log-likelihood, `calculateNativeMatrix`, the rounding), the library entry point, `scrust decontx` with `--clusters` (and without `--raw`) and `scrust validate decontx`. X1–X3 are exact on all twelve of M33's instrumented runs (1,268 EM iterations, teacher-forced and end to end), and every file is identical to R's (36 comparisons); on tiers T and P the command passes against both profiles' direct runs, `decontaminated/` equals the saved counts (194 million values), the output does not depend on `--threads`, and `cargo test` checks tier T from committed fixtures, the in-memory route included. The E-step is split by clusters (F2). The unrounded counts' roles (F-2) are admitted by the manifest's naming rule. The path without a background has no R reference yet (new R runs would be the user's decision).
+
 Dependencies:
 - M34 needs only M33;
 - M35 needs M34;
@@ -1828,7 +1830,7 @@ As in Steps 1–4, the parts that use no BLAS are checked on R's own inputs firs
 ### F7. Risks and mitigations
 
 - **The E-step's accumulation order.** `new_phi[i,k]` sums over the cells of a cluster in column order; any other order changes the bits, and the EM feeds them back for up to 500 iterations.
-  - Mitigation: the serial order kept (or a split by gene rows, M35); X2 teacher-forced per iteration.
+  - Mitigation: the split by clusters, which keeps every sum's order (M35); X2 teacher-forced per iteration and end to end.
 - **`fit_dirichlet`'s long-double steps** (`rowSums`, `colMeans`) and Minka's fixed point, which stops at `abstol = 0.1`: an iteration more or fewer changes `delta`.
   - Mitigation: `rcompat`'s long-double sums; X0 against R's vectors over the matrices of M33's instrumented runs.
 - **The convergence test** (`max |Δtheta| < 0.001`) decides the number of iterations: a last-bit difference near the threshold changes every output.

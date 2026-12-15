@@ -8,7 +8,9 @@
 //! Two rules keep normalised data from being taken for raw counts ([`naming_problems`]):
 //! - a file named as a 10x reader looks for (`matrix.mtx`, `barcodes.tsv`, `features.tsv`,
 //!   `genes.tsv`, gzipped or not) holds raw counts or their cells or features, and shares its
-//!   directory only with such files: so no directory holding normalised data has a 10x name;
+//!   directory only with such files: so no directory holding normalised data has a 10x name
+//!   (M35: `scrust decontx`'s unrounded decontaminated counts, on the raw count scale, have roles of
+//!   their own, [`UNROUNDED_ROLES`], and may carry 10x names too);
 //! - no other file's name ends in `matrix.mtx` or `matrix.mtx.gz` (scanpy's `read_10x_mtx` with
 //!   `prefix=` reads `<prefix>matrix.mtx.gz`).
 
@@ -28,6 +30,12 @@ pub const TENX_NAMES: [&str; 8] = ["matrix.mtx", "matrix.mtx.gz", "barcodes.tsv"
 
 /// The roles of a 10x directory of raw counts: the matrix, its cells, its features.
 pub const RAW_ROLES: [&str; 3] = ["raw_counts", "raw_counts_cells", "raw_counts_features"];
+
+/// The roles of `scrust decontx`'s second 10x directory (M35; docs/PLAN.md F3, decision F-2):
+/// decontX's own `decontXcounts`, unrounded. They are counts on the raw count scale (decontaminated,
+/// not normalised), so the naming rules let them carry 10x names, as the raw roles do; a loader that
+/// looks for `raw_counts` never finds them.
+pub const UNROUNDED_ROLES: [&str; 3] = ["decontaminated_unrounded", "decontaminated_unrounded_cells", "decontaminated_unrounded_features"];
 
 /// The scales a numeric file can have. `raw_counts` is the only one a counts reader may take;
 /// `none` marks files that hold no matrix of values (tables of mixed columns, labels, text).
@@ -224,6 +232,12 @@ impl Entry {
         RAW_ROLES.contains(&self.role.as_str())
     }
 
+    /// Count data on the raw count scale, which may carry 10x names: the raw roles, and the
+    /// unrounded decontaminated counts ([`UNROUNDED_ROLES`]).
+    pub fn is_count_data(&self) -> bool {
+        self.is_raw() || UNROUNDED_ROLES.contains(&self.role.as_str())
+    }
+
     pub fn to_json(&self) -> Json {
         let opt_ids = |i: &Option<Ids>| i.as_ref().map(Ids::to_json).unwrap_or(Json::Null);
         Json::obj(vec![
@@ -411,10 +425,10 @@ pub fn naming_problems(entries: &[Entry]) -> Vec<String> {
     let tenx_dirs: BTreeSet<&str> = entries.iter().filter(|e| TENX_NAMES.contains(&e.file_name())).map(|e| e.dir()).collect();
     for e in entries {
         let name = e.file_name();
-        if TENX_NAMES.contains(&name) && !e.is_raw() {
+        if TENX_NAMES.contains(&name) && !e.is_count_data() {
             out.push(format!("{}: a 10x reader's file name on a file that is not raw counts (role {}, scale {})", e.path, e.role, e.scale));
         }
-        if tenx_dirs.contains(e.dir()) && !e.is_raw() {
+        if tenx_dirs.contains(e.dir()) && !e.is_count_data() {
             out.push(format!(
                 "{}: in {}, a directory with 10x file names, but not raw counts (role {}, scale {})",
                 e.path,
@@ -423,11 +437,11 @@ pub fn naming_problems(entries: &[Entry]) -> Vec<String> {
                 e.scale
             ));
         }
-        if !e.is_raw() && (name.ends_with("matrix.mtx") || name.ends_with("matrix.mtx.gz")) {
+        if !e.is_count_data() && (name.ends_with("matrix.mtx") || name.ends_with("matrix.mtx.gz")) {
             out.push(format!("{}: a name ending in matrix.mtx(.gz) on a file that is not raw counts", e.path));
         }
-        if e.is_raw() && e.role == "raw_counts" && e.scale != "raw_counts" {
-            out.push(format!("{}: role raw_counts with scale {}", e.path, e.scale));
+        if (e.role == "raw_counts" || e.role == "decontaminated_unrounded") && e.scale != "raw_counts" {
+            out.push(format!("{}: role {} with scale {}", e.path, e.role, e.scale));
         }
     }
     out
@@ -826,6 +840,14 @@ mod tests {
             assert!(p.len() >= want.min(1), "{bad:?}: {p:?}");
             assert!(p.iter().all(|m| m.contains(&bad.path) || m.contains("10x")), "{p:?}");
         }
+        // M35: the unrounded decontaminated counts, on the raw count scale, in a 10x directory of their own
+        let mut v = ok.clone();
+        v.push(Entry::new("decontaminated_unrounded/matrix.mtx.gz", "decontaminated_unrounded", "raw_counts", "matrix_market", ""));
+        v.push(Entry::new("decontaminated_unrounded/barcodes.tsv.gz", "decontaminated_unrounded_cells", "none", "tsv", ""));
+        v.push(Entry::new("decontaminated_unrounded/features.tsv.gz", "decontaminated_unrounded_features", "none", "tsv", ""));
+        assert!(naming_problems(&v).is_empty(), "{:?}", naming_problems(&v));
+        v.push(Entry::new("decontaminated_unrounded2/matrix.mtx.gz", "decontaminated_unrounded", "corrected_counts", "matrix_market", ""));
+        assert_eq!(naming_problems(&v).len(), 1, "{:?}", naming_problems(&v));
     }
 
     #[test]

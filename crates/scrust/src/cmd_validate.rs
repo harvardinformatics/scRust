@@ -12,6 +12,8 @@ Usage: scrust validate doubletfinder --candidate <Rust output dir> [--reference 
                                    [--json <file>] [--markdown <file>]
        scrust validate emptydrops --candidate <Rust output dir> [--reference <R run dir>] [--saved <dir>]
                                   [--json <file>] [--markdown <file>]
+       scrust validate decontx --candidate <Rust output dir> [--reference <R run dir>] [--saved <dir>]
+                               [--json <file>] [--markdown <file>]
        scrust validate sctransform --input <10x dir> --stages <R stage dir>
                                    [--mode both|teacher|chained] [--contexts <ctx,ctx,...>]
                                    [--json <file>] [--markdown <file>] [--threads N]
@@ -52,6 +54,16 @@ lines, every stored entry and value); and summary.json's result field by field (
 metadata, the knee and the inflection, the digests of .Random.seed before and after the call).
 With --saved (the workflow's <sample>_emptydrops_filtered_matrix/), also cells/ against it.
 emptyDrops uses no BLAS, so every check is exact on any kernel.
+
+decontx: compares a scrust decontx run with an R direct run of the workflow's call
+(--reference, validation/R/reference_decontx.R): contamination.tsv (its first five columns),
+phi.tsv.gz, eta.tsv.gz and loglik.txt line for line; decontaminated_unrounded/ and
+decontaminated/ (the barcodes, the feature lines, the banner, the size line and every entry);
+and summary.json's result field by field (the cells, K, the iterations, delta, the
+log-likelihoods, the background, the SHA-256 of decontXcounts' values, the rounding, the dropped
+cells, the digests of .Random.seed). With --saved (an export's input/: the saved object's RNA
+counts), also decontaminated/ against it: the barcodes, Seurat's row names, every entry.
+decontX's decontamination uses no BLAS, so every check is exact on any kernel.
 
 sctransform: runs Rust's SCTransform on the SCT input of every context of an instrumented
 DoubletFinder run (the counts in --input, R's S1 draws from --stages) and compares stage S2
@@ -115,7 +127,7 @@ Exit status 0 when nothing differs beyond what the grading allows, 1 otherwise.
 
 pub fn main(argv: &[String]) -> Result<bool, String> {
     let Some(tool) = argv.first() else {
-        return Err("which tool? (doubletfinder, scdblfinder, emptydrops, sctransform, pca, neighbors, cluster)".into());
+        return Err("which tool? (doubletfinder, scdblfinder, emptydrops, decontx, sctransform, pca, neighbors, cluster)".into());
     };
     if tool == "neighbors" {
         return neighbors_report(&argv[1..]);
@@ -133,6 +145,7 @@ pub fn main(argv: &[String]) -> Result<bool, String> {
         "doubletfinder" => doubletfinder_report(&argv[1..])?,
         "scdblfinder" => crate::validate_scdblfinder::report(&argv[1..])?,
         "emptydrops" => crate::validate_emptydrops::report(&argv[1..])?,
+        "decontx" => crate::validate_decontx::report(&argv[1..])?,
         "sctransform" => sctransform_report(&argv[1..])?,
         "pca" => pca_report(&argv[1..])?,
         _ => return Err(format!("no validation for '{tool}' yet")),
