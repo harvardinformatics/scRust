@@ -14,8 +14,8 @@
 //! - **in memory:** the library entry point's result, written, gives the command's files byte for byte;
 //! - **threads:** the files do not depend on `--threads`;
 //! - **the manifest** describes the output;
-//! - **without a background** (decontX estimates `eta`): the path runs, independent of `--threads` (no R run
-//!   of it exists yet);
+//! - **without a background** (no `--raw`; decontX estimates `eta`): against R's run with `background = NULL`
+//!   (`reference_nobg/`, M35), and independent of `--threads`;
 //! - **refusals:** one cluster, no `--clusters`, the later milestones' options, a previous run in `--out`.
 //!
 //! Tier P runs through validation/slurm/m35_tiers.sbatch; the stage-by-stage checks (X1-X3) are
@@ -164,25 +164,37 @@ fn decontx_in_memory_and_threads() {
 
 #[test]
 fn decontx_without_background() {
-    let (c, l) = (counts("emptydrops_test"), fixtures().join("decontx/emptydrops_test/labels.tsv"));
-    let mut outs = Vec::new();
-    for t in ["1", "4"] {
-        let out = tmp(&format!("no_background_{t}"));
-        let o = scrust(&["decontx", "--counts", c.to_str().unwrap(), "--clusters", l.to_str().unwrap(), "--out", out.to_str().unwrap(), "--threads", t]);
-        assert!(o.status.success(), "without --raw: {}", String::from_utf8_lossy(&o.stderr));
-        outs.push(out);
+    for run in ["tenx_test", "emptydrops_test"] {
+        let (c, l) = (counts(run), fixtures().join(format!("decontx/{run}/labels.tsv")));
+        let reference = fixtures().join(format!("decontx/{run}/reference_nobg"));
+        let mut outs = Vec::new();
+        for t in ["1", "4"] {
+            let out = tmp(&format!("no_background_{run}_{t}"));
+            let o = scrust(&["decontx", "--counts", c.to_str().unwrap(), "--clusters", l.to_str().unwrap(), "--out", out.to_str().unwrap(), "--threads", t]);
+            assert!(o.status.success(), "{run} without --raw: {}", String::from_utf8_lossy(&o.stderr));
+            outs.push(out);
+        }
+        for f in FILES {
+            assert!(std::fs::read(outs[0].join(f)).unwrap() == std::fs::read(outs[1].join(f)).unwrap(), "{run} without --raw, {f} depends on --threads");
+        }
+        // against R's run with background = NULL (decontX's default: eta estimated each iteration)
+        let five = |t: String| t.lines().map(|l| l.split('\t').take(5).collect::<Vec<_>>().join("\t")).collect::<Vec<_>>();
+        assert!(five(text(&outs[0].join("contamination.tsv"))) == five(text(&reference.join("contamination.tsv"))), "{run} without --raw: contamination.tsv differs from R's");
+        for f in ["phi.tsv.gz", "eta.tsv.gz", "loglik.txt"] {
+            assert!(text(&outs[0].join(f)) == text(&reference.join(f)), "{run} without --raw: {f} differs from R's");
+        }
+        let (r, s) = (json(&reference.join("summary.json")), json(&outs[0].join("summary.json")));
+        let (rr, cr) = (r.get("result").unwrap(), s.get("result").unwrap());
+        assert_eq!(cr.get("background"), Some(&Json::Null));
+        for k in ["n_cells", "K", "iteration", "delta", "loglik_last", "contamination_mean", "dropped_barcodes"] {
+            assert!(same(rr.get(k).unwrap(), cr.get(k).unwrap()), "{run} without --raw: result {k}");
+        }
+        for (o, k) in [("decontxcounts", "x_sha256"), ("rounded", "nnz"), ("rounded", "dropped"), ("rng", "after_sha256")] {
+            assert!(same(rr.get(o).unwrap().get(k).unwrap(), cr.get(o).unwrap().get(k).unwrap()), "{run} without --raw: result {o}.{k}");
+        }
+        let o = scrust(&["validate", "manifest", "--dir", outs[0].to_str().unwrap()]);
+        assert!(o.status.success(), "the manifest: {}", String::from_utf8_lossy(&o.stderr));
     }
-    for f in FILES {
-        assert!(std::fs::read(outs[0].join(f)).unwrap() == std::fs::read(outs[1].join(f)).unwrap(), "without --raw, {f} depends on --threads");
-    }
-    let s = json(&outs[0].join("summary.json"));
-    assert_eq!(s.get("result").unwrap().get("background"), Some(&Json::Null));
-    // eta is estimated from the other clusters: its columns differ
-    let eta = text(&outs[0].join("eta.tsv.gz"));
-    let row = eta.lines().nth(1).unwrap().split('\t').skip(2).collect::<Vec<_>>();
-    assert!(row.windows(2).any(|w| w[0] != w[1]), "eta's columns are equal without a background");
-    let o = scrust(&["validate", "manifest", "--dir", outs[0].to_str().unwrap()]);
-    assert!(o.status.success(), "the manifest: {}", String::from_utf8_lossy(&o.stderr));
 }
 
 #[test]

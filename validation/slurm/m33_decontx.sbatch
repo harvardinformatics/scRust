@@ -9,6 +9,9 @@
 #   own               validation/R/reference_decontx.R with z = NULL (decontX's own clustering), no chain
 #   instrumented      validation/R/instrumented_decontx.R with z
 #   instrumented-own  validation/R/instrumented_decontx.R with z = NULL
+#   direct-nobg       validation/R/reference_decontx.R with z and background = NULL (decontX's default), no chain
+#                     (M35: the reference for scrust decontx without --raw; the workflow always passes the raw matrix)
+#   instrumented-nobg validation/R/instrumented_decontx.R with z and background = NULL (M35)
 #   umap-cost         validation/R/umap_cost_decontx.R: the time and memory of decontX's UMAP within the call
 #   export            validation/R/export_decontx.R on the run's saved .rds and its base object's (tier T: the
 #                     pipeline's tests/reference_outputs/, which git tracks; P and F: the rerun's results/)
@@ -44,8 +47,8 @@ case $profile in
     *) echo "profile must be portable or production" >&2; exit 2 ;;
 esac
 case $mode in
-    probe|direct|own|instrumented|instrumented-own|umap-cost|export) ;;
-    *) echo "mode must be probe, direct, own, instrumented, instrumented-own, umap-cost or export" >&2; exit 2 ;;
+    probe|direct|own|instrumented|instrumented-own|direct-nobg|instrumented-nobg|umap-cost|export) ;;
+    *) echo "mode must be probe, direct, own, instrumented, instrumented-own, direct-nobg, instrumented-nobg, umap-cost or export" >&2; exit 2 ;;
 esac
 source ./env.sh
 export SCRUST_PROFILE=$profile
@@ -94,7 +97,7 @@ for run in "$@"; do
     base=$(abs "$(cut -f3 <<< "$row")"); saved=$(cut -f4 <<< "$row")
     dir=data/decontx/$run
     case $mode in
-        direct|own|instrumented|instrumented-own|umap-cost)
+        direct|own|instrumented|instrumented-own|direct-nobg|instrumented-nobg|umap-cost)
             out=$dir/runs/$mode-$profile-c$cpus
             start_run "$out"
             case $mode in
@@ -102,6 +105,8 @@ for run in "$@"; do
                 own) script=validation/R/reference_decontx.R; extra=(--z own --cluster no) ;;
                 instrumented) script=validation/R/instrumented_decontx.R; extra=(--z given) ;;
                 instrumented-own) script=validation/R/instrumented_decontx.R; extra=(--z own) ;;
+                direct-nobg) script=validation/R/reference_decontx.R; extra=(--z given --background none --cluster no) ;;
+                instrumented-nobg) script=validation/R/instrumented_decontx.R; extra=(--z given --background none) ;;
                 umap-cost) script=validation/R/umap_cost_decontx.R; extra=() ;;
             esac
             echo "== $run $mode $profile c$cpus -> $out"

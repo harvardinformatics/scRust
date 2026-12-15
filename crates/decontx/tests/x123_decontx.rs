@@ -2,7 +2,9 @@
 //! instrumented runs (`data/decontx/<run>/runs/instrumented{,-own}-portable-c1/`, tiers T and P;
 //! docs/validation/decontx.md). Each run's inputs are the ones R read (the paths in its `summary.json`), with
 //! the base object's labels (`export/base/labels.tsv`) on the runs with `z` given and R's own labels
-//! (`stages/x1_labels.npy`, DBSCAN's) on the `-own` runs, whose EM is the same code. For each run:
+//! (`stages/x1_labels.npy`, DBSCAN's) on the `-own` runs, whose EM is the same code; and M35's eight runs without a
+//! background (`instrumented-nobg-portable-c1/`: `background = NULL`, so `eta` is estimated each iteration, recorded
+//! in `x2_eta_<k>.npy` and `x2_eta_sha256.txt`). For each run:
 //!
 //! - **X1:** the background profile (`x1_eta_tilda.npy`), the renumbered labels (`x1_labels.npy`), `theta`
 //!   from `rbeta` (`x1_theta0.npy`) and R's stream after it, `decontXInitialize`'s `phi` and `eta`, and the
@@ -101,6 +103,7 @@ struct Record {
     delta: Vec<Vec<f64>>,
     divergence: Vec<f64>,
     phi_sha: Vec<String>,
+    eta_sha: Vec<String>,
 }
 
 impl Observer for Record {
@@ -110,6 +113,7 @@ impl Observer for Record {
         self.delta.push(step.delta.clone());
         self.divergence.push(divergence);
         self.phi_sha.push(output::doubles_sha256(&step.phi.x));
+        self.eta_sha.push(output::doubles_sha256(&step.eta.x));
     }
 }
 
@@ -152,6 +156,7 @@ fn compare_files(dir: &Path, reference: &Path, name: &str) {
 
 fn check_run(run: &Path) -> (usize, usize) {
     let own = run.file_name().unwrap().to_string_lossy().contains("-own-");
+    let nobg = run.file_name().unwrap().to_string_lossy().contains("-nobg-");
     let name = format!("{}/{}", run.parent().unwrap().parent().unwrap().file_name().unwrap().to_string_lossy(), run.file_name().unwrap().to_string_lossy());
     let st = run.join("stages");
     let info = json(&run.join("summary.json"));
@@ -166,7 +171,9 @@ fn check_run(run: &Path) -> (usize, usize) {
     let set: std::collections::HashSet<&str> = cells.barcodes.iter().map(|b| b.as_str()).collect();
     let cols: Vec<usize> = (0..raw.n_cells()).filter(|&j| !set.contains(raw.barcodes[j].as_str())).collect();
     let (tilda, profile) = em::background_profile(&raw.matrix, &cols);
-    assert_bits(&tilda, &f64s(&npy(&st.join("x1_eta_tilda.npy"))), &format!("{name}: eta_tilda"));
+    if !nobg {
+        assert_bits(&tilda, &f64s(&npy(&st.join("x1_eta_tilda.npy"))), &format!("{name}: eta_tilda"));
+    }
     let (z, k) = decontx::run::renumber(&labels).unwrap();
     let rz: Vec<i32> = z.iter().map(|&v| v as i32 + 1).collect();
     assert_eq!(rz, i32s(&npy(&st.join("x1_labels.npy"))), "{name}: the renumbered labels");
@@ -178,7 +185,7 @@ fn check_run(run: &Path) -> (usize, usize) {
     let (phi0, eta0) = em::initialize(&cells.matrix, &theta0, &z, k);
     assert_bits(&phi0.x, &matrix(&st.join("x1_phi0.npy")).0, &format!("{name}: phi0"));
     assert_bits(&eta0.x, &matrix(&st.join("x1_eta0.npy")).0, &format!("{name}: eta0"));
-    let eta = Profile::repeated(&profile, k);
+    let eta = if nobg { eta0.clone() } else { Profile::repeated(&profile, k) };
     let ll_text = fs::read_to_string(st.join("x2_loglik.tsv")).unwrap();
     let ll_r: Vec<f64> = ll_text.lines().skip(1).map(|l| l.split('\t').nth(1).unwrap().parse().unwrap()).collect();
     assert_bits(&[em::loglik(&cells.matrix, &theta0, &eta, &phi0, &z)], &ll_r[..1], &format!("{name}: llRound"));
@@ -192,14 +199,15 @@ fn check_run(run: &Path) -> (usize, usize) {
     let groups = em::groups(&cells.matrix, &members, 3);
     let col = |v: &[f64], it: usize| v[it * n..(it + 1) * n].to_vec();
     for it in 0..iters.min(3) {
-        let (phi_in, theta_in, delta_in) = if it == 0 {
-            (phi0.clone(), theta0.clone(), vec![10.0, 10.0])
+        let (phi_in, theta_in, delta_in, eta_in) = if it == 0 {
+            (phi0.clone(), theta0.clone(), vec![10.0, 10.0], eta.clone())
         } else {
             let p = matrix(&st.join(format!("x2_phi_{it}.npy"))).0;
-            (Profile { nrow: phi0.nrow, k, x: p }, col(&theta_r, it - 1), delta_r[2 * (it - 1)..2 * it].to_vec())
+            let e = if nobg { Profile { nrow: phi0.nrow, k, x: matrix(&st.join(format!("x2_eta_{it}.npy"))).0 } } else { eta.clone() };
+            (Profile { nrow: phi0.nrow, k, x: p }, col(&theta_r, it - 1), delta_r[2 * (it - 1)..2 * it].to_vec(), e)
         };
         let mut unused = RRng::new(0);
-        let s = em::em_step(&cells.matrix, &colsums, &theta_in, false, &eta, &phi_in, &members, &groups, true, &delta_in, &mut unused).unwrap();
+        let s = em::em_step(&cells.matrix, &colsums, &theta_in, nobg, &eta_in, &phi_in, &members, &groups, true, &delta_in, &mut unused).unwrap();
         let what = format!("{name}: teacher-forced iteration {}", it + 1);
         assert_bits(&s.theta, &col(&theta_r, it), &format!("{what}: theta"));
         assert_bits(&s.contamination, &col(&cont_r, it), &format!("{what}: contamination"));
@@ -208,11 +216,15 @@ fn check_run(run: &Path) -> (usize, usize) {
         if want.exists() {
             assert_bits(&s.phi.x, &matrix(&want).0, &format!("{what}: phi"));
         }
+        let want = st.join(format!("x2_eta_{}.npy", it + 1));
+        if nobg && want.exists() {
+            assert_bits(&s.eta.x, &matrix(&want).0, &format!("{what}: eta"));
+        }
     }
 
     // X2 end to end, and X3
     let mut rec = Record::default();
-    let d = decontx::run::run(Cow::Owned(cells), Some(&raw), Labels::Given(labels), &Params::workflow(), 4, &mut rec).unwrap();
+    let d = decontx::run::run(Cow::Owned(cells), if nobg { None } else { Some(&raw) }, Labels::Given(labels), &Params::workflow(), 4, &mut rec).unwrap();
     drop(raw);
     assert_eq!(d.iteration, iters, "{name}: iterations");
     assert_bits(&d.theta0, &theta0, &format!("{name}: the run's theta0"));
@@ -226,6 +238,12 @@ fn check_run(run: &Path) -> (usize, usize) {
     assert_bits(&rec.divergence, &f64s(&npy(&st.join("x2_divergence.npy"))), &format!("{name}: divergence"));
     let sha_r: Vec<String> = fs::read_to_string(st.join("x2_phi_sha256.txt")).unwrap().lines().map(str::to_string).collect();
     assert_eq!(rec.phi_sha, sha_r, "{name}: phi's SHA-256 per iteration");
+    if nobg {
+        let sha_r: Vec<String> = fs::read_to_string(st.join("x2_eta_sha256.txt")).unwrap().lines().map(str::to_string).collect();
+        assert_eq!(rec.eta_sha, sha_r, "{name}: eta's SHA-256 per iteration");
+        assert_bits(&d.eta.x, &matrix(&st.join(format!("x2_eta_{iters}.npy"))).0, &format!("{name}: the last eta"));
+        assert!(d.background.is_none(), "{name}: a background without --raw");
+    }
     assert_bits(&d.phi.x, &matrix(&st.join(format!("x2_phi_{iters}.npy"))).0, &format!("{name}: the last phi"));
     assert_bits(&d.loglik, &ll_r[1..], &format!("{name}: the log-likelihoods"));
     let native = json(&st.join("x3_native.json"));
@@ -237,7 +255,13 @@ fn check_run(run: &Path) -> (usize, usize) {
     fs::create_dir_all(&dir).unwrap();
     output::write(&d, &dir, 2).unwrap();
     let mut against = vec![run.to_path_buf()];
-    let direct = if own { ["own-portable-c1", "own-production-c1"] } else { ["direct-portable-c1", "direct-production-c1"] };
+    let direct = if own {
+        ["own-portable-c1", "own-production-c1"]
+    } else if nobg {
+        ["direct-nobg-portable-c1", "direct-nobg-production-c1"]
+    } else {
+        ["direct-portable-c1", "direct-production-c1"]
+    };
     for m in direct {
         let p = run.parent().unwrap().join(m);
         if p.join("summary.json").exists() {
@@ -262,7 +286,7 @@ fn x123_on_m33_runs() {
     let only = std::env::var("SCRUST_X123_RUNS").ok();
     let mut runs: Vec<PathBuf> = Vec::new();
     for e in fs::read_dir(&base).unwrap().filter_map(|e| e.ok()) {
-        for mode in ["instrumented-portable-c1", "instrumented-own-portable-c1"] {
+        for mode in ["instrumented-portable-c1", "instrumented-own-portable-c1", "instrumented-nobg-portable-c1"] {
             let p = e.path().join("runs").join(mode);
             let tier_t = e.file_name().to_string_lossy().ends_with("_test");
             let wanted = match &only {

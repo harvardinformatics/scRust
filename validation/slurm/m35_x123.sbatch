@@ -1,5 +1,5 @@
 #!/bin/bash
-# Milestone M35 (decontX, the EM with the clusters given): X1-X3 on all twelve of M33's instrumented runs (tiers T and
+# Milestone M35 (decontX, the EM with the clusters given): X1-X3 on all twenty instrumented runs (M33's twelve, and M35's eight without a background; tiers T and
 # P, z given and z = NULL; crates/decontx/tests/x123_decontx.rs), in release. `cargo test` checks tier T's four runs
 # by default; SCRUST_X123_RUNS=all adds tier P's eight, whose raw matrices reach 142 million entries. No BLAS is
 # involved, so the kernel does not matter; env.sh's is used. From the repository's top directory:

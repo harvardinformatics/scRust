@@ -49,14 +49,14 @@ uwot took the exact neighbours (FNN) on the four runs below 4,096 cells and Anno
 
 | run | tier | cells | features | K | iterations | `delta` | margin | dropped |
 |---|---|---|---|---|---|---|---|---|
-| tenx_test | T | 300 | 2,000 | 3 | 66 | 4.7340355054284364, 2.1470628076928895 | 3.6e-5 | 0 |
-| emptydrops_test | T | 267 | 2,000 | 4 | 104 | 4.572497331577285, 1.5852954498639602 | 2.3e-5 | 0 |
-| tenx_SRR18256555 | P | 3,108 | 32,285 | 15 | 172 | 3.6869516722161135, 0.68012248003135167 | 1.3e-6 | 1 |
-| tenx_amellifera | P | 29,235 | 12,398 | 37 | 120 | 2.487021688962368, 1.6253364097934377 | 2.3e-5 | 2 |
-| tenx_opatagonica | P | 15,636 | 39,638 | 34 | 99 | 0.93444248825040765, 0.35862697666059018 | 1.6e-5 | 306 |
-| tenx_ghirsutum2 | P | 6,777 | 99,452 | 22 | 187 | 1.6236405532611136, 1.2595327919868811 | 9.7e-6 | 5 |
-| emptydrops_10xmousebrain | P | 12,289 | 32,285 | 23 | 116 | 5.37816534171042, 1.2441125812230101 | 3.5e-6 | 4 |
-| emptydrops_sscovelli | P | 79,409 | 28,754 | 37 | 118 | 1.8897514147566759, 0.56155585816096287 | 3.5e-5 | 722 |
+| tenx_test | 300 | 3 | 66 | 0 | 0.3 | 0.2 | 0.02 |  |
+| emptydrops_test | 267 | 4 | 104 | 0 | 0.3 | 0.2 | 0.02 |  |
+| tenx_SRR18256555 | 3,108 | 15 | 172 | 1 | 6.8 | 12.6 | 0.28 | 3.2 |
+| tenx_amellifera | 29,235 | 37 | 120 | 2 | 113.9 | 249.9 | 5.17 | 16.9 |
+| tenx_opatagonica | 15,636 | 34 | 99 | 306 | 22.6 | 42.5 | 0.69 | 15.9 |
+| tenx_ghirsutum2 | 6,777 | 22 | 187 | 5 | 57.2 | 98.1 | 2.86 | 15.3 |
+| emptydrops_10xmousebrain | 12,289 | 23 | 116 | 4 | 71.9 | 138.5 | 2.14 | 13.4 |
+| emptydrops_sscovelli | 79,409 | 37 | 118 | 722 | 109.5 | 219.9 | 2.92 | 62.5 |
 
 The margin is 0.001 minus the last iteration's largest change in `theta`: how far inside the convergence test the run stopped. It is 1.3e-6 on `tenx_SRR18256555`, so a port whose EM is not exact could take a different number of iterations there. With `z = NULL`, decontX's own clustering gave K = 2 (tier T), 10 (`tenx_SRR18256555`) and 7 (`emptydrops_10xmousebrain`), from DBSCAN: at the first `eps` (1) on three runs, at the third (0.5625, after two tries that gave one label) on `emptydrops_test`; `kmeans` was never reached; those runs drop 249 and 335 cells after rounding on the two P samples.
 
@@ -164,45 +164,51 @@ The command refuses these options for now, and refuses fewer than two clusters.
 
 X1–X3 are exact, and every file is identical to R's:
 
-- **Stage by stage** (`crates/decontx/tests/x123_decontx.rs`; [`m35_x123.sbatch`](../../validation/slurm/m35_x123.sbatch)). These are M33's twelve instrumented runs: the eight with the base labels, and the four `z = NULL` runs with R's own labels, whose EM is the same code.
+- **Stage by stage** (`crates/decontx/tests/x123_decontx.rs`; [`m35_x123.sbatch`](../../validation/slurm/m35_x123.sbatch), job 2629835). There are twenty instrumented runs:
+  - M33's twelve: the eight with the base labels, and the four `z = NULL` runs with R's own labels, whose EM is the same code;
+  - M35's eight without a background (below), where `eta` is estimated each iteration and checked too.
   - **X1:** `eta_tilda`, the renumbered labels, `theta` after `rbeta` and R's stream after it, `decontXInitialize`'s `phi` and `eta`, and the first log-likelihood.
   - **X2, teacher-forced:** iterations 1–3 from R's inputs.
-  - **X2, end to end:** every one of the 1,268 iterations (`theta`, the contamination, `delta`, the divergence, the SHA-256 of `phi`), the last `phi`, the iteration counts (32 to 187) and every log-likelihood. R's stream is untouched by the EM, since no `fit_dirichlet` restarted.
-  - **X3:** `decontXcounts`, through the SHA-256 of its values. Every output file equals the instrumented run's and both profiles' direct runs': 36 comparisons, 267 to 79,409 cells.
-- **The command on tiers T and P** ([`m35_tiers.sbatch`](../../validation/slurm/m35_tiers.sbatch), job 2603220, Sapphire Rapids; `tiers.tsv` in `data/decontx/m35/tiers/2603220/`):
+  - **X2, end to end:** every one of the 2,171 iterations (`theta`, the contamination, `delta`, the divergence, the SHA-256 of `phi`, and of `eta` when estimated), the last `phi` and `eta`, the iteration counts (32 to 187) and every log-likelihood. R's stream is untouched by the EM, since no `fit_dirichlet` restarted.
+  - **X3:** `decontXcounts`, through the SHA-256 of its values. Every output file equals the instrumented run's and the direct runs': 52 comparisons, 267 to 79,409 cells.
+- **The command on tiers T and P** ([`m35_tiers.sbatch`](../../validation/slurm/m35_tiers.sbatch), job 2629852, Sapphire Rapids; `tiers.tsv` in `data/decontx/m35/tiers/2603220/`):
   - `scrust validate decontx` passes against the direct runs of both profiles on all 8 runs: every file, and `summary.json`'s result field by field;
   - `decontaminated/` equals the saved objects' RNA counts (194,060,237 values);
   - `--threads 8` and `--threads 1` give the same bytes;
-  - every manifest checks.
-- **In `cargo test`** (`crates/scrust/tests/m35.rs`, tier T from committed fixtures, about 0.4 MB):
+  - every manifest checks;
+  - without `--raw`, it passes against the eight direct runs with `background = NULL` (`tiers_nobg.tsv`), with the same bytes at 1 and 8 threads.
+- **In `cargo test`** (`crates/scrust/tests/m35.rs`, tier T from committed fixtures, about 0.7 MB):
   - the files against R's;
   - `decontaminated/` against the saved counts;
   - the library's result, written, equal byte for byte to the command's files;
   - `--threads`;
-  - the path without a background;
+  - the path without a background, against R's (`reference_nobg/`);
   - the refusals.
 
 | run | cells | K | iterations | dropped | time, 8 threads (s) | time, 1 thread (s) | peak RSS (GiB) | R's script: peak RSS (GiB) |
 |---|---|---|---|---|---|---|---|---|
-| tenx_test | 300 | 3 | 66 | 0 | 0.3 | 0.2 | 0.02 | |
-| emptydrops_test | 267 | 4 | 104 | 0 | 0.3 | 0.3 | 0.02 | |
-| tenx_SRR18256555 | 3,108 | 15 | 172 | 1 | 7.6 | 11.6 | 0.28 | 3.2 |
-| emptydrops_10xmousebrain | 12,289 | 23 | 116 | 4 | 62.6 | 130.0 | 2.14 | 13.4 |
-| emptydrops_sscovelli | 79,409 | 37 | 118 | 722 | 120.2 | 210.1 | 2.92 | 62.5 |
-| tenx_amellifera | 29,235 | 37 | 120 | 2 | 104.2 | 239.3 | 5.17 | 16.9 |
-| tenx_ghirsutum2 | 6,777 | 22 | 187 | 5 | 57.0 | 94.7 | 2.86 | 15.3 |
-| tenx_opatagonica | 15,636 | 34 | 99 | 306 | 21.1 | 41.2 | 0.69 | 15.9 |
+| tenx_test | 300 | 3 | 66 | 0 | 0.3 | 0.2 | 0.02 |  |
+| emptydrops_test | 267 | 4 | 104 | 0 | 0.3 | 0.2 | 0.02 |  |
+| tenx_SRR18256555 | 3,108 | 15 | 172 | 1 | 6.8 | 12.6 | 0.28 | 3.2 |
+| emptydrops_10xmousebrain | 12,289 | 23 | 116 | 4 | 71.9 | 138.5 | 2.14 | 13.4 |
+| emptydrops_sscovelli | 79,409 | 37 | 118 | 722 | 109.5 | 219.9 | 2.92 | 62.5 |
+| tenx_amellifera | 29,235 | 37 | 120 | 2 | 113.9 | 249.9 | 5.17 | 16.9 |
+| tenx_ghirsutum2 | 6,777 | 22 | 187 | 5 | 57.2 | 98.1 | 2.86 | 15.3 |
+| tenx_opatagonica | 15,636 | 34 | 99 | 306 | 22.6 | 42.5 | 0.69 | 15.9 |
 
 R's peaks are those of M33's direct runs of the whole script: they include the UMAP (F-3) and the chain after decontX, so this is not yet the benchmark (M39). About half the port's time goes to writing the files, mostly the unrounded counts as `%.17g` text. Reading the raw matrix whole sets most of the peak. Both are for M39's benchmark to measure, and possibly to cut.
 
-`cargo test --workspace` passes in debug and in release (398 tests, 5 ignored, no warnings; `validation/slurm/m35_cargo_tests.sbatch`, job 2609716, in `data/decontx/m35/cargo_tests/`). The X1–X3 run on all twelve instrumented runs is job 2609714 (22.6 min, peak 14.6 GiB, mostly the test's own copies of the raw matrices).
+`cargo test --workspace` passes in debug and in release (398 tests, 5 ignored, no warnings; `validation/slurm/m35_cargo_tests.sbatch`, job 2629879, in `data/decontx/m35/cargo_tests/`). The X1–X3 job on all twenty instrumented runs took 40.8 min, with a peak of 14.7 GiB, mostly the test's own copies of the raw matrices.
 
 ### Findings
 
 - **`theta`'s update divides by `colsums + sum(delta)`,** with Rcpp's `double` `sum` from 0, not by `colsums + delta[1] + delta[2]` as F1 said. The two are equal for two terms (`0 + a` is exact), but the port follows the code. F1 is corrected.
 - **Matrix's sparse margins add in `double`.** `rowSums` and `colSums` of a `dgCMatrix` (`Csparse_rowsum`, `Csparse_colsum`) add the stored values in stored order in `double`, not long double; F1 is corrected. On integer counts below 2^53 any order gives the same result.
 - **Threads, split by clusters.** Each cell belongs to one cluster, so a thread owning whole clusters owns their columns of `new_phi` and their cells' `native_total`, and every sum keeps R's order. This is simpler than F2's split by gene rows, which would have split `native_total`. The log-likelihood stays serial. F2 and F7 are updated.
-- **The unrounded counts' manifest roles.** Decision F-2 gave `decontaminated_unrounded/` a role of its own. The schema's naming rule 1 now admits its three roles (`decontaminated_unrounded`, `_cells`, `_features`, on the raw count scale) for 10x file names, as it admits the raw roles: a loader looking for `raw_counts` never takes them. This change is within schema version 1 (roles may be added). The roles of `contamination.tsv`, `phi.tsv.gz`, `eta.tsv.gz` and `loglik.txt` are new too ([`docs/output_manifest.md`](../output_manifest.md)), and the loaders' role lists include them.
+- **The unrounded counts' manifest roles.** Decision F-2 gave `decontaminated_unrounded/` a role of its own. The schema's naming rule 1 now admits its three roles (`decontaminated_unrounded`, `_cells`, `_features`, on the raw count scale) for 10x file names, as it admits the raw roles: a loader looking for `raw_counts` never takes them. This change is within schema version 1 (roles may be added); the user kept it on 2026-12-15 ("Keep (a)"), rather than giving the unrounded files names that are not 10x names. The roles of `contamination.tsv`, `phi.tsv.gz`, `eta.tsv.gz` and `loglik.txt` are new too ([`docs/output_manifest.md`](../output_manifest.md)), and the loaders' role lists include them.
 - **`contamination.tsv` has five columns,** as F3 lists them. R's reference script adds a sixth, `base_cluster` (the label it was given), so the checks compare the first five.
-- **Without a background** (no `--raw`; decontX's `estimate_eta = TRUE`): the path is ported and runs (`cargo test`: deterministic, independent of `--threads`, `eta`'s columns differ), but no R run of it exists. M33's runs all pass the background, as the workflow does. Checking it against R would need new R reference runs, which are the user's decision.
+- **Without a background** (no `--raw`; decontX's `estimate_eta = TRUE`). M33's runs all pass the background, as the workflow does, so M35 made new R reference runs with `background = NULL` (approved by the user on 2026-12-15).
+  - **Scripts:** `reference_decontx.R` and `instrumented_decontx.R` take `--background none`, and `m33_decontx.sbatch` has the modes `direct-nobg` and `instrumented-nobg`.
+  - **Runs:** tiers T and P, z given, portable profile, one CPU: 16 runs in `data/decontx/<run>/runs/{direct,instrumented}-nobg-portable-c1/`. The instrumented script now also records `eta` at iterations 1–3 and the last, and its SHA-256 at every iteration.
+  - **Result:** the port is exact against them on the first run (above), and `cargo test` checks tier T against `reference_nobg/`.
 
