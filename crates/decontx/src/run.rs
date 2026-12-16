@@ -22,7 +22,7 @@ pub struct Params {
     pub estimate_delta: bool,
     pub convergence: f64,
     pub iter_loglik: usize,
-    /// `varGenes` and `dbscanEps`: decontX's UMAP and own clustering (M37, M38); recorded, unused here.
+    /// `varGenes` and `dbscanEps`: decontX's UMAP (M37) and own clustering (M38).
     pub var_genes: usize,
     pub dbscan_eps: f64,
     pub seed: i32,
@@ -44,6 +44,9 @@ pub enum Labels {
     /// One label per cell, in the counts' column order (source (a), `--clusters`, or (b), computed by the caller
     /// through the clustering chain): decontX's `z`. Only the partition and the cells' order matter.
     Given(Vec<String>),
+    /// decontX's own clustering (source (c), `--own-clusters`, `z = NULL`; milestone M38): its UMAP, then DBSCAN
+    /// (and an error where decontX's `kmeans` fallback stops in R).
+    Own,
 }
 
 /// Sees each stage as it ends, and each EM iteration.
@@ -123,8 +126,10 @@ pub struct Decontaminated {
     /// those, one per input cell.
     pub decontaminated: Counts,
     pub dropped: Vec<bool>,
-    /// decontX's UMAP (`estimates$all_cells$UMAP`), with `--umap`.
+    /// decontX's UMAP (`estimates$all_cells$UMAP`), with `--umap` or decontX's own clustering.
     pub umap: Option<crate::umap::Umap>,
+    /// decontX's own clustering (`Labels::Own`): each DBSCAN call.
+    pub own: Option<crate::own::Own>,
 }
 
 impl Decontaminated {
@@ -215,9 +220,14 @@ pub fn run(counts: Cow<'_, Counts>, background: Option<&Counts>, labels: Labels,
         return Err(DecontxError::Delta);
     }
     let n = counts.n_cells();
-    let Labels::Given(labels) = labels;
-    if labels.len() != n {
-        return Err(DecontxError::LabelsLength { labels: labels.len(), cells: n });
+    if let Labels::Given(labels) = &labels {
+        if labels.len() != n {
+            return Err(DecontxError::LabelsLength { labels: labels.len(), cells: n });
+        }
+    }
+    let own_wanted = matches!(labels, Labels::Own);
+    if own_wanted && !(params.dbscan_eps >= 0.0) {
+        return Err(DecontxError::DbscanEps);
     }
     if counts.matrix.x.iter().any(|v| v.is_nan()) {
         return Err(DecontxError::MissingValue);
@@ -241,17 +251,29 @@ pub fn run(counts: Cow<'_, Counts>, background: Option<&Counts>, labels: Labels,
 
     // .decontxInitializeZ's UMAP, inside its own with_seed(seed): the outer stream is untouched; its dense
     // matrix is freed before the EM
-    let umap = if params.umap { Some(crate::umap::umap(&counts.matrix, params.var_genes, params.seed, threads).map_err(DecontxError::Umap)?) } else { None };
+    // (always computed for decontX's own clustering)
+    let umap = if params.umap || own_wanted { Some(crate::umap::umap(&counts.matrix, params.var_genes, params.seed, threads).map_err(DecontxError::Umap)?) } else { None };
     obs.phase("umap");
 
+    // decontX's own clustering on the UMAP: DBSCAN draws nothing
+    let (labels, own) = match labels {
+        Labels::Given(l) => (l, None),
+        Labels::Own => {
+            let u = umap.as_ref().expect("computed above");
+            let own = crate::own::own_clusters(&u.coords, n, params.dbscan_eps).map_err(DecontxError::Own)?;
+            (own.z.iter().map(|v| v.to_string()).collect(), Some(own))
+        }
+    };
+    obs.phase("own_clusters");
+
     let (z, k) = renumber(&labels)?;
+    // with_seed(seed, .decontXoneBatch(...)): nothing draws before rbeta (F2)
+    let mut rng = RRng::new(params.seed);
+    let rng_before = rng.random_seed();
     let members = em::members(&z, k);
     let groups = em::groups(&counts.matrix, &members, threads);
     obs.phase("labels");
 
-    // with_seed(seed, .decontXoneBatch(...)): with z given, nothing draws before rbeta (F2)
-    let mut rng = RRng::new(params.seed);
-    let rng_before = rng.random_seed();
     let theta0 = RBeta::new().rbeta(&mut rng, n, &params.delta[..1], &params.delta[1..]);
     let rng_after_rbeta = rng.random_seed();
     let m = &counts.matrix;
@@ -341,5 +363,6 @@ pub fn run(counts: Cow<'_, Counts>, background: Option<&Counts>, labels: Labels,
         decontaminated,
         dropped,
         umap,
+        own,
     })
 }

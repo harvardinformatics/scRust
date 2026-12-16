@@ -16,7 +16,8 @@
 //! - **the manifest** describes the output;
 //! - **without a background** (no `--raw`; decontX estimates `eta`): against R's run with `background = NULL`
 //!   (`reference_nobg/`, M35), and independent of `--threads`;
-//! - **refusals:** one cluster, the later milestones' options, a previous run in `--out`.
+//! - **refusals:** two sources of clusters, bad parameters, a previous run in `--out` (one cluster falls back to
+//!   decontX's own clustering: crates/scrust/tests/m38.rs).
 //!
 //! Tier P runs through validation/slurm/m35_tiers.sbatch; the stage-by-stage checks (X1-X3) are
 //! crates/decontx/tests/x123_decontx.rs.
@@ -201,13 +202,9 @@ fn decontx_without_background() {
 fn decontx_rejects_what_it_does_not_do() {
     let (c, l, r) = (counts("tenx_test"), fixtures().join("decontx/tenx_test/labels.tsv"), raw());
     let out = tmp("refusals");
-    let one = tmp("one_cluster.tsv");
-    let labels = std::fs::read_to_string(&l).unwrap();
-    std::fs::write(&one, labels.lines().enumerate().map(|(i, x)| if i == 0 { format!("{x}\n") } else { format!("{}\t0\n", x.split('\t').next().unwrap()) }).collect::<String>()).unwrap();
     let base = |clusters: &Path| vec!["decontx".to_string(), "--counts".into(), c.display().to_string(), "--clusters".into(), clusters.display().to_string(), "--raw".into(), r.display().to_string(), "--out".into(), out.display().to_string()];
     for (extra, clusters, why) in [
-        (vec![], one.as_path(), "one cluster"),
-        (vec!["--own-clusters"], l.as_path(), "decontX's own clustering (M38)"),
+        (vec!["--own-clusters"], l.as_path(), "--clusters and --own-clusters"),
         (vec!["--delta", "1"], l.as_path(), "a delta of one number"),
         (vec!["--max-iter", "0"], l.as_path(), "no iteration"),
     ] {

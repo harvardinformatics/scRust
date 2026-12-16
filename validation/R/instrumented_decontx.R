@@ -5,7 +5,7 @@
 # wrapper draws from or sets R's stream. Run it only through validation/slurm/m33_decontx.sbatch.
 #
 #   Rscript validation/R/instrumented_decontx.R --run <id> --filtered <10x dir> --raw <10x raw dir> \
-#     --base <base .rds> --out <dir> [--z given|own] [--background raw|none]
+#     --base <base .rds> --out <dir> [--z given|own] [--background raw|none] [--dbscan_eps <eps>]
 #
 # --background none passes background = NULL (M35): decontXEM then estimates eta, which x2_eta_* record.
 #
@@ -52,7 +52,7 @@ source(file.path(here, "lib", "clustering.R"))
 source(file.path(here, "lib", "decontx.R"))
 
 args <- df_args(list(run = NULL, filtered = NULL, raw = NULL, base = NULL, out = NULL, z = "given",
-                     background = "raw"))
+                     background = "raw", dbscan_eps = "default"))
 stopifnot(args$z %in% c("given", "own"), args$background %in% c("raw", "none"))
 sdir <- file.path(args$out, "stages")
 dir.create(sdir, recursive = TRUE, showWarnings = FALSE)
@@ -257,7 +257,8 @@ wrap("dbscan", "dbscan", function(f) function(x, eps, ...) {
 
 # The call -----------------------------------------------------------------------------------------
 inp <- dx_inputs(args$filtered, args$raw, args$base)
-call <- dx_call(inp, own = identical(args$z, "own"), background = identical(args$background, "raw"))
+call <- dx_call(inp, own = identical(args$z, "own"), background = identical(args$background, "raw"),
+                dbscan_eps = if (identical(args$dbscan_eps, "default")) NULL else as.numeric(args$dbscan_eps))
 res <- dx_write_results(call, inp, args$out, software)
 
 n_it <- length(em$divergence)
@@ -308,7 +309,7 @@ checks <- list(
     identical(unname(scale(t(npy_read(st("u6_sgd.npy"))), center = TRUE, scale = FALSE)[, 1:2]),
               unname(est$UMAP[, 1:2])))
 res$checks <- checks
-json_write(list(result = res, run = c(info, list(z = args$z, background = args$background, elapsed_s = proc.time()[["elapsed"]] - t0,
+json_write(list(result = res, run = c(info, list(z = args$z, background = args$background, dbscan_eps = args$dbscan_eps, elapsed_s = proc.time()[["elapsed"]] - t0,
                                                  peak_rss_kib = peak_rss_kib()))),
            file.path(args$out, "summary.json"))
 cat(sprintf("done: %d iterations (margin %s), %d fit_dirichlet calls, %d loglik calls, peak RSS %s KiB, %.0f s\n",

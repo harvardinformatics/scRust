@@ -34,7 +34,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// The switches (options without a value).
-const SWITCHES: [&str; 4] = ["no-estimate-delta", "cluster", "cluster-export", "umap"];
+const SWITCHES: [&str; 5] = ["no-estimate-delta", "cluster", "cluster-export", "umap", "own-clusters"];
 
 /// Clustering on the fly's directory (C3h).
 pub const CLUSTERS: &str = "clusters";
@@ -43,13 +43,10 @@ pub const CLUSTERS: &str = "clusters";
 pub const DECONTAMINATED_CLUSTERS: &str = "decontaminated_clusters";
 
 /// Options of the plan's command (docs/PLAN.md F3) that later milestones add.
-const LATER: [(&str, &str); 2] = [
-    ("own-clusters", "decontX's own clustering comes in milestone M38"),
-    ("batch", "batches are not part of Step 5 (docs/PLAN.md F6)"),
-];
+const LATER: [(&str, &str); 1] = [("batch", "batches are not part of Step 5 (docs/PLAN.md F6)")];
 
 pub const USAGE: &str = "\
-Usage: scrust decontx --counts <10x dir> [--clusters <tsv>] [--raw <10x raw dir>] --out <dir>
+Usage: scrust decontx --counts <10x dir> [--clusters <tsv> | --own-clusters] [--raw <10x raw dir>] --out <dir>
                       [--max-iter 500] [--delta 10,10] [--no-estimate-delta] [--convergence 0.001]
                       [--iter-loglik 10] [--var-genes 5000] [--dbscan-eps 1] [--seed 12345] [--umap]
                       [--cluster [--cluster-export]] [--cluster-preset workflow]
@@ -72,7 +69,17 @@ on any machine.
                      two columns), e.g. scrust cluster's seurat_clusters.tsv. As decontx.R does,
                      the cells are the counts' barcodes that have a label, in the counts' order;
                      only the partition matters (decontX renumbers the labels 1..K by first
-                     appearance). Without it, the cells are clustered on the fly (below)
+                     appearance). Without it (or --own-clusters), the cells are clustered on the
+                     fly (below)
+  --own-clusters     decontX's own clustering (milestone M38), as decontX(z = NULL) does: its UMAP
+                     (as --umap; umap.tsv is written), then dbscan::dbscan(umap, eps) with eps cut by
+                     a quarter while one label results (at most nine calls, minPts 5, the noise label
+                     0 counted as a cluster). If every call gives one label, decontX falls back to
+                     stats::kmeans(t(logcounts), 2), which stops in R on the sparse counts
+                     (\"argument is not a matrix\"); the command stops there too. It is also
+                     the workflow's fallback when --clusters or clustering on the fly gives fewer
+                     than two clusters. DBSCAN runs on the UMAP, so its clusters are R's under R's
+                     kernel
   --raw <dir>        Cell Ranger's raw_feature_bc_matrix/: its barcodes other than the cells'
                      are the background, whose row sums make the contamination profile eta (the
                      workflow always passes it). Its feature lines must be the counts'. Without
@@ -92,14 +99,13 @@ on any machine.
                      with_seed(seed). The PCA goes through OpenBLAS: the layout is R's under
                      R's kernel, and may differ under another, as R's own does
   --var-genes N      varGenes: the UMAP's genes (default 5000)
-  --dbscan-eps X     dbscanEps (default 1): decontX's own clustering's; recorded, unused until
-                     milestone M38
+  --dbscan-eps X     dbscanEps (default 1): DBSCAN's first eps in decontX's own clustering
   --seed N           decontX's seed: with_seed(N) around the call (default 12345)
   --threads N        threads for the EM's E-step (split by clusters), the decontaminated counts
                      and the clustering chain (default: SLURM_CPUS_PER_TASK, else 1); the
                      results do not depend on it
-decontX needs at least two clusters (it stops otherwise; its own clustering, the workflow's
-fallback, comes in milestone M38).
+decontX needs at least two clusters. As decontx.R does, labels with fewer than two (given or
+clustered on the fly) fall back to decontX's own clustering, which the summary records.
 
 The clustering chain (docs/PLAN.md C3h; milestone M36), as scrust cluster runs it:
   clustering on the fly (without --clusters): the cells are clustered first, as the workflow's
@@ -127,9 +133,10 @@ The clustering chain (docs/PLAN.md C3h; milestone M36), as scrust cluster runs i
 Outputs: contamination.tsv (one row per cell: barcode, contamination, decontX_clusters (the
 renumbered labels), theta, dropped: TRUE when the rounding left the cell with no counts),
 phi.tsv.gz and eta.tsv.gz (genes x K: id, symbol, then one column per cluster; eta's columns
-are equal with a background), loglik.txt (the log-likelihoods, one per line), with --umap umap.tsv (barcode, DecontX_UMAP_1,
-DecontX_UMAP_2), summary.json
-(\"result\": the cells, K, the iterations, delta, the log-likelihoods, the background's barcodes
+are equal with a background), loglik.txt (the log-likelihoods, one per line), with --umap or decontX's own clustering
+umap.tsv (barcode, DecontX_UMAP_1, DecontX_UMAP_2), summary.json
+(\"result\": the cells, K, the source of the clusters (with decontX's own: each DBSCAN call),
+the iterations, delta, the log-likelihoods, the background's barcodes
 and total, the counts' facts, the dropped cells, the digests of R's .Random.seed, and what
 clusters/ and decontaminated_clusters/ hold; \"run\": parameters, versions, timings and peak
 memory per phase; \"files\": the manifest, which lists the nested outputs by their own
@@ -240,14 +247,18 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         }
     }
     args.only(&[
-        "counts", "clusters", "raw", "out", "max-iter", "delta", "no-estimate-delta", "convergence", "iter-loglik", "var-genes", "dbscan-eps", "seed", "threads",
+        "counts", "clusters", "own-clusters", "raw", "out", "max-iter", "delta", "no-estimate-delta", "convergence", "iter-loglik", "var-genes", "dbscan-eps", "seed", "threads",
         "cluster", "cluster-preset", "cluster-params", "cluster-export", "cluster-metadata", "mt-genes", "umap",
     ])?;
     let mut phases = Phases::new();
     let start_time = cli::utc_now();
     let counts_dir = args.path("counts")?;
     let clusters_path = args.get("clusters").map(Path::new);
-    let on_the_fly = clusters_path.is_none();
+    let own_asked = args.flag("own-clusters");
+    if own_asked && clusters_path.is_some() {
+        return Err("--clusters and --own-clusters: one source of clusters".into());
+    }
+    let on_the_fly = clusters_path.is_none() && !own_asked;
     let raw_dir = args.get("raw").map(std::path::PathBuf::from);
     let out = args.path("out")?;
     let threads = cli::threads(&args)?;
@@ -328,6 +339,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     phases.mark("load");
     let mut hook_done: Option<(Json, usize)> = None;
     let (cells, z, n_without) = match clusters_path {
+        None if own_asked => (counts, Vec::new(), 0),
         Some(cp) => {
             let labels = read_labels(cp)?;
             cells_with_labels(counts, &labels)?
@@ -389,7 +401,15 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         None => None,
     };
     phases.mark("load background");
-    let d = run(Cow::Owned(cells), raw.as_ref(), Labels::Given(z), &params, threads, &mut Marks { phases: &mut phases }).map_err(|e| e.to_string())?;
+    // decontx.R: z_use <- if (nlevels(z) >= 2) z else NULL, decontX's own clustering
+    let distinct = z.iter().collect::<std::collections::HashSet<_>>().len();
+    let fallback = !own_asked && distinct < 2;
+    if fallback {
+        eprintln!("scrust decontx: the {} labels have {distinct} cluster(s); decontX's own clustering instead, as decontx.R passes z = NULL", if on_the_fly { "clustered" } else { "given" });
+    }
+    let labels = if own_asked || fallback { Labels::Own } else { Labels::Given(z) };
+    let d = run(Cow::Owned(cells), raw.as_ref(), labels, &params, threads, &mut Marks { phases: &mut phases }).map_err(|e| e.to_string())?;
+    let has_umap = d.umap.is_some();
     drop(raw);
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let (digests, written) = write_outputs(&d, &out, threads)?;
@@ -397,7 +417,13 @@ pub fn main(argv: &[String]) -> Result<(), String> {
 
     let mut result = result_json(&d, written.unrounded.field, written.decontaminated.field);
     if let Json::Object(items) = &mut result {
-        let source = if on_the_fly { "clustered on the fly (clusters/)" } else { "given (--clusters)" };
+        let source = match (own_asked, fallback, on_the_fly) {
+            (true, _, _) => "decontX's own (--own-clusters)",
+            (false, true, true) => "decontX's own (fallback: clustering on the fly gave one cluster)",
+            (false, true, false) => "decontX's own (fallback: --clusters gave one cluster)",
+            (false, false, true) => "clustered on the fly (clusters/)",
+            (false, false, false) => "given (--clusters)",
+        };
         items.push(("inputs".into(), Json::obj(vec![("counts_cells", Json::Int(n_counts as i64)), ("cells_without_label", Json::Int(n_without as i64)), ("cluster_source", Json::Str(source.into()))])));
         items.push(("files_sha256".into(), Json::obj(digests.iter().map(|(n, s)| (*n, Json::Str(s.clone()))).collect())));
         if let Some(u) = &d.umap {
@@ -414,11 +440,13 @@ pub fn main(argv: &[String]) -> Result<(), String> {
             ));
         }
     }
+    let own_note = d.own.as_ref().map(|o| format!(" (decontX's own: DBSCAN at eps {})", scio::fmt17(o.dbscan.last().map(|c| c.0).unwrap_or(f64::NAN))));
     let summary_line = format!(
-        "{} cells ({} without a label left out), K {}, {} iterations{}, delta {}, {} dropped by the rounding; .Random.seed after rbeta {}",
+        "{} cells ({} without a label left out), K {}{}, {} iterations{}, delta {}, {} dropped by the rounding; .Random.seed after rbeta {}",
         d.n_cells(),
         n_without,
         d.k,
+        own_note.unwrap_or_default(),
         d.iteration,
         if d.converged { "" } else { " (not converged)" },
         d.delta.iter().map(|&v| scio::fmt17(v)).collect::<Vec<_>>().join(","),
@@ -542,7 +570,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         m.push(Entry::new(f, role, "none", "tsv", &format!("{what}: genes x K, id, symbol, then one column per cluster (decontX_clusters)")).header(true));
     }
     m.push(Entry::new(LOGLIK, "decontx_loglik", "none", "text", "the log-likelihoods decontX records (every iterLogLik iterations and at convergence), one per line"));
-    if params.umap {
+    if has_umap {
         m.push(
             Entry::new(UMAP, "decontx_umap", "none", "tsv", "decontX's UMAP (reducedDim decontX_UMAP), one row per cell: barcode, DecontX_UMAP_1, DecontX_UMAP_2")
                 .header(true)

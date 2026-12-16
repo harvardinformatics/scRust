@@ -136,7 +136,7 @@ pub fn result_json(d: &Decontaminated, field_unrounded: &str, field_rounded: &st
         ("n_cells", Json::Int(d.n_cells() as i64)),
         ("n_features", Json::Int(d.n_features() as i64)),
         ("K", Json::Int(d.k as i64)),
-        ("z_given", Json::Bool(true)),
+        ("z_given", Json::Bool(d.own.is_none())),
         ("iteration", Json::Int(d.iteration as i64)),
         ("delta", strs17(&d.delta)),
         ("n_loglik", Json::Int(d.loglik.len() as i64)),
@@ -202,5 +202,19 @@ pub fn result_json(d: &Decontaminated, field_unrounded: &str, field_rounded: &st
         ("fit_dirichlet_steps", Json::Int(d.iterations.iter().filter_map(|i| i.fit_steps).map(|s| s as i64).sum())),
         ("background_barcodes_in_cells", d.background.as_ref().map(|b| Json::Int(b.barcodes_in_cells as i64)).unwrap_or(Json::Null)),
         ("cluster_sizes", Json::Vector(crate::em::members(&d.z, d.k).iter().map(|m| Json::Int(m.len() as i64)).collect())),
+        ("own_clusters", d.own.as_ref().map(own_json).unwrap_or(Json::Null)),
     ])
+}
+
+/// decontX's own clustering (M38): each DBSCAN call (its `eps`, how many labels, how many noise points).
+pub fn own_json(o: &crate::own::Own) -> Json {
+    let calls = o
+        .dbscan
+        .iter()
+        .map(|(eps, lab)| {
+            let distinct: std::collections::BTreeSet<i32> = lab.iter().copied().collect();
+            Json::obj(vec![("eps", Json::Str(fmt17(*eps))), ("labels", Json::Int(distinct.len() as i64)), ("noise", Json::Int(lab.iter().filter(|&&l| l == 0).count() as i64))])
+        })
+        .collect();
+    Json::obj(vec![("method", Json::Str("dbscan".into())), ("dbscan", Json::Vector(calls))])
 }

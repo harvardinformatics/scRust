@@ -243,3 +243,11 @@ Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M37).
 - [`m37_tiers.sbatch`](m37_tiers.sbatch) `portable|production` (`--array=1-8`): `scrust decontx --umap` against M33's direct run of the same profile, every file and `umap.tsv` included; into `data/decontx/m37/<profile>/<run>/`.
 - [`m37_cargo_tests.sbatch`](m37_cargo_tests.sbatch): `cargo test --workspace`, debug and release, into `data/decontx/m37/cargo_tests/<job id>/`.
 
+## decontX's own clustering (M38)
+
+Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M38).
+
+- [`m33_decontx.sbatch`](m33_decontx.sbatch) `<profile> own-kmeans <run>`: R's `decontX(z = NULL, dbscanEps = 1e-6)`, which reaches decontX's `kmeans` fallback and stops ("argument is not a matrix"); the job fails by design, and its log (in `data/decontx/logs/m38/`) is the reference of the port's stop.
+- [`m38_tiers.sbatch`](m38_tiers.sbatch) `portable|production` (`--array=1-4`): `scrust decontx --own-clusters` against M33's run of `decontX(z = NULL)` of the same profile, every file, `umap.tsv` and the clusters included; into `data/decontx/m38/<profile>/<run>/`. `SCRUST_BIN` names a copy of the binary, so a concurrent build cannot replace it.
+- [`m38_cargo_tests.sbatch`](m38_cargo_tests.sbatch): `cargo test --workspace`, debug and release, into `data/decontx/m38/cargo_tests/<job id>/`.
+

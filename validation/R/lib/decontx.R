@@ -94,14 +94,21 @@ dx_inputs <- function(filtered, raw, base) {
 # `background = FALSE` passes background = NULL, decontX's own default (M35): decontX then estimates eta from the
 # other clusters (estimate_eta = TRUE). The workflow always passes the raw matrix; these runs are references of the
 # original tool alone, for scrust decontx without --raw.
-dx_call <- function(inp, own = FALSE, background = TRUE) {
+#
+# `dbscan_eps` (M38) passes decontX's dbscanEps; NULL leaves its default (1). A tiny value makes every cell DBSCAN's
+# noise, so decontX falls back to kmeans (the references of its kmeans path).
+dx_call <- function(inp, own = FALSE, background = TRUE, dbscan_eps = NULL) {
   z_use <- if (own) NULL else inp$z_use
   bg <- if (background) inp$background else NULL
   set.seed(WORKFLOW_SEED)
   before <- rng_state()
   t0 <- proc.time()[["elapsed"]]
-  cap <- dx_capture(decontX(x = inp$decon_counts, z = z_use, background = bg, seed = WORKFLOW_SEED,
-                            verbose = FALSE))
+  cap <- if (is.null(dbscan_eps)) {
+    dx_capture(decontX(x = inp$decon_counts, z = z_use, background = bg, seed = WORKFLOW_SEED, verbose = FALSE))
+  } else {
+    dx_capture(decontX(x = inp$decon_counts, z = z_use, background = bg, seed = WORKFLOW_SEED, verbose = FALSE,
+                       dbscanEps = dbscan_eps))
+  }
   elapsed <- proc.time()[["elapsed"]] - t0
   after <- rng_state()
   list(res = cap$value, z_given = !is.null(z_use), background = background, elapsed_s = elapsed, printed = cap$printed,
