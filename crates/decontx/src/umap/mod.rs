@@ -9,4 +9,5 @@ pub mod fnn;
 pub mod graph;
 pub mod nn;
 pub mod pca;
+pub mod sgd;
 pub mod topgenes;

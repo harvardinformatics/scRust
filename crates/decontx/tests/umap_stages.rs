@@ -4,7 +4,7 @@
 //! (Haswell). The data are not committed; without them the test is skipped. `SCRUST_UMAP_RUNS` (`all`, or run
 //! names) widens it beyond tier T.
 
-use decontx::umap::{graph, nn, pca, topgenes};
+use decontx::umap::{graph, nn, pca, sgd, topgenes};
 use rcompat::rng::RRng;
 use scio::{Counts, Json};
 use std::collections::HashMap;
@@ -114,6 +114,18 @@ fn check_run(run: &Path) {
     let pruned = graph::prune(&v, n_epochs);
     assert_bits(&graph::epochs_per_sample(&pruned.x, n_epochs), &f64s(&npy(&st.join("u5_epochs_per_sample.npy"))), &format!("{name}: epochs per sample"));
     eprintln!("{name}: U3 holds ({} edges, {} after pruning, {} component(s))", v.nnz(), pruned.nnz(), graph::n_components(&v));
+    // U6, teacher-forced: R's initial coordinates, R's pruned graph and epochs, R's stream before the SGD
+    let ab = Json::parse(&fs::read_to_string(st.join("u5_ab.json")).unwrap()).unwrap();
+    let a: f64 = ab.get("a").unwrap().as_str().unwrap().parse().unwrap();
+    let b: f64 = ab.get("b").unwrap().as_str().unwrap().parse().unwrap();
+    let init = f64s(&npy(&st.join("u4_init.npy")));
+    let tail: Vec<u32> = (0..pruned.ncol).flat_map(|j| std::iter::repeat_n(j as u32, pruned.p[j + 1] - pruned.p[j])).collect();
+    let eps = graph::epochs_per_sample(&pruned.x, n_epochs);
+    let mut rng = RRng::from_random_seed(&i32s(&npy(&st.join("u6_rng_before_sgd.npy")))).unwrap();
+    let t6 = std::time::Instant::now();
+    let out = sgd::optimize_layout(&init, pn, &sgd::Graph { head: &pruned.i, tail: &tail, epochs_per_sample: &eps }, n_epochs as u32, a, b, &mut rng);
+    assert_bits(&out, &f64s(&npy(&st.join("u6_sgd.npy"))), &format!("{name}: the SGD's coordinates"));
+    eprintln!("{name}: U6 holds ({} epochs, {:.1} s)", n_epochs, t6.elapsed().as_secs_f64());
     // U1, under the dumps' kernel only
     if rcompat::blas::corename() != "Haswell" {
         eprintln!("{name}: U1 skipped (kernel {})", rcompat::blas::corename());
