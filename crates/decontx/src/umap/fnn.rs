@@ -11,20 +11,20 @@
 /// `FNN_err` in `kd_split.cpp`.
 const FNN_ERR: f64 = 0.001;
 
-enum Node {
+pub(crate) enum Node {
     Leaf(Vec<usize>),
     Split { cut_dim: usize, cut_val: f64, lo_bnd: f64, hi_bnd: f64, lo: Box<Node>, hi: Box<Node> },
 }
 
 /// The points: `n` points of `d` coordinates, row by row (`t(data)`).
-struct Points<'a> {
-    x: &'a [f64],
-    d: usize,
+pub(crate) struct Points<'a> {
+    pub(crate) x: &'a [f64],
+    pub(crate) d: usize,
 }
 
 impl Points<'_> {
     #[inline]
-    fn at(&self, i: usize, k: usize) -> f64 {
+    pub(crate) fn at(&self, i: usize, k: usize) -> f64 {
         self.x[i * self.d + k]
     }
 }
@@ -138,20 +138,20 @@ fn sl_midpt_split(pa: &Points, pidx: &mut [usize], lo: &[f64], hi: &[f64]) -> (u
     (cut_dim, cut_val, n_lo)
 }
 
-/// `rkd_tree` with bucket size 1.
-fn rkd_tree(pa: &Points, pidx: &mut [usize], lo: &mut [f64], hi: &mut [f64]) -> Node {
+/// `rkd_tree` with bucket size `bsp` (FNN: 1; dbscan: 10), the sliding-midpoint rule.
+pub(crate) fn rkd_tree(pa: &Points, pidx: &mut [usize], lo: &mut [f64], hi: &mut [f64], bsp: usize) -> Node {
     let n = pidx.len();
-    if n <= 1 {
+    if n <= bsp {
         return Node::Leaf(pidx.to_vec());
     }
     let (cd, cv, n_lo) = sl_midpt_split(pa, pidx, lo, hi);
     let (lv, hv) = (lo[cd], hi[cd]);
     let (left, right) = pidx.split_at_mut(n_lo);
     hi[cd] = cv;
-    let lo_child = rkd_tree(pa, left, lo, hi);
+    let lo_child = rkd_tree(pa, left, lo, hi, bsp);
     hi[cd] = hv;
     lo[cd] = cv;
-    let hi_child = rkd_tree(pa, right, lo, hi);
+    let hi_child = rkd_tree(pa, right, lo, hi, bsp);
     lo[cd] = lv;
     Node::Split { cut_dim: cd, cut_val: cv, lo_bnd: lv, hi_bnd: hv, lo: Box::new(lo_child), hi: Box::new(hi_child) }
 }
@@ -247,7 +247,7 @@ impl Search<'_> {
 }
 
 /// `annBoxDistance`.
-fn box_distance(q: &[f64], lo: &[f64], hi: &[f64]) -> f64 {
+pub(crate) fn box_distance(q: &[f64], lo: &[f64], hi: &[f64]) -> f64 {
     let mut dist = 0.0;
     for d in 0..q.len() {
         if q[d] < lo[d] {
@@ -261,20 +261,11 @@ fn box_distance(q: &[f64], lo: &[f64], hi: &[f64]) -> f64 {
     dist
 }
 
-/// uwot's `FNN_nn(X, k, include_self = TRUE)` for `X` (`n x d`, column-major): `(idx, dist)`, each `n x k`
-/// column-major, indices 1-based as R returns them.
-pub fn fnn_nn(x: &[f64], n: usize, d: usize, k: usize) -> (Vec<i32>, Vec<f64>) {
-    assert!(k >= 2 && k <= n, "fnn_nn: k must be in 2..=n");
-    // t(data): row by row
-    let mut rows = vec![0.0; n * d];
-    for j in 0..d {
-        for i in 0..n {
-            rows[i * d + j] = x[j * n + i];
-        }
-    }
-    let pa = Points { x: &rows, d };
+/// `ANNkd_tree(pa, n, d, bsp, ANN_KD_SUGGEST)`: `annEnclRect`, then `rkd_tree`. Returns the root and the
+/// bounding box.
+pub(crate) fn build(pa: &Points, n: usize, bsp: usize) -> (Node, Vec<f64>, Vec<f64>) {
+    let d = pa.d;
     let mut pidx: Vec<usize> = (0..n).collect();
-    // annEnclRect
     let mut lo = vec![0.0; d];
     let mut hi = vec![0.0; d];
     for k2 in 0..d {
@@ -291,7 +282,23 @@ pub fn fnn_nn(x: &[f64], n: usize, d: usize, k: usize) -> (Vec<i32>, Vec<f64>) {
         hi[k2] = h;
     }
     let (blo, bhi) = (lo.clone(), hi.clone());
-    let root = rkd_tree(&pa, &mut pidx, &mut lo, &mut hi);
+    let root = rkd_tree(pa, &mut pidx, &mut lo, &mut hi, bsp);
+    (root, blo, bhi)
+}
+
+/// uwot's `FNN_nn(X, k, include_self = TRUE)` for `X` (`n x d`, column-major): `(idx, dist)`, each `n x k`
+/// column-major, indices 1-based as R returns them.
+pub fn fnn_nn(x: &[f64], n: usize, d: usize, k: usize) -> (Vec<i32>, Vec<f64>) {
+    assert!(k >= 2 && k <= n, "fnn_nn: k must be in 2..=n");
+    // t(data): row by row
+    let mut rows = vec![0.0; n * d];
+    for j in 0..d {
+        for i in 0..n {
+            rows[i * d + j] = x[j * n + i];
+        }
+    }
+    let pa = Points { x: &rows, d };
+    let (root, blo, bhi) = build(&pa, n, 1);
     let kk = k; // get.knn(X, k - 1) asks ANN for k neighbours and drops the first
     let mut idx = vec![0i32; n * k];
     let mut dist = vec![0.0; n * k];

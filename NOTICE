@@ -57,6 +57,8 @@ DelayedArray 0.36.1, SparseArray       Artistic-2.0 (rowVars of a DelayedMatrix)
 FNN 1.1.4.1 (ANN 1.1)                  GPL (>= 2); ANN itself is LGPL-2.1
                                        (see "Ported code")
 RSpectra 0.16-2 (Spectra)              MPL-2.0 (see "Ported code")
+dbscan 1.2.7 (with ANN 1.1)            GPL (>= 3); ANN itself is LGPL-2.1
+                                       (decontX's own clustering; see "Ported code")
 Eigen 3.4 (RcppEigen 0.3.4.0.2)        MPL-2.0 (see "Ported code")
 
 Ported code
@@ -502,6 +504,18 @@ statement:
   The MPL-2.0 permits distribution of a larger work under the GPL (its
   section 3.3; Spectra and Eigen are not marked "Incompatible With Secondary
   Licenses").
+
+decontX's own clustering (milestone M38), in crates/decontx/src/own/, ports
+statement by statement:
+
+- decontX 1.8.0 (MIT): .decontxInitializeZ's DBSCAN loop (R/decon.R), in
+  mod.rs; its kmeans fallback stops in R on sparse counts, and the port stops
+  there too.
+- dbscan 1.2.7 (Michael Hahsler and contributors; GPL (>= 3)): dbscan_int
+  (src/dbscan.cpp) and regionQuery (src/regionQuery.cpp), with ANN 1.1 as dbscan
+  modifies it (LGPL-2.1): the fixed-radius search that returns every point in
+  range (annkFRSearch2 and ann_FR_search, src/ANN/kd_fix_rad_search.cpp), on
+  the kd-tree of fnn.rs built with buckets of 10, in dbscan.rs.
 
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------

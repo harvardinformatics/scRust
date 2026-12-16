@@ -179,7 +179,7 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `decontx_contamination` | `contamination.tsv` (`decontx`, M35): one row per cell: barcode, contamination, decontX_clusters (the labels renumbered 1..K), theta, dropped (`TRUE` when the rounding left the cell with no counts) | tsv | cells (`barcode`) |
 | `decontx_phi`, `decontx_eta` | `phi.tsv.gz`, `eta.tsv.gz` (`decontx`, M35): genes x K, id, symbol, then one column per cluster | tsv (gzipped) | |
 | `decontx_loglik` | `loglik.txt` (`decontx`, M35): the log-likelihoods decontX records, one per line | text | |
-| `decontx_umap` | `umap.tsv` (`decontx --umap`, M37): decontX's UMAP, one row per cell: barcode, DecontX_UMAP_1, DecontX_UMAP_2 | tsv | cells (`barcode`) |
+| `decontx_umap` | `umap.tsv` (`decontx --umap` or `--own-clusters`, M37, M38): decontX's UMAP, one row per cell: barcode, DecontX_UMAP_1, DecontX_UMAP_2 | tsv | cells (`barcode`) |
 | `ambient_profile` | `ambient.tsv` (`emptydrops`, M30): the ambient proportions, one row per kept gene: index (its row in the input, 1-based), id, symbol, name (`make.unique` of the symbols), proportion | tsv | features (`name`) |
 | `doublet_sweep_stats`, `doublet_bcmvn` | `sweep_stats.tsv`, `bcmvn.tsv` (`doubletfinder`) | tsv | |
 | `stage_dump`, `stage_index`, `stage_scalars`, `start_partitions` | `stages/` (`--dump-stages`, `--keep-stages`): the instrumented R runs' layout, for validation | npy, tsv, json | |

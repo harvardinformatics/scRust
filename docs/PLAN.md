@@ -1706,7 +1706,7 @@ Part C reproduces the chain on these objects: M17 compared the 60 objects of the
 **New:**
 - in `rcompat`: `rbeta` (Cheng's BB and BC, with nmath's static state), MCMCprecision's `fit_dirichlet`, `dirichlet_fp` and `inv_digamma`; Rcpp sugar's `colSums` order;
 - in `decontx`: the background profile, the label renumbering, `decontXInitialize`, `decontXEM`, `decontXLogLik`, `calculateNativeMatrix`, the convergence loop, the workflow's rounding and dropped cells;
-- for decontX's UMAP and its own clustering (M37, M38): scater's top-gene selection (`rowVars`), FNN's exact kd-tree search (ANN), uwot's `smooth_knn`, fuzzy union and pruning, the spectral initialisation (Spectra's symmetric Lanczos, `eigs_sym`), `nls` for `a` and `b`, the `float` SGD with uwot's PCG32 seeding; dbscan 1.2.7 (ANN's fixed-radius search, the expansion order); `kmeans` (Hartigan–Wong, `kmns.f`).
+- for decontX's UMAP and its own clustering (M37, M38): scater's top-gene selection (`rowVars`), FNN's exact kd-tree search (ANN), uwot's `smooth_knn`, fuzzy union and pruning, the spectral initialisation (Spectra's symmetric Lanczos, `eigs_sym`), `nls` for `a` and `b`, the `float` SGD with uwot's PCG32 seeding; dbscan 1.2.7 (ANN's fixed-radius search, the expansion order); `kmeans` (Hartigan–Wong, `kmns.f`), which M38 found unreachable: decontX's call stops in R first.
 
 **Where the clusters come from** (A7b; decision F-1 below):
 - (a) `--clusters <file>`: labels from `scrust cluster` (`seurat_clusters.tsv`), `scrust emptydrops --cluster` (`cells_clusters/`) or any other source, matched to the cells by barcode;
@@ -1787,7 +1787,7 @@ M33 confirmed the roles: the six cover the FNN path (`tenx_SRR18256555`, 3,108 c
 | Saved outputs (T, P and the panel) | `decontaminated/` against the saved objects' RNA counts (the row names after `CreateSeuratObject`'s replacement of `_` by `-`, M33) | identical |
 | Clustering | `--cluster` against the saved objects (K12's checks) and against the two commands; source (b) against the base objects' labels | as K12 |
 | X4 UMAP (M37) | each stage against the instrumented runs; the coordinates | exact under the reference kernel; across kernels, settled in M37 with the user (M33: R's own layouts differ between kernels on 3 of 8 runs) |
-| X5 own clustering (M38) | DBSCAN's labels at each `eps`, `kmeans`' labels; the EM on them | exact where X4 is exact |
+| X5 own clustering (M38) | DBSCAN's labels at each `eps`; the EM on them; where decontX reaches `kmeans`, R's stop | exact where X4 is exact (DBSCAN on R's UMAP: exact on any kernel) |
 | In memory | the library's output written, against the command's files | byte-identical |
 | Threads | outputs at 1 and many `--threads` | byte-identical |
 | Performance | peak RSS and time against the direct R run and the workflow's job | lower memory and time |
@@ -1801,7 +1801,7 @@ M33 confirmed the roles: the six cover the FNN path (`tenx_SRR18256555`, 3,108 c
 | M35 | The EM: the background, the labels, the start, `decontXEM`, `fit_dirichlet`, the log-likelihood, `calculateNativeMatrix`, the rounding; `scrust decontx` with `--clusters` (and without `--raw`), the outputs, the library entry point (A3), `scrust validate decontx` | X1–X3 exact on T and P; every file identical to the direct runs'; `decontaminated/` identical to the saved counts; the in-memory test in `cargo test` (tier T from committed fixtures); independent of `--threads` |
 | M36 | `--cluster` (and `--cluster-export`) through C3h, with `percent.mt` and `--mt-genes`; clusters on the fly (source b) | the clustering's checks on T and P in both profiles; source (b)'s labels are the base objects'; the peak the largest of the steps' |
 | M37 | decontX's UMAP (`--umap`): `logNormCounts`, the top genes, irlba, FNN and Annoy, `smooth_knn`, the spectral initialisation (Spectra), `a` and `b`, the SGD | X4 on T and P |
-| M38 | decontX's own clustering (`--own-clusters`, and the fallback below two clusters): DBSCAN, `kmeans` | X5 on T and the `z = NULL` runs |
+| M38 | decontX's own clustering (`--own-clusters`, and the fallback below two clusters): DBSCAN; `kmeans` stops in R, and the port stops there too | X5 on T and the `z = NULL` runs |
 | M39 | Full panel and documentation: the 60 runs with `--cluster` (sbatch arrays, production profile, on the CPU type of each job); the benchmark (A7 step 6) and the guide (A7 step 7: `docs/guide/decontx.md`, the chaining page and the schematics; `check_docs.py` on fresh runs) | all 60 identical (counts; the clustering as K12); the rows and findings in `docs/benchmarks.md`; every file, column, option and example the guide names checked |
 
 **Status (2026-12-13): M33 met** ([docs/validation/decontx.md](validation/decontx.md), M33): P1 holds (715 of 718 functions; withr's three differ only by its own post-definition edits); the base objects' barcodes are the filtered matrices' on all 62; nothing draws before `rbeta` and the call restores R's stream; `decontXcounts` keeps the input's pattern; the 44 runs on T and P (direct in both profiles with the chain, `z = NULL` on T and two P samples in both, instrumented in one, the UMAP's cost) reproduce the saved counts on 16 of 16 and the saved clustering on 8 of 8 in the production profile; decontX's EM files are identical under both kernels on all 12; R's own UMAP differs between kernels on 3 of 8 runs (X4's criterion is M37's, with the user); the UMAP is 29–76% of decontX's time on tier P; the 60 saved objects and tier T's two are exported with their base labels. New R runs approved by the user on 2026-12-13.
@@ -1826,6 +1826,9 @@ The peak is the larger step's (at most 0.07 GiB above). `--sample` is left out: 
 - the float SGD.
 
 X4 is exact stage by stage and end to end on all 8 runs with `z` given. With `--umap` the command equals R's direct runs in both profiles, `umap.tsv` included, also where R's own layouts differ between the kernels. Across kernels the UMAP is not graded, since R's own layouts differ there (decided by the user on 2026-12-15, "Accept"; `[decontx.X4]`).
+
+
+**Status (2026-12-16): M38 met** ([docs/validation/decontx.md](validation/decontx.md), M38): `scrust decontx --own-clusters`, and the fallback when the labels have one cluster: decontX's own clustering, DBSCAN (dbscan 1.2.7 with ANN's fixed-radius search) on its UMAP. X5 is exact: DBSCAN on R's UMAP on all 4 runs with `z = NULL`, and the command's files equal R's `decontX(z = NULL)` in both profiles. decontX's `kmeans` fallback stops in R on sparse counts (it calls base R's `t` on a `dgCMatrix`); the port stops there too (decided by the user on 2026-12-16, "Stop as R does"; `[decontx.X5]`).
 
 Dependencies:
 - M34 needs only M33;

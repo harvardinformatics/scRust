@@ -332,3 +332,31 @@ The times are the whole command (reading, the UMAP, the EM, the files) at 8 thre
 
   The command stops with a message on these instead of guessing. The disconnected-graph `"spca"` start is ported, but no run reaches it.
 
+
+## M38: decontX's own clustering (X5)
+
+M38 ports decontX's own clustering (PLAN F1 step 4, F3 source (c)): `.decontxInitializeZ` with `z = NULL`, as `scrust decontx --own-clusters` and as the workflow's fallback when the labels have fewer than two clusters (`decontx.R` then passes `z = NULL`). On decontX's UMAP (M37), `dbscan::dbscan(umap, eps)` (`minPts = 5`, border points, ANN's kd-tree with buckets of 10) is called with `eps` cut by a quarter while one label results (at most nine calls; the noise label 0 counts as a cluster). The port is in `crates/decontx/src/own/`: dbscan 1.2.7's `dbscan_int` and ANN's fixed-radius search as dbscan modifies it (every point within the radius, in the tree's traversal order, which decides where a border point goes and how clusters are numbered), on M37's ANN tree.
+
+### Outcome
+
+X5 is exact in both profiles:
+
+- **DBSCAN on R's UMAP** (`crates/decontx/tests/own_stages.rs`; no BLAS, so under any kernel): each call's `eps` and labels equal M33's dumps (`z_dbscan.tsv`) on all 4 runs with `z = NULL`: one call at `eps` 1 on `tenx_test` (2 clusters), `tenx_SRR18256555` (10) and `emptydrops_10xmousebrain` (7); three on `emptydrops_test` (one label at 1 and 0.75, 2 clusters at 0.5625). No run has noise points.
+- **The command** ([`m38_tiers.sbatch`](../../validation/slurm/m38_tiers.sbatch), arrays 2865927 portable and 2865935 production): `scrust decontx --own-clusters --raw` passes `scrust validate decontx` against M33's run of `decontX(z = NULL)` of the same profile on all 4 runs in both profiles. Every file is identical: the UMAP, the clusters in `contamination.tsv`, `phi`, `eta`, the log-likelihoods, both count directories.
+- **In `cargo test`** (`crates/scrust/tests/m38.rs`, tier T, kernel-gated): the files against R's (`reference_own/`); the same at 1 and 5 threads; a labels file with one cluster falls back to decontX's own clustering, with the same files and the source recorded; `--dbscan-eps 1e-6` stops (below); `--clusters` with `--own-clusters` is refused.
+
+| run | cells | DBSCAN calls | K | iterations | dropped | time, production (s) | peak RSS (GiB) | R's decontX call, z = NULL (s, M33) | R's peak (GiB) |
+|---|---|---|---|---|---|---|---|---|---|
+| tenx_test | 300 | 1 | 2 | 32 | 0 | 0.6 | 0.02 | 21.4 | 1.03 |
+| emptydrops_test | 267 | 3 | 2 | 73 | 0 | 0.6 | 0.02 | 21.2 | 1.03 |
+| tenx_SRR18256555 | 3,108 | 1 | 10 | 87 | 249 | 12.0 | 0.32 | 69.6 | 1.96 |
+| emptydrops_10xmousebrain | 12,289 | 1 | 7 | 94 | 335 | 71.8 | 2.15 | 545.1 | 9.38 |
+
+The port's times are the whole command at 8 threads; R's are the whole R script (reading, decontX, writing) at one thread.
+
+`cargo test --workspace` passes in debug and in release (412 tests, 5 ignored, no warnings; [`m38_cargo_tests.sbatch`](../../validation/slurm/m38_cargo_tests.sbatch), job 2865943).
+
+### Findings
+
+- **decontX's `kmeans` fallback stops in R.** When every DBSCAN call gives one label, decontX calls `stats::kmeans(t(SingleCellExperiment::logcounts(sce)), 2)`. The logcounts are a `dgCMatrix`, and decontX imports only Matrix's class (`importClassesFrom(Matrix, dgCMatrix)`), not its `t` method, so base R's `t.default` stops: "argument is not a matrix". M38's R runs with `dbscanEps = 1e-6` (every cell is noise, so all nine calls give one label) stopped there on `tenx_test` and `emptydrops_10xmousebrain` in both profiles (`m33_decontx.sbatch <profile> own-kmeans`, jobs 2859469, 2859471, 2859485, 2859488; logs in `data/decontx/logs/m38/`). decontX 1.8.0 therefore never returns from this path on sparse counts, which is what the workflow passes. **The port stops there too, decided by the user on 2026-12-16** ("Stop as R does"), with a message that suggests a larger `--dbscan-eps` or given clusters; it has no `kmeans`. The alternative, not chosen, ran `kmeans` as decontX intends, against R runs with a patched decontX.
+- **Paths not taken by any run:** noise points (label 0 as a cluster of its own) and border points reached from two clusters. The port follows dbscan's order for both, but no run has them.

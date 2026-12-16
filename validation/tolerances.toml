@@ -1699,3 +1699,14 @@ criterion = "exact under the run's kernel; across kernels not graded"
 runs = 8
 profiles = ["portable", "production"]
 
+# M38 (decontX's own clustering, X5; docs/validation/decontx.md, M38). DBSCAN on R's own UMAP: each call's eps and
+# labels equal M33's z_dbscan.tsv on the 4 runs with z = NULL (crates/decontx/tests/own_stages.rs; no BLAS, any
+# kernel). scrust decontx --own-clusters against M33's runs of decontX(z = NULL) of the same profile: every file
+# identical on all 4 runs in both profiles (m38_tiers.sbatch, arrays 2865927 and 2865935). Where DBSCAN gives one
+# label at every eps, decontX's kmeans fallback stops in R ("argument is not a matrix"; jobs 2859469, 2859471,
+# 2859485, 2859488), and the port stops too (decided by the user on 2026-12-16, "Stop as R does").
+[decontx.X5]
+criterion = "exact where X4 is exact; DBSCAN on R's UMAP exact under any kernel; the kmeans fallback stops as R does"
+runs = 4
+profiles = ["portable", "production"]
+dbscan_calls = 6

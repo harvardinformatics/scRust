@@ -9,11 +9,13 @@
 //! - [`output`]: the files, as text.
 //!
 //! - [`umap`] (M37): decontX's UMAP, stage by stage (uwot 0.2.5, with irlba, FNN, RcppAnnoy and RSpectra).
+//! - [`own`] (M38): decontX's own clustering on its UMAP: DBSCAN (dbscan 1.2.7).
 //!
 //! The decontamination uses no BLAS, so its values are R's bit for bit on any machine; the UMAP's PCA goes
-//! through OpenBLAS, so the UMAP is R's under R's kernel. decontX's own clustering (M38) is not here yet.
+//! through OpenBLAS, so the UMAP, and DBSCAN's clusters on it, are R's under R's kernel.
 
 pub mod em;
+pub mod own;
 pub mod umap;
 pub mod output;
 pub mod run;
@@ -43,12 +45,16 @@ pub enum DecontxError {
     Divergence { iteration: usize },
     /// decontX's UMAP failed, or reached a path the port does not take (milestone M37).
     Umap(String),
+    /// decontX's own clustering stopped where R stops (its `kmeans` fallback; milestone M38).
+    Own(String),
+    /// `.processdbscanEps`: "Parameter 'dbscanEps' needs to be non-negative."
+    DbscanEps,
 }
 
 impl fmt::Display for DecontxError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            DecontxError::OneCluster => write!(f, "no need to decontaminate when only one cluster is in the dataset (decontX's own clustering, the fallback, comes in milestone M38)"),
+            DecontxError::OneCluster => write!(f, "no need to decontaminate when only one cluster is in the dataset"),
             DecontxError::LabelsLength { labels, cells } => write!(f, "{labels} labels for {cells} cells"),
             DecontxError::MissingValue => write!(f, "missing value in 'counts' matrix"),
             DecontxError::Delta => write!(f, "'delta' needs to be a numeric vector of length 2 containing positive values"),
@@ -56,6 +62,8 @@ impl fmt::Display for DecontxError {
             DecontxError::Dirichlet(e) => write!(f, "{e}"),
             DecontxError::Divergence { iteration } => write!(f, "iteration {iteration}: the change in theta is NaN (missing value where TRUE/FALSE needed)"),
             DecontxError::Umap(e) => write!(f, "decontX's UMAP: {e}"),
+            DecontxError::Own(e) => write!(f, "decontX's own clustering: {e}"),
+            DecontxError::DbscanEps => write!(f, "parameter 'dbscanEps' needs to be non-negative"),
         }
     }
 }
