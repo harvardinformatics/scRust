@@ -3,8 +3,28 @@
 //! then the script's `drop0(round())` and the cells left with no counts, every stage computed by Rust through
 //! the library entry point [`decontx::run::run`]. The command reads the counts, the background and the labels,
 //! calls it and writes its result: a thin read-call-write layer (A3).
+//!
+//! Milestone M36 adds the clustering chain (C3h), twice, as in `scrust doubletfinder` and `scrust emptydrops`:
+//!
+//! - **clustering on the fly** (source (b), decision F-1): given no `--clusters`, the cells are clustered first
+//!   with the workflow's preset and `percent.mt`, as `tenx2seuratrds.R` and `emptydrops.R` clustered the base
+//!   objects whose labels the workflow hands decontX, and the labels go to decontX in memory. The clustering is
+//!   written to `clusters/` (labels only: the scores are not computed unless a parameter file asks for them);
+//! - **`--cluster`:** after the call, the decontaminated, rounded cells go from memory to the chain, as
+//!   `decontx.R` clusters them before saving (`CreateSeuratObject`, `percent.mt`, SCTransform,
+//!   `require_min_cells_for_pca(context = "decontx")`, RunPCA, FindNeighbors, FindClusters,
+//!   `add_silhouette_to_metadata`), and `decontaminated_clusters/` gets what `scrust cluster --counts
+//!   <out>/decontaminated --preset workflow --percent-mt` writes ([`crate::recluster`]).
+//!
+//! Both are nested outputs. At each hand-off the step before is freed and the allocator settled, so the peak is
+//! the largest step's: clustering on the fly gives the chain the counts to own (it frees them stage by stage, as
+//! `scrust cluster` does) and reads them again for decontX.
 
 use crate::cli::{self, Args, Phases};
+use crate::cmd_cluster::{self, Record, Settings};
+use crate::recluster::{chain_params_of, equivalent_command_with, nested_entry, nested_result, Recluster};
+use cluster::chain::{self, Clustered, Options};
+use cluster::chain_output::Writer;
 use decontx::output::{self, result_json, rng_digest, CONTAMINATION, DECONTAMINATED, ETA, LOGLIK, PHI, UNROUNDED};
 use decontx::run::{run, Decontaminated, Labels, Observer, Params};
 use scio::manifest::{Entry, Ids, Input as ProvInput, Manifest, Provenance};
@@ -14,25 +34,27 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// The switches (options without a value).
-const SWITCHES: [&str; 1] = ["no-estimate-delta"];
+const SWITCHES: [&str; 3] = ["no-estimate-delta", "cluster", "cluster-export"];
+
+/// Clustering on the fly's directory (C3h).
+pub const CLUSTERS: &str = "clusters";
+
+/// The decontaminated cells' clustering (`--cluster`).
+pub const DECONTAMINATED_CLUSTERS: &str = "decontaminated_clusters";
 
 /// Options of the plan's command (docs/PLAN.md F3) that later milestones add.
-const LATER: [(&str, &str); 9] = [
+const LATER: [(&str, &str); 3] = [
     ("own-clusters", "decontX's own clustering comes in milestone M38"),
     ("umap", "decontX's UMAP comes in milestone M37"),
-    ("cluster", "clustering the decontaminated cells comes in milestone M36"),
-    ("cluster-preset", "clustering the decontaminated cells comes in milestone M36"),
-    ("cluster-params", "clustering the decontaminated cells comes in milestone M36"),
-    ("cluster-export", "clustering the decontaminated cells comes in milestone M36"),
-    ("sample", "clustering the decontaminated cells comes in milestone M36"),
-    ("mt-genes", "clustering the decontaminated cells comes in milestone M36"),
     ("batch", "batches are not part of Step 5 (docs/PLAN.md F6)"),
 ];
 
 pub const USAGE: &str = "\
-Usage: scrust decontx --counts <10x dir> --clusters <tsv> [--raw <10x raw dir>] --out <dir>
+Usage: scrust decontx --counts <10x dir> [--clusters <tsv>] [--raw <10x raw dir>] --out <dir>
                       [--max-iter 500] [--delta 10,10] [--no-estimate-delta] [--convergence 0.001]
                       [--iter-loglik 10] [--var-genes 5000] [--dbscan-eps 1] [--seed 12345]
+                      [--cluster [--cluster-export]] [--cluster-preset workflow]
+                      [--cluster-params <file.toml>] [--cluster-metadata <tsv>] [--mt-genes <file>]
                       [--threads N]
 
 decontX 1.8.0's decontX as the workflow's decontx.R calls it (docs/PLAN.md F1), with
@@ -51,8 +73,7 @@ on any machine.
                      two columns), e.g. scrust cluster's seurat_clusters.tsv. As decontx.R does,
                      the cells are the counts' barcodes that have a label, in the counts' order;
                      only the partition matters (decontX renumbers the labels 1..K by first
-                     appearance). At least two clusters (decontX stops otherwise; its own
-                     clustering, the workflow's fallback, comes in milestone M38)
+                     appearance). Without it, the cells are clustered on the fly (below)
   --raw <dir>        Cell Ranger's raw_feature_bc_matrix/: its barcodes other than the cells'
                      are the background, whose row sums make the contamination profile eta (the
                      workflow always passes it). Its feature lines must be the counts'. Without
@@ -67,17 +88,44 @@ on any machine.
   --var-genes N      varGenes (default 5000) and --dbscan-eps X (default 1): decontX's UMAP and
   --dbscan-eps X     own clustering's; recorded, unused until milestones M37 and M38
   --seed N           decontX's seed: with_seed(N) around the call (default 12345)
-  --threads N        threads for the EM's E-step (split by clusters) and the decontaminated
-                     counts (default: SLURM_CPUS_PER_TASK, else 1); the results do not depend on it
+  --threads N        threads for the EM's E-step (split by clusters), the decontaminated counts
+                     and the clustering chain (default: SLURM_CPUS_PER_TASK, else 1); the
+                     results do not depend on it
+decontX needs at least two clusters (it stops otherwise; its own clustering, the workflow's
+fallback, comes in milestone M38).
+
+The clustering chain (docs/PLAN.md C3h; milestone M36), as scrust cluster runs it:
+  clustering on the fly (without --clusters): the cells are clustered first, as the workflow's
+     tenx2seuratrds.R and emptydrops.R clustered the base objects whose labels decontx.R hands
+     decontX (scrust cluster --counts <counts> --preset workflow --percent-mt), and decontX
+     takes the labels from memory. clusters/ holds them as scrust cluster writes its labels
+     (seurat_clusters.tsv, seurat_clusters_levels.txt, metadata.tsv), without the silhouette
+     and purity unless a --cluster-params file sets stats
+  --cluster          after the call, the decontaminated cells go from memory to the chain, as
+                     decontx.R clusters them before saving (CreateSeuratObject, percent.mt,
+                     SCTransform, require_min_cells_for_pca(context = \"decontx\"), RunPCA,
+                     FindNeighbors, FindClusters, add_silhouette_to_metadata; RunUMAP changes
+                     nothing downstream and is left out). decontaminated_clusters/ holds what
+                     scrust cluster --counts <out>/decontaminated --preset workflow --percent-mt
+                     writes, byte for byte, apart from the timings and the command line in its
+                     summary.json. The workflow's nclusters.txt and cluster_ids.txt are its levels
+  --cluster-export   with --cluster: also the export, as scrust cluster --export writes it
+  --cluster-preset <name>   workflow (default) or seurat, for both
+  --cluster-params <file>   a parameter file, as scrust cluster --params reads it, for both
+  --cluster-metadata <tsv>  scrust cluster's --metadata (by barcode), for columns of
+                            vars.to.regress, for both
+  --mt-genes <file>         percent.mt's features by id, as scrust cluster --mt-genes (default:
+                            the workflow's pattern, \"(?i)^mt-\" on Seurat's row names), for both
 
 Outputs: contamination.tsv (one row per cell: barcode, contamination, decontX_clusters (the
 renumbered labels), theta, dropped: TRUE when the rounding left the cell with no counts),
 phi.tsv.gz and eta.tsv.gz (genes x K: id, symbol, then one column per cluster; eta's columns
 are equal with a background), loglik.txt (the log-likelihoods, one per line), summary.json
 (\"result\": the cells, K, the iterations, delta, the log-likelihoods, the background's barcodes
-and total, the counts' facts, the dropped cells, the digests of R's .Random.seed; \"run\":
-parameters, versions, timings and peak memory per phase; \"files\": the manifest), and two 10x
-directories, each with the input's feature lines:
+and total, the counts' facts, the dropped cells, the digests of R's .Random.seed, and what
+clusters/ and decontaminated_clusters/ hold; \"run\": parameters, versions, timings and peak
+memory per phase; \"files\": the manifest, which lists the nested outputs by their own
+summary.json), and two 10x directories, each with the input's feature lines:
   decontaminated_unrounded/  decontX's decontXcounts as decontX returns them: every cell, the
                              input's stored entries, unrounded (MTX field real, values %.17g).
                              Decontaminated counts on the raw count scale, NOT integers
@@ -85,8 +133,9 @@ directories, each with the input's feature lines:
                              with no counts: integers on the raw count scale, what the workflow's
                              saved object holds as its RNA counts, and what the doublet callers
                              read on this arm
-The doubles are written as %.17g, as R's reference script writes them, so runs compare file to
-file.
+With clustering on the fly, clusters/; with --cluster, decontaminated_clusters/ (nested scrust
+cluster outputs). The doubles are written as %.17g, as R's reference script writes them, so runs
+compare file to file.
 ";
 
 /// The phases of the run, on the command's clock.
@@ -162,6 +211,19 @@ fn parse_delta(s: &str) -> Result<[f64; 2], String> {
     }
 }
 
+
+/// The clustering chain's phases on the command's clock, under a prefix.
+struct ChainMarks<'a> {
+    phases: &'a mut Phases,
+    prefix: &'static str,
+}
+
+impl cluster::chain::Observer for ChainMarks<'_> {
+    fn phase(&mut self, name: &str) {
+        self.phases.mark(&format!("{}{name}", self.prefix));
+    }
+}
+
 pub fn main(argv: &[String]) -> Result<(), String> {
     let args = Args::parse_with_flags(argv, &SWITCHES)?;
     for (o, why) in LATER {
@@ -169,11 +231,15 @@ pub fn main(argv: &[String]) -> Result<(), String> {
             return Err(format!("--{o}: {why}"));
         }
     }
-    args.only(&["counts", "clusters", "raw", "out", "max-iter", "delta", "no-estimate-delta", "convergence", "iter-loglik", "var-genes", "dbscan-eps", "seed", "threads"])?;
+    args.only(&[
+        "counts", "clusters", "raw", "out", "max-iter", "delta", "no-estimate-delta", "convergence", "iter-loglik", "var-genes", "dbscan-eps", "seed", "threads",
+        "cluster", "cluster-preset", "cluster-params", "cluster-export", "cluster-metadata", "mt-genes",
+    ])?;
     let mut phases = Phases::new();
     let start_time = cli::utc_now();
     let counts_dir = args.path("counts")?;
-    let clusters_path = args.get("clusters").map(Path::new).ok_or("--clusters is required: clustering on the fly comes in milestone M36, decontX's own clustering in M38")?;
+    let clusters_path = args.get("clusters").map(Path::new);
+    let on_the_fly = clusters_path.is_none();
     let raw_dir = args.get("raw").map(std::path::PathBuf::from);
     let out = args.path("out")?;
     let threads = cli::threads(&args)?;
@@ -203,22 +269,117 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     if !(params.dbscan_eps >= 0.0) {
         return Err("--dbscan-eps: non-negative".into());
     }
-    for f in [CONTAMINATION, PHI, ETA, LOGLIK, "summary.json", UNROUNDED, DECONTAMINATED] {
+    // the chain's options: for clustering on the fly (without --clusters) and for --cluster
+    if args.flag("cluster-export") && !args.flag("cluster") {
+        return Err("--cluster-export goes with --cluster".into());
+    }
+    if !on_the_fly && !args.flag("cluster") {
+        if let Some(o) = ["cluster-preset", "cluster-params", "cluster-metadata", "mt-genes"].into_iter().find(|o| args.get(o).is_some()) {
+            return Err(format!("--{o}: for clustering on the fly (without --clusters) or --cluster"));
+        }
+    }
+    let mt_genes = args.get("mt-genes").map(str::to_string);
+    // clustering on the fly: the labels only (stats none), unless the parameter file sets stats
+    let hook = if on_the_fly {
+        let file_sets_stats = match args.get("cluster-params") {
+            Some(f) => std::fs::read_to_string(f).map_err(|e| format!("--cluster-params {f}: {e}"))?.lines().any(|l| l.trim_start().starts_with("stats")),
+            None => false,
+        };
+        let stats = if file_sets_stats { None } else { Some("none".to_string()) };
+        let (mut p, preset, file) = chain_params_of(&args, "cluster", stats.as_deref())?;
+        p.percent_mt = true;
+        p.mt_genes = mt_genes.clone();
+        Some((p, preset, file, stats))
+    } else {
+        None
+    };
+    let mut re = if args.flag("cluster") { Recluster::from_args_as(&args, "cluster", DECONTAMINATED_CLUSTERS)? } else { None };
+    if let Some(r) = &mut re {
+        // decontx.R computes percent.mt on the object (C3j): --percent-mt, with --mt-genes' ids
+        r.params.percent_mt = true;
+        r.more.push("--percent-mt".into());
+        if let Some(f) = &mt_genes {
+            r.params.mt_genes = Some(f.clone());
+            r.more.extend(["--mt-genes".into(), f.clone()]);
+        }
+    }
+    for f in [CONTAMINATION, PHI, ETA, LOGLIK, "summary.json", UNROUNDED, DECONTAMINATED, CLUSTERS, DECONTAMINATED_CLUSTERS] {
         if out.join(f).exists() {
             return Err(format!("{}: holds a previous run; choose another --out", out.display()));
         }
     }
+    let counts_digest = || -> Result<ProvInput, String> {
+        let files = scio::tenx::input_files(&counts_dir).map_err(|e| e.to_string())?;
+        ProvInput::digest("counts", &counts_dir, &files.iter().map(|p| p.as_path()).collect::<Vec<_>>()).map_err(|e| e.to_string())
+    };
 
-    let labels = read_labels(clusters_path)?;
+    // the cells and their labels: given, or computed on the fly
     let counts = Counts::read(&counts_dir).map_err(|e| e.to_string())?;
     let n_counts = counts.n_cells();
-    let (cells, z, n_without) = cells_with_labels(counts, &labels)?;
-    drop(labels);
+    phases.mark("load");
+    let mut hook_done: Option<(Json, usize)> = None;
+    let (cells, z, n_without) = match clusters_path {
+        Some(cp) => {
+            let labels = read_labels(cp)?;
+            cells_with_labels(counts, &labels)?
+        }
+        None => {
+            let (hp, preset, file, stats) = hook.as_ref().expect("clustering on the fly's parameters");
+            let (cov, more) = cmd_cluster::read_covariates(hp, args.get("cluster-metadata"), &counts.barcodes).map_err(|e| format!("clustering on the fly: {e}"))?;
+            // the chain owns the counts and frees each stage once the next has what it needs, so its peak is
+            // scrust cluster's; decontX reads them again afterwards
+            let mut marks = ChainMarks { phases: &mut phases, prefix: "clustering: " };
+            let clustered = chain::cluster_counts_with(Cow::Owned(counts), hp, &cov, threads, Options::default(), &mut marks).map_err(|e| format!("clustering on the fly: {e}"))?;
+            for n in &clustered.notes {
+                eprintln!("scrust decontx: clustering on the fly: {n}");
+            }
+            let z = clustered.labels().label_strings();
+            // clusters/: the labels computed, as a nested scrust cluster output
+            let dir = out.join(CLUSTERS);
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let s = Settings { params: hp.clone(), threads, keep: false, export: false, dumps: None, purity_lists: false, annoy: false, log_norm: false };
+            let mut provenance_inputs = vec![counts_digest()?];
+            provenance_inputs.extend(more);
+            let mut extra = vec!["--percent-mt".to_string()];
+            if let Some(f) = &mt_genes {
+                extra.extend(["--mt-genes".into(), f.clone()]);
+            }
+            let rec = Record {
+                command_line: cli::command_line("decontx", argv),
+                command: equivalent_command_with(&counts_dir, hp, preset, file.as_deref(), stats.as_deref(), args.get("cluster-metadata"), false, &extra),
+                start_time: start_time.clone(),
+                inputs: vec![("counts", Json::Str(counts_dir.display().to_string()))],
+                provenance_inputs,
+                counts_entries: Vec::new(),
+                export_s: 0.0,
+                metadata: args.get("cluster-metadata").map(str::to_string),
+                stats_note: Vec::new(),
+                notes: clustered.notes.clone(),
+                size_factors: None,
+            };
+            let mut w = Writer::new(&dir, clustered.cells.clone(), threads);
+            w.write_stages = false;
+            w.write_clustered(&clustered).map_err(|e| e.to_string())?;
+            let mut p = Phases::new();
+            p.mark("load");
+            let Clustered { chain: ch, .. } = clustered;
+            let d = cmd_cluster::finish_run(&dir, "counts", &s, rec, w, ch, p)?;
+            hook_done = Some((nested_result(CLUSTERS, &d.chain), d.chain.clusters.seurat_clusters.levels.len()));
+            drop(d);
+            phases.mark("clustering: write");
+            // the hand-off to decontX: the clustering's memory goes back to the system (scio::memory)
+            scio::memory::settle();
+            phases.mark("clustering: settle");
+            let counts = Counts::read(&counts_dir).map_err(|e| e.to_string())?;
+            phases.mark("load again");
+            (counts, z, 0)
+        }
+    };
     let raw = match &raw_dir {
         Some(d) => Some(Counts::read(d).map_err(|e| e.to_string())?),
         None => None,
     };
-    phases.mark("load");
+    phases.mark("load background");
     let d = run(Cow::Owned(cells), raw.as_ref(), Labels::Given(z), &params, threads, &mut Marks { phases: &mut phases }).map_err(|e| e.to_string())?;
     drop(raw);
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -227,26 +388,83 @@ pub fn main(argv: &[String]) -> Result<(), String> {
 
     let mut result = result_json(&d, written.unrounded.field, written.decontaminated.field);
     if let Json::Object(items) = &mut result {
-        items.push(("inputs".into(), Json::obj(vec![("counts_cells", Json::Int(n_counts as i64)), ("cells_without_label", Json::Int(n_without as i64)), ("cluster_source", Json::Str("given (--clusters)".into()))])));
+        let source = if on_the_fly { "clustered on the fly (clusters/)" } else { "given (--clusters)" };
+        items.push(("inputs".into(), Json::obj(vec![("counts_cells", Json::Int(n_counts as i64)), ("cells_without_label", Json::Int(n_without as i64)), ("cluster_source", Json::Str(source.into()))])));
         items.push(("files_sha256".into(), Json::obj(digests.iter().map(|(n, s)| (*n, Json::Str(s.clone()))).collect())));
     }
+    let summary_line = format!(
+        "{} cells ({} without a label left out), K {}, {} iterations{}, delta {}, {} dropped by the rounding; .Random.seed after rbeta {}",
+        d.n_cells(),
+        n_without,
+        d.k,
+        d.iteration,
+        if d.converged { "" } else { " (not converged)" },
+        d.delta.iter().map(|&v| scio::fmt17(v)).collect::<Vec<_>>().join(","),
+        d.n_dropped(),
+        &rng_digest(&d.rng_after_rbeta)[..12]
+    );
+
+    // decontaminated_clusters/: the decontaminated cells, handed over in memory, through the chain's entry point,
+    // written as scrust cluster --counts <out>/decontaminated writes them (decontx.R's steps after the call); the
+    // rest of decontX's result is freed first, so the peak is the larger of the two steps'
+    let mut d = d;
+    let decontaminated = std::mem::replace(&mut d.decontaminated, Counts { matrix: scio::CscMatrix::zeros(0, 0), barcodes: Vec::new(), feature_lines: Vec::new() });
+    drop(d);
+    let re_done = match &re {
+        Some(r) => {
+            scio::memory::settle();
+            phases.mark("cluster: settle");
+            Some(r.run(decontaminated, &written.decontaminated, &out, DECONTAMINATED, cli::command_line("decontx", argv), "decontx", threads, &mut phases)?)
+        }
+        None => {
+            drop(decontaminated);
+            None
+        }
+    };
+
     let fingerprint = Json::parse(&crate::fingerprint::json()).unwrap_or(Json::Null);
-    let parameters = Json::obj(vec![("decontx", params_json(&params))]);
+    let mut reproduces = vec![decontx::REFERENCE];
+    if hook.is_some() || re.is_some() {
+        reproduces.extend([sctransform::REFERENCE, pca::REFERENCE, neighbors::REFERENCE, cluster::REFERENCE]);
+    }
+    let mut parameters = vec![("decontx", params_json(&params))];
+    if let Some((hp, preset, file, stats)) = &hook {
+        let mut items = vec![
+            ("preset", Json::Str(preset.clone())),
+            ("params_file", file.clone().map(Json::Str).unwrap_or(Json::Null)),
+            ("stats", stats.clone().map(Json::Str).unwrap_or(Json::Null)),
+            ("parameters", cmd_cluster::params_json(hp)),
+        ];
+        if let Some(m) = args.get("cluster-metadata") {
+            items.push(("metadata", Json::Str(m.into())));
+        }
+        parameters.push(("clustering", Json::obj(items)));
+    }
+    if let Some(r) = &re {
+        let mut c = r.parameters_json();
+        if let Json::Object(items) = &mut c {
+            items.push(("mt_genes".into(), mt_genes.clone().map(Json::Str).unwrap_or(Json::Null)));
+        }
+        parameters.push(("cluster", c));
+    }
+    let parameters = Json::obj(parameters);
     let dir_json = |name: &str, w: &scio::tenx::Written| {
         Json::obj(vec![("dir", Json::Str(name.into())), ("features", Json::Int(w.nrow as i64)), ("cells", Json::Int(w.ncol as i64)), ("entries", Json::Int(w.nnz as i64)), ("field", Json::Str(w.field.into()))])
     };
     let run_info = Json::obj(vec![
         ("kind", Json::Str("scrust decontx".into())),
         ("scrust_version", Json::Str(env!("CARGO_PKG_VERSION").into())),
-        ("reproduces", Json::strs(&[decontx::REFERENCE])),
+        ("reproduces", Json::strs(&reproduces)),
         ("counts", Json::Str(counts_dir.display().to_string())),
-        ("clusters", Json::Str(clusters_path.display().to_string())),
+        ("clusters", clusters_path.map(|p| Json::Str(p.display().to_string())).unwrap_or(Json::Null)),
         ("raw", raw_dir.as_ref().map(|p| Json::Str(p.display().to_string())).unwrap_or(Json::Null)),
         ("outdir", Json::Str(out.display().to_string())),
         ("parameters", parameters.clone()),
         ("threads", Json::Int(threads as i64)),
         ("decontaminated_unrounded", dir_json(UNROUNDED, &written.unrounded)),
         ("decontaminated", dir_json(DECONTAMINATED, &written.decontaminated)),
+        ("clustering", if on_the_fly { Json::obj(vec![("dir", Json::Str(CLUSTERS.into())), ("on_the_fly", Json::Bool(true))]) } else { Json::Null }),
+        ("cluster", re.as_ref().map(|r| r.run_json_of()).unwrap_or(Json::Null)),
         ("start_time", Json::Str(start_time)),
         ("slurm_job_id", cli::env_json("SLURM_JOB_ID")),
         ("elapsed_s", Json::Num(phases.elapsed())),
@@ -260,10 +478,25 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         let files = scio::tenx::input_files(dir).map_err(|e| e.to_string())?;
         ProvInput::digest(option, dir, &files.iter().map(|p| p.as_path()).collect::<Vec<_>>()).map_err(|e| e.to_string())
     };
-    let mut inputs = vec![digest_dir("counts", &counts_dir)?];
-    inputs.push(ProvInput::digest("clusters", clusters_path.parent().unwrap_or(Path::new("")), &[clusters_path]).map_err(|e| e.to_string())?);
+    let mut inputs = vec![counts_digest()?];
+    if let Some(cp) = clusters_path {
+        inputs.push(ProvInput::digest("clusters", cp.parent().unwrap_or(Path::new("")), &[cp]).map_err(|e| e.to_string())?);
+    }
     if let Some(r) = &raw_dir {
         inputs.push(digest_dir("raw", r)?);
+    }
+    for (option, file) in [("cluster-params", args.get("cluster-params")), ("cluster-metadata", args.get("cluster-metadata")), ("mt-genes", args.get("mt-genes"))] {
+        if let Some(f) = file {
+            let p = Path::new(f);
+            inputs.push(ProvInput::digest(option, p.parent().unwrap_or(Path::new("")), &[p]).map_err(|e| e.to_string())?);
+        }
+    }
+    let mut seeds = vec![("decontX's seed (with_seed)", Json::Int(params.seed as i64))];
+    if let Some((hp, ..)) = &hook {
+        seeds.push(("clustering on the fly", cmd_cluster::seeds_json(hp)));
+    }
+    if let Some(r) = &re {
+        seeds.push(("clustering the decontaminated cells", cmd_cluster::seeds_json(&r.params)));
     }
     let mut m = Manifest::new(
         "decontx",
@@ -272,9 +505,9 @@ pub fn main(argv: &[String]) -> Result<(), String> {
             command_line: cli::command_line("decontx", argv),
             command: scio::manifest::canonical_command("decontx", argv, &["out", "threads"], &SWITCHES),
             inputs,
-            reproduces: vec![decontx::REFERENCE.to_string()],
+            reproduces: reproduces.iter().map(|s| s.to_string()).collect(),
             parameters,
-            seeds: Json::obj(vec![("decontX's seed (with_seed)", Json::Int(params.seed as i64))]),
+            seeds: Json::obj(seeds),
         },
     );
     m.push(Manifest::summary_entry());
@@ -303,20 +536,28 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     };
     push_dir(&mut m, UNROUNDED, &written.unrounded, ["decontaminated_unrounded", "decontaminated_unrounded_cells", "decontaminated_unrounded_features"], "decontX's decontXcounts, unrounded: every cell, the input's stored entries times their native probability (decontaminated counts on the raw count scale, not integers; MTX field real)");
     push_dir(&mut m, DECONTAMINATED, &written.decontaminated, ["raw_counts", "raw_counts_cells", "raw_counts_features"], "the decontaminated counts as the workflow keeps them: drop0(round(decontXcounts)) without the cells left with no counts (integers on the raw count scale; the saved object's RNA counts)");
+    if hook.is_some() {
+        m.push(nested_entry(CLUSTERS, "clustering on the fly: the cells' clustering, whose labels decontX used (seurat_clusters.tsv, seurat_clusters_levels.txt), as scrust cluster --counts <counts> --percent-mt writes its labels and metadata.tsv; a nested scrust output, whose own manifest (this file) lists its files"));
+    }
+    if re.is_some() {
+        m.push(nested_entry(DECONTAMINATED_CLUSTERS, "the decontaminated cells clustered, as decontx.R does before saving: what scrust cluster --counts decontaminated/ --preset workflow --percent-mt writes; a nested scrust output, whose own manifest (this file) lists its files"));
+    }
     m.fill_shapes(&out).map_err(|e| e.to_string())?;
     let files = cli::finish_manifest(&out, &mut m, threads)?;
+    if let Json::Object(items) = &mut result {
+        if let Some((r, _)) = &hook_done {
+            items.push(("clustering".into(), r.clone()));
+        }
+        if let Some(dd) = &re_done {
+            items.push(("cluster".into(), nested_result(DECONTAMINATED_CLUSTERS, &dd.chain)));
+        }
+    }
     let summary = Json::obj(vec![("result", result), ("run", run_info), ("files", files)]);
     std::fs::write(out.join("summary.json"), scio::json::to_file_text(&summary)).map_err(|e| e.to_string())?;
     eprintln!(
-        "scrust decontx: {} cells ({} without a label left out), K {}, {} iterations{}, delta {}, {} dropped by the rounding; .Random.seed after rbeta {}; {:.1} s, {} threads, peak RSS {:.2} GiB",
-        d.n_cells(),
-        n_without,
-        d.k,
-        d.iteration,
-        if d.converged { "" } else { " (not converged)" },
-        d.delta.iter().map(|&v| scio::fmt17(v)).collect::<Vec<_>>().join(","),
-        d.n_dropped(),
-        &rng_digest(&d.rng_after_rbeta)[..12],
+        "scrust decontx: {summary_line};{}{} {:.1} s, {} threads, peak RSS {:.2} GiB",
+        hook_done.as_ref().map(|(_, n)| format!(" {CLUSTERS}/: {n} clusters (on the fly);")).unwrap_or_default(),
+        re_done.as_ref().map(|dd| format!(" {DECONTAMINATED_CLUSTERS}/: {} clusters;", dd.chain.clusters.seurat_clusters.levels.len())).unwrap_or_default(),
         phases.elapsed(),
         threads,
         cli::peak_rss_kib().unwrap_or(0) as f64 / 1048576.0

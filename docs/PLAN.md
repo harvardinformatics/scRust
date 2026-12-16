@@ -1810,6 +1810,13 @@ M33 confirmed the roles: the six cover the FNN path (`tenx_SRR18256555`, 3,108 c
 
 **Status (2026-12-15): M35 met** ([docs/validation/decontx.md](validation/decontx.md), M35): the crate `decontx` (the background, the labels, the start, `decontXInitialize`, `decontXEM` with `fit_dirichlet`, the log-likelihood, `calculateNativeMatrix`, the rounding), the library entry point, `scrust decontx` with `--clusters` (and without `--raw`) and `scrust validate decontx`. X1–X3 are exact on M33's twelve instrumented runs and M35's eight without a background (2,171 EM iterations, teacher-forced and end to end), and every file is identical to R's (52 comparisons); on tiers T and P the command passes against both profiles' direct runs, `decontaminated/` equals the saved counts (194 million values), the output does not depend on `--threads`, and `cargo test` checks tier T from committed fixtures, the in-memory route included. The E-step is split by clusters (F2). The unrounded counts' roles (F-2) are admitted by the manifest's naming rule. Without a background (no `--raw`), the port is exact against new R runs with `background = NULL` on tiers T and P (approved by the user on 2026-12-15): X1–X3 hold on all twenty instrumented runs (2,171 iterations).
 
+**Status (2026-12-15): M36 met** ([docs/validation/decontx.md](validation/decontx.md), M36): `scrust decontx --cluster` (with `--cluster-export`, the chain's options and `--mt-genes`) and clustering on the fly (source (b), the default). On tiers T and P in both profiles:
+- `--cluster` equals the two-command route byte for byte and M33's direct runs;
+- it equals the saved objects in the production profile, and within Part C's floor in the portable one;
+- clustering on the fly gives the base objects' labels on all 8 runs.
+
+The peak is the larger step's (at most 0.07 GiB above). `--sample` is left out: the saved decontX objects have no `Sample` column.
+
 Dependencies:
 - M34 needs only M33;
 - M35 needs M34;

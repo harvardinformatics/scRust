@@ -1669,3 +1669,18 @@ runs = 8
 runs_without_background = 8
 saved_values = 194060237
 threads = [1, 8]
+
+# The clustering chain in scrust decontx (F5's "Clustering"; milestone M36), tiers T and P (8 runs), both profiles
+# (validation/slurm/m36_cluster.sbatch, arrays 2708475 production and 2708477 portable): --cluster in process
+# against the two-command route (with and without the export), byte for byte; clustering on the fly against the run
+# given the base labels (decontX's files) and against scrust cluster --stats none (clusters/'s files);
+# decontaminated_clusters/ against M33's direct runs' cluster/ of the same profile: identical. Against the saved
+# objects: identical in the production profile (the logged numbers too); in the portable one the clusters are
+# identical and silhouette widths and purities differ in the last bits (Part C's floor). Clustering on the fly's
+# labels equal the base objects' on all 8, in both profiles. Peak RSS: the larger step's, at most 0.07 GiB above.
+[decontx.M36_clustering]
+criterion = "identical"
+runs = 8
+profiles = ["portable", "production"]
+saved_identical_in = "production"
+base_labels_identical = 16

@@ -227,3 +227,10 @@ Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M35).
 - [`m35_x123.sbatch`](m35_x123.sbatch): X1-X3 (`crates/decontx/tests/x123_decontx.rs`) on all twenty instrumented runs (M33's twelve and the eight without a background), tiers T and P (`SCRUST_X123_RUNS=all`; `cargo test` alone checks tier T's four), in release; the log in `data/decontx/logs/m35/`.
 - [`m35_tiers.sbatch`](m35_tiers.sbatch): `scrust decontx` on tiers T and P (eight runs) with the base objects' labels, at 8 and at 1 thread, validated against M33's direct runs in both profiles and against the saved objects' RNA counts, with each output's manifest; into `data/decontx/m35/tiers/<job id>/` (`tiers.tsv`: one row per run).
 - [`m35_cargo_tests.sbatch`](m35_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M34's, into `data/decontx/m35/cargo_tests/<job id>/`.
+
+## decontX's clustering chain (M36)
+
+Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M36).
+
+- [`m36_cluster.sbatch`](m36_cluster.sbatch) `portable|production` (`--array=1-8`: tier T's two runs, then tier P's six): `scrust decontx --cluster [--cluster-export]` against the two-command route (`scrust decontx`, then `scrust cluster --counts <out>/decontaminated --preset workflow --percent-mt [--export]`), clustering on the fly against the run given the base labels and against `scrust cluster --counts <counts> --percent-mt --stats none`, `decontaminated_clusters/` against M33's direct runs' `cluster/` and the saved objects, `clusters/` against the base labels, and each route's peak RSS; into `data/decontx/m36/<profile>/<run>/`.
+- [`m36_cargo_tests.sbatch`](m36_cargo_tests.sbatch): `cargo test --workspace`, debug and release, into `data/decontx/m36/cargo_tests/<job id>/`.

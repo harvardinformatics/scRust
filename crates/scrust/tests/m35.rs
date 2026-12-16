@@ -16,7 +16,7 @@
 //! - **the manifest** describes the output;
 //! - **without a background** (no `--raw`; decontX estimates `eta`): against R's run with `background = NULL`
 //!   (`reference_nobg/`, M35), and independent of `--threads`;
-//! - **refusals:** one cluster, no `--clusters`, the later milestones' options, a previous run in `--out`.
+//! - **refusals:** one cluster, the later milestones' options, a previous run in `--out`.
 //!
 //! Tier P runs through validation/slurm/m35_tiers.sbatch; the stage-by-stage checks (X1-X3) are
 //! crates/decontx/tests/x123_decontx.rs.
@@ -209,7 +209,6 @@ fn decontx_rejects_what_it_does_not_do() {
         (vec![], one.as_path(), "one cluster"),
         (vec!["--own-clusters"], l.as_path(), "decontX's own clustering (M38)"),
         (vec!["--umap"], l.as_path(), "decontX's UMAP (M37)"),
-        (vec!["--cluster"], l.as_path(), "the chain (M36)"),
         (vec!["--delta", "1"], l.as_path(), "a delta of one number"),
         (vec!["--max-iter", "0"], l.as_path(), "no iteration"),
     ] {
@@ -220,8 +219,6 @@ fn decontx_rejects_what_it_does_not_do() {
         assert_eq!(o.status.code(), Some(2), "{why}: {}", String::from_utf8_lossy(&o.stderr));
         assert!(!out.join("summary.json").exists(), "{why}: wrote an output");
     }
-    let o = scrust(&["decontx", "--counts", c.to_str().unwrap(), "--out", out.to_str().unwrap()]);
-    assert_eq!(o.status.code(), Some(2), "no --clusters: {}", String::from_utf8_lossy(&o.stderr));
     decontx("tenx_test", &out, &[]);
     let o = scrust(&base(&l).iter().map(String::as_str).collect::<Vec<_>>());
     assert_eq!(o.status.code(), Some(2), "a previous run in --out: {}", String::from_utf8_lossy(&o.stderr));
