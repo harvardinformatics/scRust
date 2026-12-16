@@ -51,7 +51,7 @@ mkdir -p "$tmp"/{bin,help,input}
 ln -s "$bin" "$tmp/bin/scrust"
 echo "binary=$bin sha256=$(sha256sum "$bin" | cut -d' ' -f1) $("$bin" --version)" | tee "$tmp/binary.txt"
 "$bin" fingerprint > "$tmp/fingerprint.json"
-for c in "" doubletfinder scdblfinder emptydrops sctransform pca neighbors cluster knn validate; do
+for c in "" doubletfinder scdblfinder emptydrops decontx sctransform pca neighbors cluster knn validate; do
     "$bin" $c --help > "$tmp/help/${c:-scrust}.txt"
 done
 
@@ -62,6 +62,8 @@ cp "$src"/{matrix.mtx.gz,barcodes.tsv.gz,features.tsv.gz} "$tmp/input/"
 cp "$given/mt_genes.txt" "$given/metadata.tsv" "$tmp/"
 mkdir -p "$tmp/raw"
 cp "$root"/tests/fixtures/emptydrops/test/input/{matrix.mtx.gz,barcodes.tsv.gz,features.tsv.gz} "$tmp/raw/"
+mkdir -p "$tmp/filtered"
+cp "$root"/tests/fixtures/decontx/tenx_test/filtered/{matrix.mtx.gz,barcodes.tsv.gz,features.tsv.gz} "$tmp/filtered/"
 printf '[sctransform]\nvars_to_regress = ["percent.mt", "nCount_RNA"]\nmt_genes = "mt_genes.txt"\n' > "$tmp/hook.toml"
 printf '[sctransform]\nvars_to_regress = ["percent.mt", "score"]\nmt_genes = "mt_genes.txt"\n' > "$tmp/re.toml"
 
@@ -91,6 +93,17 @@ $py "$root/validation/python/compare_runs.py" sdf_recl_cl sdf_recl/singlets_clus
 $py "$root/validation/python/compare_runs.py" ed_cells_cl ed_cl/cells_clusters --ignore summary.json:run.outdir \
     --json checks/inprocess_ed_cluster.json > checks/inprocess_ed_cluster.txt 2>&1 \
     || { cat checks/inprocess_ed_cluster.txt >&2; echo "emptydrops' cells_clusters/ differs from scrust cluster's" >&2; exit 1; }
+$py "$root/validation/python/compare_runs.py" dx_decon_cl dx_cl/decontaminated_clusters --ignore summary.json:run.outdir \
+    --json checks/inprocess_dx_cluster.json > checks/inprocess_dx_cluster.txt 2>&1 \
+    || { cat checks/inprocess_dx_cluster.txt >&2; echo "decontx' decontaminated_clusters/ differs from scrust cluster's" >&2; exit 1; }
+# scrust decontx given the labels clustering on the fly made (docs/guide/decontx.md): the same decontX files
+n=0
+for f in contamination.tsv phi.tsv.gz eta.tsv.gz loglik.txt decontaminated_unrounded/matrix.mtx.gz decontaminated_unrounded/barcodes.tsv.gz \
+         decontaminated_unrounded/features.tsv.gz decontaminated/matrix.mtx.gz decontaminated/barcodes.tsv.gz decontaminated/features.tsv.gz; do
+    cmp -s "dx/$f" "dx_given/$f" || { echo "dx_given/$f differs from dx/$f" >&2; exit 1; }
+    n=$((n + 1))
+done
+echo "$n of $n files identical; 0 differing" > checks/given_dx.txt
 tail -n 1 checks/inprocess_*.txt
 cd "$root"
 mv "$tmp" "$out"

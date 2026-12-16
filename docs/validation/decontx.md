@@ -1,6 +1,6 @@
 # decontX (Step 5)
 
-Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`, `"M34"`, `"M35"`, `"M36"`, `"M37"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
+Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`, `"M34"`, `"M35"`, `"M36"`, `"M37"`, `"M38"`, `"M39"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
 
 ## M33: reference data
 
@@ -360,3 +360,88 @@ The port's times are the whole command at 8 threads; R's are the whole R script 
 
 - **decontX's `kmeans` fallback stops in R.** When every DBSCAN call gives one label, decontX calls `stats::kmeans(t(SingleCellExperiment::logcounts(sce)), 2)`. The logcounts are a `dgCMatrix`, and decontX imports only Matrix's class (`importClassesFrom(Matrix, dgCMatrix)`), not its `t` method, so base R's `t.default` stops: "argument is not a matrix". M38's R runs with `dbscanEps = 1e-6` (every cell is noise, so all nine calls give one label) stopped there on `tenx_test` and `emptydrops_10xmousebrain` in both profiles (`m33_decontx.sbatch <profile> own-kmeans`, jobs 2859469, 2859471, 2859485, 2859488; logs in `data/decontx/logs/m38/`). decontX 1.8.0 therefore never returns from this path on sparse counts, which is what the workflow passes. **The port stops there too, decided by the user on 2026-12-16** ("Stop as R does"), with a message that suggests a larger `--dbscan-eps` or given clusters; it has no `kmeans`. The alternative, not chosen, ran `kmeans` as decontX intends, against R runs with a patched decontX.
 - **Paths not taken by any run:** noise points (label 0 as a cluster of its own) and border points reached from two clusters. The port follows dbscan's order for both, but no run has them.
+
+## M39: the full panel, the benchmark and the guide
+
+M39 runs `scrust decontx --cluster --cluster-export` on all 60 decontX outputs of the workflow's rerun of 2026-12-03, adds decontX's rows to the benchmark, and adds its page to the user guide (PLAN F4, F6; A7's steps 5–7). The user's go-ahead was given on 2026-12-16. With it, Step 5 is complete.
+
+### The full panel
+
+[`m39_panel.sbatch`](../../validation/slurm/m39_panel.sbatch) ran one array task per run (jobs 2898262, 2900214 and 2904087). It read the filtered and raw matrices in place, with the base objects' labels (M33's `export/base/labels.tsv`). It ran in the production profile, on the CPU type every rerun job ran on (Sapphire Rapids, OpenBLAS's own kernel), with 8 threads and binary `scrust-88316f3` (main at M38's merge). Each run ran in three ways:
+- in process (`inprocess/`: `--clusters <base labels> --raw <raw> --cluster --cluster-export`);
+- as the two commands (`two/`: `scrust decontx`, then `scrust cluster --counts run/decontaminated --preset workflow --percent-mt --export`);
+- clustering on the fly (`fly/`: `scrust decontx` without `--clusters`, the command's default).
+
+R is not re-run.
+
+| Check | Runs | Result |
+|---|---|---|
+| `decontaminated/` against the saved object's RNA counts (M33's `export/input/`; `scrust validate decontx --saved`): barcodes, row names, every entry | 60 | **identical** (1,498,944,917 values) |
+| (a) The in-process route against the two commands: every file byte for byte, the summaries' timings, command line and cluster section aside | 60 | **identical** (2,520 files) |
+| (b) The clustering against the saved objects (M33's exports, K12's checks): labels and levels, silhouette widths, purities, the RNA and SCT columns, and the numbers FindClusters logged in the job | 60 | **identical** (9,264,888 values) |
+| On the fly: `clusters/` against the base object's labels | 60 | **identical** |
+| On the fly: decontX's 10 files against the in-process run's, byte for byte | 60 | **identical** |
+| Every manifest: the in-process run's, the second command's output, and the run on the fly | 60 | **pass** |
+
+The per-run table is [`decontx_m39.tsv`](decontx_m39.tsv) ([`m39_summary.py`](../../validation/python/m39_summary.py)). In all, the 60 runs hold 1,031,448 cells, of which the rounding dropped 2,076; K is 10–44, and the EM took 63–232 iterations.
+
+Time and peak memory against the workflow's jobs. The jobs ran the whole `decontx.R`: the three reads, `decontX` with its UMAP, the chain with `RunUMAP`, and `saveRDS` and the metadata, from `sacct`. scrust ran the whole rule in one process, reading the two matrices and writing its files:
+
+| Tier | Runs | Workflow / scrust, time (median, range) | scrust / workflow, peak (median, max) | scrust, total | Workflow, total |
+|---|---|---|---|---|---|
+| P | 6 | 7.2× (5.0–14.7×) | 0.14 (0.32) | 0.14 h | 1.03 h |
+| F | 54 | 7.3× (4.1–17.3×) | 0.15 (0.47) | 0.93 h | 6.21 h |
+| all | 60 | 7.3× (4.1–17.3×) | 0.15 (0.47) | 1.07 h | 7.24 h |
+
+The five runs whose jobs peaked highest:
+
+| Run | Cells | scrust | Workflow job |
+|---|---|---|---|
+| emptydrops_sscovelli | 79,409 | 178 s, 3.30 GiB | 1,507 s, 59.75 GiB |
+| emptydrops_chickenamygdala | 47,621 | 87 s, 1.79 GiB | 806 s, 35.89 GiB |
+| emptydrops_amellifera | 72,702 | 260 s, 5.70 GiB | 1,471 s, 35.00 GiB |
+| emptydrops_eberryi | 51,873 | 123 s, 2.16 GiB | 1,179 s, 32.54 GiB |
+| emptydrops_raegyptiacus | 36,863 | 225 s, 4.31 GiB | 916 s, 30.57 GiB |
+
+scrust ran at 8 threads; the workflow's jobs ran on one CPU. The benchmark below compares them at matched settings.
+
+### The benchmark
+
+[docs/benchmarks.md](../benchmarks.md#decontx-m39) has the tables, made by the harness in [`validation/benchmark/`](../../validation/benchmark/README.md) with its method unchanged:
+- six runs (SRR18256555, ghirsutum2, opatagonica and amellifera from `tenx`; 10xmousebrain and sscovelli from `emptydrops`), three repeats each, inputs evicted from the page cache, the production profile, 8480CL nodes;
+- R runs `decontx.R` as the workflow runs it (pipeline `eafeafe`; marker-annotated copies in `validation/benchmark/workflow_decontx/`, checked byte for byte against the sources), on 1 CPU with `DECONTX_THREADS=1`;
+- Rust runs `scrust-88316f3` at 1 and 32 threads: `scrust decontx` given the labels (`d`), the same with `--umap` (`u`), `scrust cluster --percent-mt --export` on its `decontaminated/` (`c`), and the whole rule in one process (`p`, `--cluster --cluster-export`).
+
+| Check | Runs | Result |
+|---|---|---|
+| R: the clusters and the cells dropped by the rounding against the workflow's | 18 | **same** |
+| Rust: exit code; decontX's files against R's production direct runs (`scrust validate decontx`); the one-process route's decontX files against `d`'s and its `decontaminated_clusters/` against `c`'s | 162 runs, 756 checks | **identical** |
+
+At one thread, decontX alone takes 1.2–4.8× less CPU time than R and 2.6–6.3× less memory (1.0–2.7× less CPU time with `--umap`, since R's decontX always computes its UMAP). The whole rule in one process takes 1.4–3.7× less CPU time and 3.4–24× less memory (R peaks at 2.9–62 GiB, Rust at 0.28–5.2 GiB), and finishes 4.2–9.5× sooner at 32 threads.
+
+**Where Rust's time goes:** writing takes 48–71% of `scrust decontx`'s wall time at one thread (7–160 s), almost all of it the unrounded counts (`decontaminated_unrounded/`) as gzipped `%.17g` text. On amellifera, the peak (5.2 GiB) is reached while reading the raw matrix whole for the background. These are the two follow-ups the port left open; M39 measures them and changes nothing. At 32 threads `scrust decontx` uses 3.1–6.5× its one-thread CPU time and finishes only 1.4–2.8× sooner, as emptyDrops' growth did; it is a thing to look into.
+
+### The guide
+
+- **New page:** [`docs/guide/decontx.md`](../guide/decontx.md): the inputs and every option, every output file with its role, format and columns, `summary.json`, where the clusters come from (on the fly, given, decontX's own), `--umap`, `--cluster`, and how to read each file with standard readers and with the loaders.
+- **Updated pages:**
+  - [`chaining.md`](../guide/chaining.md): which outputs feed which tools (`decontaminated/`); the whole rule in one process, with its schematic; decontX reading emptyDrops' `cells/`, as an example that runs; the route for `decontx.R`;
+  - the guide's index and its two schematics, and [`validate.md`](../guide/validate.md) (`scrust validate decontx`).
+- **The checks,** as M14b set them up, with binary `scrust-88316f3` (label `m39-88316f3`):
+  - [`m14b_runs.sbatch`](../../validation/slurm/m14b_runs.sbatch) ran every command line the guide shows in both profiles (jobs 2902242 and 2902245). The new runs use the committed tier-T fixture's filtered matrix (`filtered/`). `dx_cl/decontaminated_clusters/` equals the two commands' `dx_decon_cl/` (31 of 31 files identical), and decontX's 10 files given the on-the-fly clusters as a file equal the run on the fly (10 of 10), in both profiles;
+  - [`m14b_examples.sbatch`](../../validation/slurm/m14b_examples.sbatch) ran its R, Python and shell examples as written: 46 of 46 in both profiles (jobs 2903078 and 2903086);
+  - [`render_mermaid.sh`](../../validation/docs/render_mermaid.sh) rendered its six diagrams;
+  - [`check_docs.py`](../../validation/python/check_docs.py) passes all 1,830 checks, none failing ([`decontx_m39_guide.tsv`](decontx_m39_guide.tsv)).
+- **The checker's additions:** the page and its runs (`dx`, `dx_given`, `dx_nobg`, `dx_umap`, `dx_own`, `dx_cl`, `dx_ed`) in `PAGES`, and the new nested outputs and `dx_decon_cl` on `cluster.md`.
+
+### Notes
+
+- **No new R reference runs.** The benchmark's R runs are timings of the workflow's script, checked against the workflow's clusters and dropped cells. The panel compares with M33's exports of the saved objects.
+- **No Rust code changed.** The panel, the benchmark and the guide ran main's binary at M38's merge (`88316f3`).
+- **Relative paths.** The `emptydrops` arm's filtered matrices are given relative to the pipeline repository in `validation/decontx_panel.tsv`. The first submissions of that arm (panel tasks 31–60 and six Rust benchmark jobs) stopped at once, finding no input; the sbatch files now resolve the path, and the jobs were run again. The benchmark jobs' first logs are kept in `data/benchmarks/logs/failed_m39/`; the panel's were removed.
+- **Follow-ups (not in M39):** the writing of the unrounded counts, which takes most of `scrust decontx`'s time; reading the raw matrix whole for the background, which sets its peak; the CPU growth at 32 threads.
+- **Records:**
+  - `[decontx.M39_panel]` in `validation/tolerances.toml`;
+  - the manifest's M39 section (`validation/python/m39_manifest.py`);
+  - [`decontx_m39.tsv`](decontx_m39.tsv) and [`decontx_m39_guide.tsv`](decontx_m39_guide.tsv);
+  - `docs/benchmarks.md` and the harness's README.
