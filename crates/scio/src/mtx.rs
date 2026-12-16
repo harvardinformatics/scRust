@@ -3,7 +3,7 @@
 //! `nn.mtx.gz`, `snn.mtx.gz`), and a reader that keeps the file's entry order, for comparisons
 //! of stored order (stage K6).
 
-use crate::deflate::{Chunk, GzWriter};
+use crate::deflate::{write_pieces, Chunk, GzWriter};
 use crate::sparse::CscMatrix;
 use crate::tenx::{find, push_uint, push_value, read_maybe_gz};
 use std::fs;
@@ -83,35 +83,21 @@ pub fn write_gz_formatted(path: &Path, nrow: usize, ncol: usize, p: &[usize], i:
         }
         bounds.push(j);
     }
-    let pieces: Vec<(usize, usize)> = bounds.windows(2).map(|w| (w[0], w[1])).collect();
-    let format = |&(a, b): &(usize, usize)| {
-        let mut out = Vec::with_capacity((p[b] - p[a]) * 24);
+    let fill = |k: usize, out: &mut Vec<u8>| {
+        let (a, b) = (bounds[k], bounds[k + 1]);
+        out.reserve((p[b] - p[a]) * 24);
         for col in a..b {
             for idx in p[col]..p[col + 1] {
-                push_uint(&mut out, i[idx] as u64 + 1);
+                push_uint(out, i[idx] as u64 + 1);
                 out.push(b' ');
-                push_uint(&mut out, col as u64 + 1);
+                push_uint(out, col as u64 + 1);
                 out.push(b' ');
-                format_value(idx, &mut out);
+                format_value(idx, out);
                 out.push(b'\n');
             }
         }
-        Chunk::compress(&out)
     };
-    let threads = threads.max(1);
-    for batch in pieces.chunks(threads * 2) {
-        let chunks: Vec<Chunk> = if threads == 1 || batch.len() == 1 {
-            batch.iter().map(format).collect()
-        } else {
-            std::thread::scope(|s| {
-                let handles: Vec<_> = batch.iter().map(|piece| s.spawn(move || format(piece))).collect();
-                handles.into_iter().map(|h| h.join().unwrap()).collect()
-            })
-        };
-        for c in &chunks {
-            gz.write_chunk(c)?;
-        }
-    }
+    write_pieces(&mut gz, bounds.len() - 1, threads, &fill)?;
     gz.finish()?.flush()?;
     Ok(())
 }

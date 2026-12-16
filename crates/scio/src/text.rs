@@ -12,29 +12,70 @@ pub fn is_na(x: f64) -> bool {
 /// the value rounded to p digits is below -4 or at least p, fixed otherwise; trailing zeros
 /// (and a bare decimal point) removed; the exponent has at least two digits.
 pub fn fmt_g(x: f64, p: usize) -> String {
-    debug_assert!(x.is_finite() && p >= 1);
-    // the %e conversion decides the exponent (Rust's float formatting is exact, as glibc's)
-    let e = format!("{:.*e}", p - 1, x);
-    let (mant, exp) = e.split_once('e').unwrap();
-    let xexp: i32 = exp.parse().unwrap();
-    let s = if xexp < -4 || xexp >= p as i32 {
-        let mant = strip_zeros(mant);
-        format!("{mant}e{}{:02}", if xexp < 0 { '-' } else { '+' }, xexp.abs())
-    } else {
-        strip_zeros(&format!("{:.*}", (p as i32 - 1 - xexp) as usize, x)).to_string()
-    };
-    if x == 0.0 && x.is_sign_negative() && !s.starts_with('-') {
-        format!("-{s}")
-    } else {
-        s
-    }
+    let mut out = Vec::with_capacity(p + 8);
+    push_g(&mut out, x, p);
+    String::from_utf8(out).unwrap()
 }
 
-fn strip_zeros(s: &str) -> &str {
-    if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.')
+/// [`fmt_g`] appended to `out`, without allocating (p <= 300). The `%e` conversion of the
+/// value rounded to p significant digits (Rust's float formatting is exact, as glibc's) gives
+/// the digits and X; the fixed conversion `%.{p-1-X}f` rounds at the same decimal place, so it
+/// has the same digits, and only the decimal point moves.
+pub fn push_g(out: &mut Vec<u8>, x: f64, p: usize) {
+    use std::io::Write as _;
+    debug_assert!(x.is_finite() && (1..=300).contains(&p));
+    if x.is_sign_negative() {
+        out.push(b'-'); // a negative zero too, as C writes it
+    }
+    let mut buf = [0u8; 320];
+    let used = {
+        let mut w = &mut buf[..];
+        write!(w, "{:.*e}", p - 1, x.abs()).expect("the precision fits the buffer");
+        320 - w.len()
+    };
+    let e = &buf[..used];
+    let epos = e.iter().position(|&c| c == b'e').unwrap();
+    let (mant, exp) = (&e[..epos], &e[epos + 1..]);
+    let (neg_exp, exp_digits) = match exp.split_first() {
+        Some((b'-', rest)) => (true, rest),
+        _ => (false, exp),
+    };
+    let xexp_abs = exp_digits.iter().fold(0i32, |v, &c| v * 10 + (c - b'0') as i32);
+    let xexp = if neg_exp { -xexp_abs } else { xexp_abs };
+    // the p digits without the point ("d.ddd" or "d"), and how many remain once trailing zeros go
+    let mut digits = [0u8; 320];
+    digits[0] = mant[0];
+    let rest = mant.get(2..).unwrap_or(&[]);
+    digits[1..1 + rest.len()].copy_from_slice(rest);
+    let mut keep = 1 + rest.len();
+    while keep > 1 && digits[keep - 1] == b'0' {
+        keep -= 1;
+    }
+    if xexp < -4 || xexp >= p as i32 {
+        out.push(digits[0]);
+        if keep > 1 {
+            out.push(b'.');
+            out.extend_from_slice(&digits[1..keep]);
+        }
+        out.push(b'e');
+        out.push(if neg_exp { b'-' } else { b'+' });
+        if xexp_abs < 10 {
+            out.push(b'0');
+        }
+        out.extend_from_slice(exp_digits);
+    } else if xexp >= 0 {
+        let int = xexp as usize + 1; // at most p digits before the point
+        out.extend_from_slice(&digits[..int]);
+        if keep > int {
+            out.push(b'.');
+            out.extend_from_slice(&digits[int..keep]);
+        }
     } else {
-        s
+        out.extend_from_slice(b"0.");
+        for _ in 0..(-xexp - 1) {
+            out.push(b'0');
+        }
+        out.extend_from_slice(&digits[..keep]);
     }
 }
 
@@ -53,6 +94,11 @@ pub fn fmt17(x: f64) -> String {
     }
 }
 
+/// [`fmt17`] of a finite value, appended to `out` without allocating.
+pub fn push17(out: &mut Vec<u8>, x: f64) {
+    push_g(out, x, 17)
+}
+
 /// Parses what [`fmt17`] writes back into the exact double (`NA` becomes R's `NA_real_`).
 pub fn parse17(s: &str) -> Option<f64> {
     match s {
@@ -67,6 +113,35 @@ pub fn parse17(s: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The string-based `%.{p}g` that [`push_g`] replaced in M40, kept to check it: the fixed
+    /// conversion formatted on its own.
+    fn fmt_g_strings(x: f64, p: usize) -> String {
+        debug_assert!(x.is_finite() && p >= 1);
+        // the %e conversion decides the exponent (Rust's float formatting is exact, as glibc's)
+        let e = format!("{:.*e}", p - 1, x);
+        let (mant, exp) = e.split_once('e').unwrap();
+        let xexp: i32 = exp.parse().unwrap();
+        let s = if xexp < -4 || xexp >= p as i32 {
+            let mant = strip_zeros(mant);
+            format!("{mant}e{}{:02}", if xexp < 0 { '-' } else { '+' }, xexp.abs())
+        } else {
+            strip_zeros(&format!("{:.*}", (p as i32 - 1 - xexp) as usize, x)).to_string()
+        };
+        if x == 0.0 && x.is_sign_negative() && !s.starts_with('-') {
+            format!("-{s}")
+        } else {
+            s
+        }
+    }
+
+    fn strip_zeros(s: &str) -> &str {
+        if s.contains('.') {
+            s.trim_end_matches('0').trim_end_matches('.')
+        } else {
+            s
+        }
+    }
 
     #[test]
     fn familiar_values() {
@@ -122,6 +197,7 @@ mod tests {
                 CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned()
             };
             assert_eq!(fmt_g(x, p as usize), c, "%.{p}g of {x:e}");
+            assert_eq!(fmt_g_strings(x, p as usize), c, "%.{p}g of {x:e}");
         }
     }
 }

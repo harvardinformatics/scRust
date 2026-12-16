@@ -26,7 +26,7 @@ use crate::recluster::{chain_params_of, equivalent_command_with, nested_entry, n
 use cluster::chain::{self, Clustered, Options};
 use cluster::chain_output::Writer;
 use decontx::output::{self, result_json, rng_digest, CONTAMINATION, DECONTAMINATED, ETA, LOGLIK, PHI, UMAP, UNROUNDED};
-use decontx::run::{run, Decontaminated, Labels, Observer, Params};
+use decontx::run::{run_with_sums, BackgroundSums, Decontaminated, Labels, Observer, Params};
 use scio::manifest::{Entry, Ids, Input as ProvInput, Manifest, Provenance};
 use scio::{Counts, Json};
 use std::borrow::Cow;
@@ -214,6 +214,29 @@ pub fn cells_with_labels(counts: Counts, labels: &HashMap<String, String>) -> Re
 
 /// The files of a run, written into `out`; returns the tables' digests and what the two 10x directories hold.
 /// Used by the command and by the in-memory test, so both routes write the same bytes.
+/// The background's sums ([`BackgroundSums`]), gathered while the raw matrix is read, which is not held: the
+/// matrix's text arrives as a stream, its entries are added as they come. When the file's entries are not in
+/// column-major order with increasing rows (Cell Ranger's are), their stored order is not the file's, and the
+/// matrix is read whole and added in stored order instead.
+fn background_sums(dir: &Path, cells: &[String]) -> std::io::Result<BackgroundSums> {
+    let barcodes = scio::tenx::read_barcodes(dir)?;
+    let features = scio::tenx::read_lines(&scio::tenx::find(dir, "features.tsv")?)?;
+    let mut sums = BackgroundSums::new(cells, &barcodes, features);
+    let (nrow, ncol) = (sums.rowsum.len(), barcodes.len());
+    let mut check = |s: &scio::sparse::MtxShape| {
+        if (s.nrow, s.ncol) == (nrow, ncol) {
+            Ok(())
+        } else {
+            Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{}: the matrix is {} x {}, with {nrow} features and {ncol} barcodes", dir.display(), s.nrow, s.ncol)))
+        }
+    };
+    let (_, sorted) = scio::sparse::read_mtx_stream(dir, &mut check, &mut |r, c, x| sums.add(r, c, x))?;
+    if sorted {
+        return Ok(sums);
+    }
+    Ok(BackgroundSums::from_counts(&Counts::read(dir)?, cells))
+}
+
 pub fn write_outputs(d: &Decontaminated, out: &Path, threads: usize) -> Result<(Vec<(&'static str, String)>, output::Written), String> {
     output::write(d, out, threads).map_err(|e| format!("{}: {e}", out.display()))
 }
@@ -397,7 +420,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         }
     };
     let raw = match &raw_dir {
-        Some(d) => Some(Counts::read(d).map_err(|e| e.to_string())?),
+        Some(d) => Some(background_sums(d, &cells.barcodes).map_err(|e| e.to_string())?),
         None => None,
     };
     phases.mark("load background");
@@ -408,9 +431,8 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         eprintln!("scrust decontx: the {} labels have {distinct} cluster(s); decontX's own clustering instead, as decontx.R passes z = NULL", if on_the_fly { "clustered" } else { "given" });
     }
     let labels = if own_asked || fallback { Labels::Own } else { Labels::Given(z) };
-    let d = run(Cow::Owned(cells), raw.as_ref(), labels, &params, threads, &mut Marks { phases: &mut phases }).map_err(|e| e.to_string())?;
+    let d = run_with_sums(Cow::Owned(cells), raw, labels, &params, threads, &mut Marks { phases: &mut phases }).map_err(|e| e.to_string())?;
     let has_umap = d.umap.is_some();
-    drop(raw);
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let (digests, written) = write_outputs(&d, &out, threads)?;
     phases.mark("write");

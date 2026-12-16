@@ -168,9 +168,8 @@ fn check_run(run: &Path) -> (usize, usize) {
     let n = cells.n_cells();
 
     // X1 (the library's steps, one by one)
-    let set: std::collections::HashSet<&str> = cells.barcodes.iter().map(|b| b.as_str()).collect();
-    let cols: Vec<usize> = (0..raw.n_cells()).filter(|&j| !set.contains(raw.barcodes[j].as_str())).collect();
-    let (tilda, profile) = em::background_profile(&raw.matrix, &cols);
+    let sums = decontx::run::BackgroundSums::from_counts(&raw, &cells.barcodes);
+    let (tilda, profile) = em::background_profile(&sums.rowsum);
     if !nobg {
         assert_bits(&tilda, &f64s(&npy(&st.join("x1_eta_tilda.npy"))), &format!("{name}: eta_tilda"));
     }

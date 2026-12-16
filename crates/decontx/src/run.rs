@@ -79,6 +79,68 @@ impl Background {
     }
 }
 
+/// What decontX takes from the background (the raw matrix): `.checkBackground` drops the barcodes that are
+/// the cells' (`colnames(background) %in% colnames(x)`), then `rowSums(background)` (Matrix's
+/// `Csparse_rowsum`: a `double` per row from 0, the stored entries added column by column in stored order)
+/// and the kept columns' `colSums` (each a `double` from 0 in stored order). Entries go in with
+/// [`add`](Self::add) in the matrix's stored order (column-major, rows increasing within a column), so a
+/// reader can add them as it reads the raw matrix: the sums are those of the whole matrix in memory.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BackgroundSums {
+    /// The raw matrix's feature lines (they must be the counts').
+    pub feature_lines: Vec<String>,
+    pub barcodes_before: usize,
+    pub barcodes_in_cells: usize,
+    /// Per row of the raw matrix.
+    pub rowsum: Vec<f64>,
+    /// Per kept column, in order.
+    pub colsums: Vec<f64>,
+    /// Per raw column: its place among the kept ones (`usize::MAX` for a cell's barcode).
+    kept: Vec<usize>,
+}
+
+impl BackgroundSums {
+    /// Empty sums for a raw matrix with these barcodes and feature lines, the cells' barcodes dropped.
+    pub fn new(cells: &[String], raw_barcodes: &[String], feature_lines: Vec<String>) -> BackgroundSums {
+        let cells: HashSet<&str> = cells.iter().map(|b| b.as_str()).collect();
+        let mut n = 0;
+        let kept: Vec<usize> = raw_barcodes
+            .iter()
+            .map(|b| {
+                if cells.contains(b.as_str()) {
+                    usize::MAX
+                } else {
+                    n += 1;
+                    n - 1
+                }
+            })
+            .collect();
+        BackgroundSums { rowsum: vec![0.0; feature_lines.len()], feature_lines, barcodes_before: raw_barcodes.len(), barcodes_in_cells: raw_barcodes.len() - n, colsums: vec![0.0; n], kept }
+    }
+
+    /// Adds the raw matrix's entry (`row`, `col`; 0-based), the next in stored order.
+    #[inline]
+    pub fn add(&mut self, row: u32, col: u32, x: f64) {
+        let k = self.kept[col as usize];
+        if k != usize::MAX {
+            self.rowsum[row as usize] += x;
+            self.colsums[k] += x;
+        }
+    }
+
+    /// The sums of a raw matrix in memory.
+    pub fn from_counts(raw: &Counts, cells: &[String]) -> BackgroundSums {
+        let mut s = BackgroundSums::new(cells, &raw.barcodes, raw.feature_lines.clone());
+        for j in 0..raw.n_cells() {
+            let (rows, xs) = raw.matrix.col(j);
+            for (&i, &x) in rows.iter().zip(xs) {
+                s.add(i, j as u32, x);
+            }
+        }
+        s
+    }
+}
+
 /// One EM iteration, as the loop saw it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Iteration {
@@ -216,6 +278,13 @@ fn r_max(x: &[f64]) -> f64 {
 /// are the cells' are dropped. `threads` splits the E-step and the decontaminated counts; no result depends
 /// on it.
 pub fn run(counts: Cow<'_, Counts>, background: Option<&Counts>, labels: Labels, params: &Params, threads: usize, obs: &mut dyn Observer) -> Result<Decontaminated, DecontxError> {
+    let sums = background.map(|raw| BackgroundSums::from_counts(raw, &counts.barcodes));
+    run_with_sums(counts, sums, labels, params, threads, obs)
+}
+
+/// [`run`] with the background given by its sums ([`BackgroundSums`]), which a caller can gather
+/// while it reads the raw matrix, without holding it.
+pub fn run_with_sums(counts: Cow<'_, Counts>, background: Option<BackgroundSums>, labels: Labels, params: &Params, threads: usize, obs: &mut dyn Observer) -> Result<Decontaminated, DecontxError> {
     if params.delta.iter().any(|d| !(*d >= 0.0)) {
         return Err(DecontxError::Delta);
     }
@@ -239,11 +308,8 @@ pub fn run(counts: Cow<'_, Counts>, background: Option<&Counts>, labels: Labels,
             if raw.feature_lines != counts.feature_lines {
                 return Err(DecontxError::FeaturesDiffer);
             }
-            let cells: HashSet<&str> = counts.barcodes.iter().map(|b| b.as_str()).collect();
-            let cols: Vec<usize> = (0..raw.n_cells()).filter(|&j| !cells.contains(raw.barcodes[j].as_str())).collect();
-            let (eta_tilda, eta) = em::background_profile(&raw.matrix, &cols);
-            let colsums: Vec<f64> = cols.iter().map(|&j| raw.matrix.col(j).1.iter().fold(0.0, |s, &v| s + v)).collect();
-            Some((Background { barcodes_before: raw.n_cells(), barcodes_in_cells: raw.n_cells() - cols.len(), total: rcompat::summary::sum(&colsums, false), eta_tilda }, eta))
+            let (eta_tilda, eta) = em::background_profile(&raw.rowsum);
+            Some((Background { barcodes_before: raw.barcodes_before, barcodes_in_cells: raw.barcodes_in_cells, total: rcompat::summary::sum(&raw.colsums, false), eta_tilda }, eta))
         }
         None => None,
     };

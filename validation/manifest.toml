@@ -471871,7 +471871,7 @@ bytes = 803
 tool = "scdblfinder"
 role = "reference"
 tier = "P"
-note = "the numbers FindClusters logged when the rerun re-clustered the tier-P objects' singlets"
+note = "the numbers FindClusters logged when the rerun re-clustered the tier-P objects' singlets; superseded by M25's entry for the same path (the file extended to all 150 outputs), which matches the committed file"
 recipe = "validation/python/m24_panel.py"
 milestone = "M24"
 
