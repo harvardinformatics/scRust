@@ -1692,10 +1692,10 @@ base_labels_identical = 16
 # The command with --umap against M33's direct runs of the same profile: umap.tsv identical on all 8 runs in both
 # profiles (m37_tiers.sbatch, arrays 2723120 and 2723131), including the three runs whose R layouts differ between
 # the kernels. Across kernels (a run on one kernel against R on another) the UMAP is not graded: R's own layouts
-# differ there (M33's [decontx.umap_kernels]). Proposed for the user's decision (F5 left X4's criterion across
-# kernels to M37).
+# differ there (M33's [decontx.umap_kernels]). Decided by the user on 2026-12-15 ("Accept"; F5 left X4's criterion
+# across kernels to M37).
 [decontx.X4]
-criterion = "exact under the run's kernel; across kernels not graded (proposed)"
+criterion = "exact under the run's kernel; across kernels not graded"
 runs = 8
 profiles = ["portable", "production"]
 

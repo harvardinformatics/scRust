@@ -314,7 +314,7 @@ The times are the whole command (reading, the UMAP, the EM, the files) at 8 thre
 
 ### Findings
 
-- **X4 across kernels.** The PCA goes through OpenBLAS, and R's layouts differ between kernels on 3 of 8 runs (M33), by as much as the coordinates. The port equals R's layout under each kernel. What remains open is only a run on one kernel compared with R on another; that is not graded, since R itself differs there. F5's X4 asked the user to settle this; the proposal is in `tolerances.toml` (`[decontx.X4]`).
+- **X4 across kernels.** The PCA goes through OpenBLAS, and R's layouts differ between kernels on 3 of 8 runs (M33), by as much as the coordinates. The port equals R's layout under each kernel. What remains open is only a run on one kernel compared with R on another; that is not graded, since R itself differs there. F5 left this criterion to M37 for the user to settle. The user accepted it on 2026-12-15 ("Accept"); it is recorded in `tolerances.toml` (`[decontx.X4]`).
 - **Eigen's kernels.** Spectra's arithmetic is Eigen's, compiled with SSE2 and no FMA. Only a few of Eigen's summation orders are reached, and each is reproduced:
   - the linear vectorized reduction, with two two-lane accumulators and no alignment peeling for these expressions;
   - the column-major GEMV, a sequential sum per row;

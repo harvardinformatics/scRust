@@ -1825,7 +1825,7 @@ The peak is the larger step's (at most 0.07 GiB above). `--sample` is left out: 
 - RSpectra's Lanczos with Eigen's summation orders;
 - the float SGD.
 
-X4 is exact stage by stage and end to end on all 8 runs with `z` given. With `--umap` the command equals R's direct runs in both profiles, `umap.tsv` included, also where R's own layouts differ between the kernels. Across kernels the UMAP is not graded: the criterion is proposed in `[decontx.X4]` for the user's decision.
+X4 is exact stage by stage and end to end on all 8 runs with `z` given. With `--umap` the command equals R's direct runs in both profiles, `umap.tsv` included, also where R's own layouts differ between the kernels. Across kernels the UMAP is not graded, since R's own layouts differ there (decided by the user on 2026-12-15, "Accept"; `[decontx.X4]`).
 
 Dependencies:
 - M34 needs only M33;
