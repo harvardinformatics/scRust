@@ -137,6 +137,17 @@ fn check_run(run: &Path) {
     let out = sgd::optimize_layout(&init, pn, &sgd::Graph { head: &pruned.i, tail: &tail, epochs_per_sample: &eps }, n_epochs as u32, a, b, &mut rng);
     assert_bits(&out, &f64s(&npy(&st.join("u6_sgd.npy"))), &format!("{name}: the SGD's coordinates"));
     eprintln!("{name}: U6 holds ({} epochs, {:.1} s)", n_epochs, t6.elapsed().as_secs_f64());
+    assert_eq!((a, b), decontx::umap::AB, "{name}: a and b");
+    // end to end, against the run's umap.tsv (each stage from the one before), under the dumps' kernel only
+    if rcompat::blas::corename() == "Haswell" {
+        let te = std::time::Instant::now();
+        let u = decontx::umap::umap(&c.matrix, 5000, 12345, 4).unwrap();
+        let text = fs::read_to_string(run.join("umap.tsv")).unwrap();
+        let rows: Vec<Vec<f64>> = text.lines().skip(1).map(|l| l.split('\t').skip(1).map(|t| t.parse().unwrap()).collect()).collect();
+        let want: Vec<f64> = (0..2).flat_map(|k| rows.iter().map(move |r| r[k])).collect();
+        assert_bits(&u.coords, &want, &format!("{name}: umap.tsv end to end"));
+        eprintln!("{name}: X4 end to end holds ({}, {}, {} epochs, {:.1} s)", u.nn_method, u.init_method, u.n_epochs, te.elapsed().as_secs_f64());
+    }
     // U1, under the dumps' kernel only
     if rcompat::blas::corename() != "Haswell" {
         eprintln!("{name}: U1 skipped (kernel {})", rcompat::blas::corename());
