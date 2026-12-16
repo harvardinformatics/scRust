@@ -4,7 +4,7 @@
 //! (Haswell). The data are not committed; without them the test is skipped. `SCRUST_UMAP_RUNS` (`all`, or run
 //! names) widens it beyond tier T.
 
-use decontx::umap::{graph, nn, pca, sgd, topgenes};
+use decontx::umap::{graph, nn, pca, sgd, spectral, topgenes};
 use rcompat::rng::RRng;
 use scio::{Counts, Json};
 use std::collections::HashMap;
@@ -114,6 +114,17 @@ fn check_run(run: &Path) {
     let pruned = graph::prune(&v, n_epochs);
     assert_bits(&graph::epochs_per_sample(&pruned.x, n_epochs), &f64s(&npy(&st.join("u5_epochs_per_sample.npy"))), &format!("{name}: epochs per sample"));
     eprintln!("{name}: U3 holds ({} edges, {} after pruning, {} component(s))", v.nnz(), pruned.nnz(), graph::n_components(&v));
+    // U4, teacher-forced: R's fuzzy graph and stream before the initialisation (the PCA scores for "spca")
+    let mut rng = RRng::from_random_seed(&i32s(&npy(&st.join("u4_rng_before_init.npy")))).unwrap();
+    let t4 = std::time::Instant::now();
+    let ini = spectral::init(&v, &rscores, &mut rng).unwrap();
+    let want = f64s(&npy(&st.join("u4_spectral.npy")));
+    if let Some(e) = &ini.eigs {
+        eprintln!("{name}: eigs_sym: values {:?}, {} iterations, {} products, {} ties", e.values, e.niter, e.nops, e.ties);
+    }
+    assert_bits(&ini.coords, &want, &format!("{name}: the initial coordinates ({})", ini.method));
+    assert_eq!(rng.random_seed(), i32s(&npy(&st.join("u6_rng_before_sgd.npy"))), "{name}: the stream after the initialisation");
+    eprintln!("{name}: U4 holds ({}, {:.1} s)", ini.method, t4.elapsed().as_secs_f64());
     // U6, teacher-forced: R's initial coordinates, R's pruned graph and epochs, R's stream before the SGD
     let ab = Json::parse(&fs::read_to_string(st.join("u5_ab.json")).unwrap()).unwrap();
     let a: f64 = ab.get("a").unwrap().as_str().unwrap().parse().unwrap();
