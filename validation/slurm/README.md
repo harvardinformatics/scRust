@@ -234,3 +234,12 @@ Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M36).
 
 - [`m36_cluster.sbatch`](m36_cluster.sbatch) `portable|production` (`--array=1-8`: tier T's two runs, then tier P's six): `scrust decontx --cluster [--cluster-export]` against the two-command route (`scrust decontx`, then `scrust cluster --counts <out>/decontaminated --preset workflow --percent-mt [--export]`), clustering on the fly against the run given the base labels and against `scrust cluster --counts <counts> --percent-mt --stats none`, `decontaminated_clusters/` against M33's direct runs' `cluster/` and the saved objects, `clusters/` against the base labels, and each route's peak RSS; into `data/decontx/m36/<profile>/<run>/`.
 - [`m36_cargo_tests.sbatch`](m36_cargo_tests.sbatch): `cargo test --workspace`, debug and release, into `data/decontx/m36/cargo_tests/<job id>/`.
+
+## decontX's UMAP (M37)
+
+Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M37).
+
+- [`m37_stages.sbatch`](m37_stages.sbatch): every stage of decontX's UMAP teacher-forced, and the UMAP end to end, on the eight instrumented runs with `z` given (`crates/decontx/tests/umap_stages.rs`, `SCRUST_UMAP_RUNS=all`), under the dumps' kernel; the log in `data/decontx/logs/m37/`.
+- [`m37_tiers.sbatch`](m37_tiers.sbatch) `portable|production` (`--array=1-8`): `scrust decontx --umap` against M33's direct run of the same profile, every file and `umap.tsv` included; into `data/decontx/m37/<profile>/<run>/`.
+- [`m37_cargo_tests.sbatch`](m37_cargo_tests.sbatch): `cargo test --workspace`, debug and release, into `data/decontx/m37/cargo_tests/<job id>/`.
+

@@ -1684,3 +1684,18 @@ runs = 8
 profiles = ["portable", "production"]
 saved_identical_in = "production"
 base_labels_identical = 16
+
+# X4, decontX's UMAP (F5; milestone M37): every stage teacher-forced on the eight instrumented runs with z given
+# (U0 rowVars and the top genes, U1 the PCA scores, U2 the neighbours (FNN on 3, Annoy on 5), U3 the fuzzy graph and
+# the epochs per sample, U4 the initial coordinates and R's stream after them, U6 the SGD's coordinates), and
+# umap.tsv end to end: exact, under the dumps' kernel (Haswell; validation/slurm/m37_stages.sbatch, job 2723145).
+# The command with --umap against M33's direct runs of the same profile: umap.tsv identical on all 8 runs in both
+# profiles (m37_tiers.sbatch, arrays 2723120 and 2723131), including the three runs whose R layouts differ between
+# the kernels. Across kernels (a run on one kernel against R on another) the UMAP is not graded: R's own layouts
+# differ there (M33's [decontx.umap_kernels]). Decided by the user on 2026-12-15 ("Accept"; F5 left X4's criterion
+# across kernels to M37).
+[decontx.X4]
+criterion = "exact under the run's kernel; across kernels not graded"
+runs = 8
+profiles = ["portable", "production"]
+

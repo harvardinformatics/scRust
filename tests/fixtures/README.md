@@ -53,6 +53,7 @@ Tier T of `scrust decontx` (milestone M35; [`docs/validation/decontx.md`](../../
 
 - `labels.tsv`: the base object's clusters (barcode, cluster), copied from M33's export (`data/decontx/<run>/export/base/labels.tsv`);
 - `reference/`: R's direct run of the workflow's call (`validation/R/reference_decontx.R`, the portable profile; copies of `data/decontx/<run>/runs/direct-portable-c1/`): `contamination.tsv`, `phi.tsv.gz`, `eta.tsv.gz`, `loglik.txt` and `summary.json` (its `result` section holds the SHA-256 of `decontXcounts`' values, which stands for R's `decontaminated_unrounded/`);
+- `reference/umap.tsv` (M37): R's decontX UMAP in the same run (the portable profile), the reference of `crates/scrust/tests/m37.rs` (`--umap`; the PCA goes through OpenBLAS, so the test stops unless the kernel is Haswell);
 - `reference_nobg/`: the same files from R's run with `background = NULL`, decontX's default, which the workflow never uses (`reference_decontx.R --background none`; copies of `data/decontx/<run>/runs/direct-nobg-portable-c1/`, M35), the reference of `scrust decontx` without `--raw`;
 - `tenx_test/filtered/`: the workflow's test filtered matrix (`testdata/filtered_feature_bc_matrix/` in the pipeline's checkout, copied unchanged: 2,000 features, 300 cells).
 

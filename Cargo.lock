@@ -18,7 +18,10 @@ dependencies = [
 name = "decontx"
 version = "0.1.0"
 dependencies = [
+ "neighbors",
+ "pca",
  "rcompat",
+ "scdblfinder",
  "scio",
 ]
 

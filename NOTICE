@@ -50,6 +50,14 @@ pcg-cpp, as bundled in dqrng 0.3.2     Apache-2.0 OR MIT (see "Ported code")
 Boost.Random 1.90 (BH 1.90.0-1)        BSL-1.0 (see "Ported code" below)
 MCMCprecision 0.4.2                    GPL-3 (fit_dirichlet; see "Ported code")
 Rcpp 1.1.1                             GPL (>= 2) (sugar sums; see "Ported code")
+uwot 0.2.5                             GPL (>= 3) (decontX's UMAP; see "Ported code")
+scater 1.38.1                          GPL-3 (calculateUMAP's gene selection)
+DelayedArray 0.36.1, SparseArray       Artistic-2.0 (rowVars of a DelayedMatrix)
+  1.10.10, S4Arrays 1.10.1
+FNN 1.1.4.1 (ANN 1.1)                  GPL (>= 2); ANN itself is LGPL-2.1
+                                       (see "Ported code")
+RSpectra 0.16-2 (Spectra)              MPL-2.0 (see "Ported code")
+Eigen 3.4 (RcppEigen 0.3.4.0.2)        MPL-2.0 (see "Ported code")
 
 Ported code
 -----------
@@ -450,6 +458,50 @@ decontX's decontamination (milestone M35) ports, statement by statement:
   eafeafe): the cells as the base object's barcodes among the filtered
   matrix's, drop0(round()) and the cells left with no counts, in
   crates/decontx/src/run.rs and crates/scrust/src/cmd_decontx.rs.
+
+decontX's UMAP (milestone M37), in crates/decontx/src/umap/, ports statement by
+statement:
+
+- DelayedArray 0.36.1 (Hervé Pagès and contributors; Artistic-2.0): BLOCK_rowVars
+  and its full-width and horizontal-strip paths (R/matrixStats-methods.R),
+  defaultAutoGrid and makeCappedVolumeBox's "hypercube" shape
+  (R/AutoGrid.R, R/makeCappedVolumeBox.R); SparseArray 1.10.10 (Artistic-2.0):
+  rowSums and rowVars of an SVT_SparseMatrix (src/SparseArray_matrixStats.c);
+  S4Arrays 1.10.1 (Artistic-2.0): get_RegularArrayGrid_dim; in topgenes.rs.
+  The Artistic License 2.0 permits distribution under the GPL (its section 4(c)(ii)).
+- scater 1.38.1 (GPL-3): .get_mat_for_reddim and .calculate_umap's call of
+  uwot, in topgenes.rs and mod.rs.
+- uwot 0.2.5 (James Melville and contributors; GPL (>= 3)): pca_init and
+  irlba_scores (R/init.R), FNN_nn and annoy_nn's use of RcppAnnoy
+  (R/neighbors.R, src/nn_parallel.h), smooth_knn and its C++
+  (inst/include/uwot/smooth_knn.h), fuzzy_set_union and nng_to_sparse
+  (R/affinity.R), connected_components, spectral_init, scale_and_jitter,
+  form_normalized_laplacian, sort_eigenvectors and scale_coords (R/init.R,
+  R/rspectra_init.R), make_epochs_per_sample and the pruning (R/uwot.R), and
+  optimize_layout_r with its sampler, gradient, in-place SGD and PCG seeding
+  (src/r_uwot.cpp, src/rng.h, inst/include/uwot/{epoch,sampler,update,
+  gradient,optimize}.h), in pca.rs, nn.rs, graph.rs, spectral.rs and sgd.rs.
+- FNN 1.1.4.1 (GPL (>= 2)): get.knn's kd-tree search (src/KNN_ANN.cpp), with
+  ANN 1.1 (David Mount and Sunil Arya; LGPL-2.1,
+  third_party/licenses/LGPL-2.1.txt): the kd-tree's construction with the
+  sliding-midpoint rule and its exact k-nearest-neighbour search
+  (src/kd_tree.cpp, kd_split.cpp, kd_util.cpp, kd_search.cpp, pr_queue_k.h),
+  in fnn.rs. The LGPL-2.1 permits distribution under the GPL (its section 3).
+- Spectra, as bundled in RSpectra 0.16-2 (Yixuan Qiu; MPL-2.0,
+  third_party/licenses/MPL-2.0.txt): SymEigsBase, the Lanczos and Arnoldi
+  factorizations, TridiagEigen, TridiagQR and the rotations of
+  UpperHessenbergQR, SimpleRandom and SortEigenvalue
+  (inst/include/Spectra/), and RSpectra's eigs_sym for a sym_dgCMatrix
+  (R/20_eigs_real_sym.R, src/eigs_sym.cpp,
+  inst/include/RMatOp/MatProd_sym_sparseMatrix.h), in spectra.rs.
+- Eigen 3.4, as bundled in RcppEigen 0.3.4.0.2 (MPL-2.0): the summation order
+  of the operations Spectra reaches, as compiled with SSE2 (the linear
+  vectorized reduction, the column- and row-major matrix-vector kernels, the
+  block-panel kernel's one-column paths, the sparse self-adjoint product,
+  JacobiRotation::makeGivens and numext::hypot), in spectra.rs.
+  The MPL-2.0 permits distribution of a larger work under the GPL (its
+  section 3.3; Spectra and Eigen are not marked "Incompatible With Secondary
+  Licenses").
 
 Planned, with licensing to be handled when the work starts
 ----------------------------------------------------------

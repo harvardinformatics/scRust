@@ -8,10 +8,13 @@
 //!   loop, the decontaminated counts and the workflow's `drop0(round())` and dropped cells;
 //! - [`output`]: the files, as text.
 //!
-//! Nothing here uses BLAS, so every value is R's bit for bit on any machine. decontX's UMAP and its own
-//! clustering (M37, M38) are not here yet.
+//! - [`umap`] (M37): decontX's UMAP, stage by stage (uwot 0.2.5, with irlba, FNN, RcppAnnoy and RSpectra).
+//!
+//! The decontamination uses no BLAS, so its values are R's bit for bit on any machine; the UMAP's PCA goes
+//! through OpenBLAS, so the UMAP is R's under R's kernel. decontX's own clustering (M38) is not here yet.
 
 pub mod em;
+pub mod umap;
 pub mod output;
 pub mod run;
 
@@ -38,6 +41,8 @@ pub enum DecontxError {
     Dirichlet(rcompat::dirichlet::DirichletError),
     /// `max(abs(theta.previous - theta))` is NaN: R's `if` stops ("missing value where TRUE/FALSE needed").
     Divergence { iteration: usize },
+    /// decontX's UMAP failed, or reached a path the port does not take (milestone M37).
+    Umap(String),
 }
 
 impl fmt::Display for DecontxError {
@@ -50,6 +55,7 @@ impl fmt::Display for DecontxError {
             DecontxError::FeaturesDiffer => write!(f, "the background's feature lines are not the counts'"),
             DecontxError::Dirichlet(e) => write!(f, "{e}"),
             DecontxError::Divergence { iteration } => write!(f, "iteration {iteration}: the change in theta is NaN (missing value where TRUE/FALSE needed)"),
+            DecontxError::Umap(e) => write!(f, "decontX's UMAP: {e}"),
         }
     }
 }

@@ -26,7 +26,7 @@ ROLES = (
     "doublet_sweep_stats", "doublet_bcmvn", "doublet_table", "doublet_selected_features", "messages",
     "stage_dump", "stage_index", "stage_scalars", "start_partitions", "nested_output",
     "droplet_table", "ambient_profile", "cell_annotations", "rna_logcounts", "decontx_contamination",
-    "decontx_phi", "decontx_eta", "decontx_loglik", "decontaminated_unrounded", "decontaminated_unrounded_cells", "decontaminated_unrounded_features",
+    "decontx_phi", "decontx_eta", "decontx_loglik", "decontx_umap", "decontaminated_unrounded", "decontaminated_unrounded_cells", "decontaminated_unrounded_features",
 )
 SCALES = (
     "raw_counts", "corrected_counts", "log1p_corrected_counts", "log_normalized_counts", "residuals", "pca_embeddings",

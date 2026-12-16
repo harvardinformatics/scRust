@@ -26,12 +26,15 @@ pub struct Params {
     pub var_genes: usize,
     pub dbscan_eps: f64,
     pub seed: i32,
+    /// Compute decontX's UMAP (`--umap`, decision F-3; milestone M37). decontX always computes it, but with the
+    /// clusters given nothing else uses it.
+    pub umap: bool,
 }
 
 impl Params {
     /// The workflow's call: every default, `seed = WORKFLOW_SEED` (12345).
     pub fn workflow() -> Params {
-        Params { max_iter: 500, delta: [10.0, 10.0], estimate_delta: true, convergence: 0.001, iter_loglik: 10, var_genes: 5000, dbscan_eps: 1.0, seed: 12345 }
+        Params { max_iter: 500, delta: [10.0, 10.0], estimate_delta: true, convergence: 0.001, iter_loglik: 10, var_genes: 5000, dbscan_eps: 1.0, seed: 12345, umap: false }
     }
 }
 
@@ -120,6 +123,8 @@ pub struct Decontaminated {
     /// those, one per input cell.
     pub decontaminated: Counts,
     pub dropped: Vec<bool>,
+    /// decontX's UMAP (`estimates$all_cells$UMAP`), with `--umap`.
+    pub umap: Option<crate::umap::Umap>,
 }
 
 impl Decontaminated {
@@ -234,6 +239,11 @@ pub fn run(counts: Cow<'_, Counts>, background: Option<&Counts>, labels: Labels,
     };
     obs.phase("background");
 
+    // .decontxInitializeZ's UMAP, inside its own with_seed(seed): the outer stream is untouched; its dense
+    // matrix is freed before the EM
+    let umap = if params.umap { Some(crate::umap::umap(&counts.matrix, params.var_genes, params.seed, threads).map_err(DecontxError::Umap)?) } else { None };
+    obs.phase("umap");
+
     let (z, k) = renumber(&labels)?;
     let members = em::members(&z, k);
     let groups = em::groups(&counts.matrix, &members, threads);
@@ -330,5 +340,6 @@ pub fn run(counts: Cow<'_, Counts>, background: Option<&Counts>, labels: Labels,
         unrounded,
         decontaminated,
         dropped,
+        umap,
     })
 }

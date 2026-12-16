@@ -208,7 +208,6 @@ fn decontx_rejects_what_it_does_not_do() {
     for (extra, clusters, why) in [
         (vec![], one.as_path(), "one cluster"),
         (vec!["--own-clusters"], l.as_path(), "decontX's own clustering (M38)"),
-        (vec!["--umap"], l.as_path(), "decontX's UMAP (M37)"),
         (vec!["--delta", "1"], l.as_path(), "a delta of one number"),
         (vec!["--max-iter", "0"], l.as_path(), "no iteration"),
     ] {

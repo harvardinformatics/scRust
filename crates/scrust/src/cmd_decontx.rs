@@ -25,7 +25,7 @@ use crate::cmd_cluster::{self, Record, Settings};
 use crate::recluster::{chain_params_of, equivalent_command_with, nested_entry, nested_result, Recluster};
 use cluster::chain::{self, Clustered, Options};
 use cluster::chain_output::Writer;
-use decontx::output::{self, result_json, rng_digest, CONTAMINATION, DECONTAMINATED, ETA, LOGLIK, PHI, UNROUNDED};
+use decontx::output::{self, result_json, rng_digest, CONTAMINATION, DECONTAMINATED, ETA, LOGLIK, PHI, UMAP, UNROUNDED};
 use decontx::run::{run, Decontaminated, Labels, Observer, Params};
 use scio::manifest::{Entry, Ids, Input as ProvInput, Manifest, Provenance};
 use scio::{Counts, Json};
@@ -34,7 +34,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// The switches (options without a value).
-const SWITCHES: [&str; 3] = ["no-estimate-delta", "cluster", "cluster-export"];
+const SWITCHES: [&str; 4] = ["no-estimate-delta", "cluster", "cluster-export", "umap"];
 
 /// Clustering on the fly's directory (C3h).
 pub const CLUSTERS: &str = "clusters";
@@ -43,16 +43,15 @@ pub const CLUSTERS: &str = "clusters";
 pub const DECONTAMINATED_CLUSTERS: &str = "decontaminated_clusters";
 
 /// Options of the plan's command (docs/PLAN.md F3) that later milestones add.
-const LATER: [(&str, &str); 3] = [
+const LATER: [(&str, &str); 2] = [
     ("own-clusters", "decontX's own clustering comes in milestone M38"),
-    ("umap", "decontX's UMAP comes in milestone M37"),
     ("batch", "batches are not part of Step 5 (docs/PLAN.md F6)"),
 ];
 
 pub const USAGE: &str = "\
 Usage: scrust decontx --counts <10x dir> [--clusters <tsv>] [--raw <10x raw dir>] --out <dir>
                       [--max-iter 500] [--delta 10,10] [--no-estimate-delta] [--convergence 0.001]
-                      [--iter-loglik 10] [--var-genes 5000] [--dbscan-eps 1] [--seed 12345]
+                      [--iter-loglik 10] [--var-genes 5000] [--dbscan-eps 1] [--seed 12345] [--umap]
                       [--cluster [--cluster-export]] [--cluster-preset workflow]
                       [--cluster-params <file.toml>] [--cluster-metadata <tsv>] [--mt-genes <file>]
                       [--threads N]
@@ -85,8 +84,16 @@ on any machine.
   --no-estimate-delta  estimateDelta = FALSE (default: TRUE, fit_dirichlet each iteration)
   --convergence X    the EM stops when max |change in theta| < X (default 0.001)
   --iter-loglik N    the log-likelihood every N iterations, and at convergence (default 10)
-  --var-genes N      varGenes (default 5000) and --dbscan-eps X (default 1): decontX's UMAP and
-  --dbscan-eps X     own clustering's; recorded, unused until milestones M37 and M38
+  --umap             also decontX's UMAP (milestone M37), which decontX always computes but which
+                     nothing uses when the clusters are given (decision F-3): logNormCounts, the
+                     varGenes genes of largest rowVars, uwot's umap (PCA to 50 dimensions with
+                     irlba, 15 neighbours by FNN's kd-tree below 4,096 cells or Annoy, the fuzzy
+                     graph, the spectral initialisation with RSpectra, the float SGD), inside
+                     with_seed(seed). The PCA goes through OpenBLAS: the layout is R's under
+                     R's kernel, and may differ under another, as R's own does
+  --var-genes N      varGenes: the UMAP's genes (default 5000)
+  --dbscan-eps X     dbscanEps (default 1): decontX's own clustering's; recorded, unused until
+                     milestone M38
   --seed N           decontX's seed: with_seed(N) around the call (default 12345)
   --threads N        threads for the EM's E-step (split by clusters), the decontaminated counts
                      and the clustering chain (default: SLURM_CPUS_PER_TASK, else 1); the
@@ -120,7 +127,8 @@ The clustering chain (docs/PLAN.md C3h; milestone M36), as scrust cluster runs i
 Outputs: contamination.tsv (one row per cell: barcode, contamination, decontX_clusters (the
 renumbered labels), theta, dropped: TRUE when the rounding left the cell with no counts),
 phi.tsv.gz and eta.tsv.gz (genes x K: id, symbol, then one column per cluster; eta's columns
-are equal with a background), loglik.txt (the log-likelihoods, one per line), summary.json
+are equal with a background), loglik.txt (the log-likelihoods, one per line), with --umap umap.tsv (barcode, DecontX_UMAP_1,
+DecontX_UMAP_2), summary.json
 (\"result\": the cells, K, the iterations, delta, the log-likelihoods, the background's barcodes
 and total, the counts' facts, the dropped cells, the digests of R's .Random.seed, and what
 clusters/ and decontaminated_clusters/ hold; \"run\": parameters, versions, timings and peak
@@ -233,7 +241,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     }
     args.only(&[
         "counts", "clusters", "raw", "out", "max-iter", "delta", "no-estimate-delta", "convergence", "iter-loglik", "var-genes", "dbscan-eps", "seed", "threads",
-        "cluster", "cluster-preset", "cluster-params", "cluster-export", "cluster-metadata", "mt-genes",
+        "cluster", "cluster-preset", "cluster-params", "cluster-export", "cluster-metadata", "mt-genes", "umap",
     ])?;
     let mut phases = Phases::new();
     let start_time = cli::utc_now();
@@ -254,6 +262,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
     params.var_genes = args.number("var-genes", params.var_genes)?;
     params.dbscan_eps = args.number("dbscan-eps", params.dbscan_eps)?;
     params.seed = args.number("seed", params.seed)?;
+    params.umap = args.flag("umap");
     if params.max_iter == 0 {
         return Err("--max-iter: at least 1".into());
     }
@@ -303,7 +312,7 @@ pub fn main(argv: &[String]) -> Result<(), String> {
             r.more.extend(["--mt-genes".into(), f.clone()]);
         }
     }
-    for f in [CONTAMINATION, PHI, ETA, LOGLIK, "summary.json", UNROUNDED, DECONTAMINATED, CLUSTERS, DECONTAMINATED_CLUSTERS] {
+    for f in [CONTAMINATION, PHI, ETA, LOGLIK, UMAP, "summary.json", UNROUNDED, DECONTAMINATED, CLUSTERS, DECONTAMINATED_CLUSTERS] {
         if out.join(f).exists() {
             return Err(format!("{}: holds a previous run; choose another --out", out.display()));
         }
@@ -391,6 +400,19 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         let source = if on_the_fly { "clustered on the fly (clusters/)" } else { "given (--clusters)" };
         items.push(("inputs".into(), Json::obj(vec![("counts_cells", Json::Int(n_counts as i64)), ("cells_without_label", Json::Int(n_without as i64)), ("cluster_source", Json::Str(source.into()))])));
         items.push(("files_sha256".into(), Json::obj(digests.iter().map(|(n, s)| (*n, Json::Str(s.clone()))).collect())));
+        if let Some(u) = &d.umap {
+            items.push((
+                "umap".into(),
+                Json::obj(vec![
+                    ("genes", Json::Int(u.top.len() as i64)),
+                    ("nn_method", Json::Str(u.nn_method.into())),
+                    ("init", Json::Str(u.init_method.into())),
+                    ("n_epochs", Json::Int(u.n_epochs as i64)),
+                    ("edges", Json::Int(u.edges as i64)),
+                    ("openblas_corename", Json::Str(rcompat::blas::corename())),
+                ]),
+            ));
+        }
     }
     let summary_line = format!(
         "{} cells ({} without a label left out), K {}, {} iterations{}, delta {}, {} dropped by the rounding; .Random.seed after rbeta {}",
@@ -520,6 +542,13 @@ pub fn main(argv: &[String]) -> Result<(), String> {
         m.push(Entry::new(f, role, "none", "tsv", &format!("{what}: genes x K, id, symbol, then one column per cluster (decontX_clusters)")).header(true));
     }
     m.push(Entry::new(LOGLIK, "decontx_loglik", "none", "text", "the log-likelihoods decontX records (every iterLogLik iterations and at convergence), one per line"));
+    if params.umap {
+        m.push(
+            Entry::new(UMAP, "decontx_umap", "none", "tsv", "decontX's UMAP (reducedDim decontX_UMAP), one row per cell: barcode, DecontX_UMAP_1, DecontX_UMAP_2")
+                .header(true)
+                .rows(Ids::named("cells", UMAP, "barcode")),
+        );
+    }
     let push_dir = |m: &mut Manifest, dir: &str, w: &scio::tenx::Written, roles: [&str; 3], what: &str| {
         let (mf, bf, ff) = (format!("{dir}/matrix.mtx.gz"), format!("{dir}/barcodes.tsv.gz"), format!("{dir}/features.tsv.gz"));
         let digest = |name: &str, e: Entry| -> Entry {
