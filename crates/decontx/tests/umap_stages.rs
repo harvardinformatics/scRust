@@ -43,6 +43,15 @@ fn i32s(n: &Npy) -> Vec<i32> {
     n.data.chunks_exact(4).map(|c| i32::from_le_bytes(c.try_into().unwrap())).collect()
 }
 
+/// Neighbour indices: integers from FNN, doubles from Annoy (`item + 1` in R).
+fn indices(n: &Npy) -> Vec<i32> {
+    if n.descr == "<f8" {
+        f64s(n).iter().map(|&v| v as i32).collect()
+    } else {
+        i32s(n)
+    }
+}
+
 fn f64s(n: &Npy) -> Vec<f64> {
     assert_eq!(n.descr, "<f8");
     n.data.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect()
@@ -88,13 +97,13 @@ fn check_run(run: &Path) {
     let rscores = f64s(&rp);
     let t2 = std::time::Instant::now();
     let got = nn::find_nn(&rscores, pn, pd, 15, 4).unwrap();
-    let want_idx = i32s(&npy(&st.join("u2_nn_idx.npy")));
+    let want_idx = indices(&npy(&st.join("u2_nn_idx.npy")));
     let nd = got.idx.iter().zip(&want_idx).filter(|(a, b)| a != b).count();
     assert_eq!(nd, 0, "{name}: {nd} neighbour indices differ ({})", got.method);
     assert_bits(&got.dist, &f64s(&npy(&st.join("u2_nn_dist.npy"))), &format!("{name}: neighbour distances ({})", got.method));
     eprintln!("{name}: U2 holds ({}, {:.1} s)", got.method, t2.elapsed().as_secs_f64());
     // U3, teacher-forced on R's neighbours; the pruning and the epochs per sample
-    let ridx = i32s(&npy(&st.join("u2_nn_idx.npy")));
+    let ridx = indices(&npy(&st.join("u2_nn_idx.npy")));
     let rdist = f64s(&npy(&st.join("u2_nn_dist.npy")));
     let (v, _) = graph::fuzzy_simplicial_set(&ridx, &rdist, pn, 15);
     let text = String::from_utf8(scio::tenx::read_maybe_gz(&st.join("u3_fgraph.mtx.gz")).unwrap()).unwrap();

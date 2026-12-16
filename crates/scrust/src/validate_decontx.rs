@@ -84,6 +84,17 @@ pub fn compare(reference: &Path, candidate: &Path) -> Result<Report, String> {
         compare_lines(d, "matrix.mtx (banner, size, entries)", mtx_body(&rd), mtx_body(&cd), &mut checks);
     }
 
+    // umap.tsv (--umap, M37): through OpenBLAS, so compared when both runs used the same kernel (R's own layouts
+    // differ between kernels, M33)
+    let kernel = |j: &Json| j.get("run").and_then(|r| r.get("fingerprint")).and_then(|f| f.get("openblas_corename")).and_then(|v| v.as_str()).map(str::to_string);
+    if candidate.join("umap.tsv").exists() {
+        let (kr, kc) = (kernel(&rs), kernel(&cs));
+        if kr.is_some() && kr == kc {
+            compare_lines("files", "umap.tsv", lines(text(&reference.join("umap.tsv"))), lines(text(&candidate.join("umap.tsv"))), &mut checks);
+        } else {
+            checks.push(check("files", "umap.tsv", Status::NotApplicable, 0, 0, format!("OpenBLAS kernel {} in R's run, {} in this one: the UMAP goes through BLAS, and R's own layouts differ between kernels (M33)", kr.unwrap_or_default(), kc.unwrap_or_default())));
+        }
+    }
     let mut fields: Vec<(String, Option<&Json>, Option<&Json>)> = Vec::new();
     for k in ["n_cells", "n_features", "K", "z_given", "iteration", "delta", "n_loglik", "loglik_last", "contamination_mean", "dropped_barcodes"] {
         fields.push((k.into(), rr.get(k), cr.get(k)));

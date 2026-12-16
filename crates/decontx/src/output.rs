@@ -12,6 +12,8 @@ pub const CONTAMINATION: &str = "contamination.tsv";
 pub const PHI: &str = "phi.tsv.gz";
 pub const ETA: &str = "eta.tsv.gz";
 pub const LOGLIK: &str = "loglik.txt";
+/// decontX's UMAP, with `--umap`.
+pub const UMAP: &str = "umap.tsv";
 /// The two 10x directories (decision F-2).
 pub const UNROUNDED: &str = "decontaminated_unrounded";
 pub const DECONTAMINATED: &str = "decontaminated";
@@ -61,14 +63,28 @@ pub fn loglik_txt(d: &Decontaminated) -> String {
     d.loglik.iter().map(|&v| format!("{}\n", fmt17(v))).collect()
 }
 
+/// `barcode`, `DecontX_UMAP_1`, `DecontX_UMAP_2`, one row per cell (as R's reference script writes it).
+pub fn umap_tsv(d: &Decontaminated, u: &crate::umap::Umap) -> String {
+    let n = d.n_cells();
+    let mut s = String::from("barcode\tDecontX_UMAP_1\tDecontX_UMAP_2\n");
+    for i in 0..n {
+        s.push_str(&format!("{}\t{}\t{}\n", d.barcodes[i], fmt17(u.coords[i]), fmt17(u.coords[n + i])));
+    }
+    s
+}
+
 /// The tables' names and bytes.
 pub fn tables(d: &Decontaminated) -> Vec<(&'static str, Vec<u8>)> {
-    vec![
+    let mut t = vec![
         (CONTAMINATION, contamination_tsv(d).into_bytes()),
         (PHI, scio::deflate::gzip(profile_tsv(&d.phi, &d.feature_lines).as_bytes())),
         (ETA, scio::deflate::gzip(profile_tsv(&d.eta, &d.feature_lines).as_bytes())),
         (LOGLIK, loglik_txt(d).into_bytes()),
-    ]
+    ];
+    if let Some(u) = &d.umap {
+        t.push((UMAP, umap_tsv(d, u).into_bytes()));
+    }
+    t
 }
 
 /// What the two 10x directories hold.

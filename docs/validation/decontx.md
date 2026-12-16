@@ -1,6 +1,6 @@
 # decontX (Step 5)
 
-Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`, `"M34"`, `"M35"`, `"M36"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
+Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`, `"M34"`, `"M35"`, `"M36"`, `"M37"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
 
 ## M33: reference data
 
@@ -263,4 +263,72 @@ The in-process peak is the larger step's, not the sum. It is at most 0.07 GiB ab
 
 - **Clustering on the fly gives the chain the counts to own.** The first runs passed every value check, but the chain borrowed the counts that decontX would read next. On sscovelli the peak was then 4.09 GiB, during SCTransform, against 3.32 GiB for the clustering alone: the borrowed counts stayed while the chain built its own. The chain now owns them, frees them stage by stage as `scrust cluster` does, and the counts are read again for decontX (about 6 s on sscovelli). The figures above are from the rerun. The first runs' value checks are the same.
 - **`clusters/` is labels only,** as in `scrust doubletfinder` (C3h): it is compared file by file with the corresponding files of a full `scrust cluster` run.
+
+## M37: decontX's UMAP (X4)
+
+M37 ports decontX's UMAP (PLAN F1 step 4, F3; decision F-3: computed only with `--umap`). It is `.decontxInitializeZ`'s `logNormCounts` and `scater::calculateUMAP(ntop = 5000)`, which calls uwot 0.2.5's `umap` inside `with_seed(12345)`. Each stage is a port, statement by statement, in `crates/decontx/src/umap/`:
+
+| stage | what | port |
+|---|---|---|
+| U0 | the top genes | DelayedArray 0.36.1's block `rowVars` of the logcounts: `defaultAutoGrid`'s hypercube blocks, SparseArray 1.10.10's `rowVars` over full-width blocks, or the horizontal-strip path with base R's long-double `rowSums` of the dense deltas; then `order(decreasing = TRUE)` |
+| U1 | the PCA | uwot's `pca_init`: irlba's `prcomp_irlba` with implicit centring (the `pca` crate's irlba with a dense centred operator), through OpenBLAS |
+| U2 | 15 neighbours | FNN's kd-tree below 4,096 cells (ANN 1.1's sliding-midpoint tree and exact search, ported, so ties come in ANN's order); Annoy at or above (the `neighbors` crate's RcppAnnoy port, as uwot builds and searches it) |
+| U3 | the fuzzy graph | uwot's `smooth_knn` (long-double means), `nng_to_sparse`, `fuzzy_set_union`; the pruning and the epochs per sample |
+| U4 | the initialisation | `form_normalized_laplacian`, RSpectra 0.16-2's `eigs_sym(k = 3, which = "SM", tol = 1e-4)` (Spectra's restarted Lanczos, with the summation order of the Eigen 3.4 kernels it reaches), `sort_eigenvectors`, `scale_and_jitter` with `rnorm`; on a disconnected graph the `"spca"` start |
+| U5 | `a` and `b` | `find_ab_params` is `nls` on fixed data: two constants, checked against every run's dump |
+| U6 | the layout | `optimize_layout_r`: the float SGD (`powf`, float and double mixed as the C++ promotes them), the sampler, PCG32 seeded from R's stream; then centred |
+
+### Outcome
+
+X4 is exact in both profiles, the UMAP's BLAS-dependent PCA included:
+
+- **Stage by stage** (`crates/decontx/tests/umap_stages.rs`; [`m37_stages.sbatch`](../../validation/slurm/m37_stages.sbatch), job 2723145, under the dumps' Haswell kernel). Each stage, teacher-forced on R's own input, matches M33's instrumented dumps bit for bit on all 8 runs with `z` given (tiers T and P):
+  - `rowVars` (both of DelayedArray's paths) and the top genes;
+  - the 50 PCA scores;
+  - the neighbours (FNN on 3 runs, Annoy on 5);
+  - the fuzzy graph, every entry in order, and the epochs per sample;
+  - the initial coordinates, with R's stream after them;
+  - the SGD's coordinates after 200 or 500 epochs.
+
+  End to end, each stage fed from our own previous one, `umap.tsv` equals R's on all 8.
+- **The command** ([`m37_tiers.sbatch`](../../validation/slurm/m37_tiers.sbatch), arrays 2723120 production and 2723131 portable): `scrust decontx --clusters --raw --umap` passes `scrust validate decontx` against M33's direct run of the same profile on all 8 runs in both profiles. Every file is identical, `umap.tsv` included.
+  - On `tenx_amellifera`, `tenx_ghirsutum2` and `emptydrops_sscovelli` R's own layouts differ between the two kernels (M33). The port reproduces each kernel's layout.
+- **In `cargo test`** (`crates/scrust/tests/m37.rs`, tier T, kernel-gated):
+  - `umap.tsv` against R's (`reference/umap.tsv`);
+  - the same at 1 and 5 threads;
+  - decontX's other files unchanged by `--umap`;
+  - the manifest's `decontx_umap` entry.
+
+| run | cells | neighbours | epochs | time, production (s) | peak RSS (GiB) | R's UMAP alone (s, M33) |
+|---|---|---|---|---|---|---|
+| tenx_test | 300 | fnn | 500 | 0.7 | 0.02 |  |
+| emptydrops_test | 267 | fnn | 500 | 0.7 | 0.02 |  |
+| tenx_SRR18256555 | 3,108 | fnn | 500 | 11.4 | 0.31 | 16.6 |
+| emptydrops_10xmousebrain | 12,289 | annoy | 200 | 79.6 | 2.15 | 43.9 |
+| emptydrops_sscovelli | 79,409 | annoy | 200 | 237.2 | 5.38 | 473.5 |
+| tenx_amellifera | 29,235 | annoy | 200 | 167.7 | 5.17 | 81.2 |
+| tenx_ghirsutum2 | 6,777 | annoy | 500 | 82.1 | 2.86 | 49.6 |
+| tenx_opatagonica | 15,636 | annoy | 200 | 49.7 | 1.11 | 58.6 |
+
+The times are the whole command (reading, the UMAP, the EM, the files) at 8 threads. R's column is the UMAP step alone, one thread (M33's `umap_cost_decontx.R`). With the UMAP, the peak on sscovelli is 5.4 GiB, against 2.9 GiB without (M35); R's direct run peaked at 62.5 GiB.
+
+### Findings
+
+- **X4 across kernels.** The PCA goes through OpenBLAS, and R's layouts differ between kernels on 3 of 8 runs (M33), by as much as the coordinates. The port equals R's layout under each kernel. What remains open is only a run on one kernel compared with R on another; that is not graded, since R itself differs there. F5's X4 asked the user to settle this; the proposal is in `tolerances.toml` (`[decontx.X4]`).
+- **Eigen's kernels.** Spectra's arithmetic is Eigen's, compiled with SSE2 and no FMA. Only a few of Eigen's summation orders are reached, and each is reproduced:
+  - the linear vectorized reduction, with two two-lane accumulators and no alignment peeling for these expressions;
+  - the column-major GEMV, a sequential sum per row;
+  - the row-major GEMV, two lanes then the odd element;
+  - the block-panel kernel's one-column paths, sequential;
+  - the sparse self-adjoint product.
+
+  The vectorized and scalar Givens rotations agree bit for bit.
+- **`a` and `b`** come from `nls` on data that depend only on `spread` and `min_dist`, which decontX fixes. They are constants (`1.8956058658800192`, `0.80063784415825956`), checked against each run.
+- **Licences.** ANN (LGPL-2.1) and Spectra and Eigen (MPL-2.0) are new to the project. Both licences allow distribution under the GPL-3; their texts are in `third_party/licenses/` and the ports are listed in NOTICE. DelayedArray, SparseArray and S4Arrays are Artistic-2.0, which permits it too.
+- **Paths not taken by any run:**
+  - uwot's `svd` PCA (100 cells or fewer);
+  - RSpectra's shifted retry and the random initialisation it falls back to;
+  - a graph of fewer than 3 cells.
+
+  The command stops with a message on these instead of guessing. The disconnected-graph `"spca"` start is ported, but no run reaches it.
 

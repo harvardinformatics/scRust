@@ -26,6 +26,7 @@ use scio::CscMatrix;
 pub const AB: (f64, f64) = (1.8956058658800192, 0.80063784415825956);
 
 /// decontX's UMAP and its stages.
+#[derive(Debug, Clone)]
 pub struct Umap {
     /// `DecontX_UMAP_1` and `DecontX_UMAP_2`, `n x 2` column-major.
     pub coords: Vec<f64>,

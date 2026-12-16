@@ -1817,6 +1817,16 @@ M33 confirmed the roles: the six cover the FNN path (`tenx_SRR18256555`, 3,108 c
 
 The peak is the larger step's (at most 0.07 GiB above). `--sample` is left out: the saved decontX objects have no `Sample` column.
 
+**Status (2026-12-15): M37 met** ([docs/validation/decontx.md](validation/decontx.md), M37): `scrust decontx --umap`, decontX's UMAP stage by stage:
+- DelayedArray's block `rowVars`;
+- uwot's PCA through irlba;
+- FNN's kd-tree (ANN) or Annoy;
+- the fuzzy graph;
+- RSpectra's Lanczos with Eigen's summation orders;
+- the float SGD.
+
+X4 is exact stage by stage and end to end on all 8 runs with `z` given. With `--umap` the command equals R's direct runs in both profiles, `umap.tsv` included, also where R's own layouts differ between the kernels. Across kernels the UMAP is not graded: the criterion is proposed in `[decontx.X4]` for the user's decision.
+
 Dependencies:
 - M34 needs only M33;
 - M35 needs M34;
