@@ -1,6 +1,6 @@
 # decontX (Step 5)
 
-Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`, `"M34"`, `"M35"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
+Validation of the decontX port (docs/PLAN.md Part F), milestone by milestone. Recipes: [`validation/R/README.md`](../../validation/R/README.md) and [`validation/slurm/README.md`](../../validation/slurm/README.md); every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M33"`, `"M34"`, `"M35"`, `"M36"`); the measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[decontx.*]`).
 
 ## M33: reference data
 
@@ -211,4 +211,56 @@ R's peaks are those of M33's direct runs of the whole script: they include the U
   - **Scripts:** `reference_decontx.R` and `instrumented_decontx.R` take `--background none`, and `m33_decontx.sbatch` has the modes `direct-nobg` and `instrumented-nobg`.
   - **Runs:** tiers T and P, z given, portable profile, one CPU: 16 runs in `data/decontx/<run>/runs/{direct,instrumented}-nobg-portable-c1/`. The instrumented script now also records `eta` at iterations 1–3 and the last, and its SHA-256 at every iteration.
   - **Result:** the port is exact against them on the first run (above), and `cargo test` checks tier T against `reference_nobg/`.
+
+## M36: the clustering chain
+
+M36 adds the clustering chain (PLAN C3h) to `scrust decontx`, in its two places (F3, decision F-1):
+
+- **`--cluster`** (with `--cluster-export`, `--cluster-preset`, `--cluster-params`, `--cluster-metadata`, `--mt-genes`).
+  - After the call, the decontaminated, rounded cells go from memory to the chain, as `decontx.R` clusters them before saving: `percent.mt` (C3j), and `require_min_cells_for_pca(context = "decontx")`.
+  - `decontaminated_clusters/` gets what `scrust cluster --counts <out>/decontaminated --preset workflow --percent-mt [--export]` writes, through `crate::recluster`, as `scrust emptydrops --cluster` does.
+- **Clustering on the fly** (source (b), the default when `--clusters` is not given).
+  - The cells are first clustered as the workflow's `tenx2seuratrds.R` and `emptydrops.R` clustered the base objects (the workflow's preset with `percent.mt`), and decontX takes the labels from memory.
+  - `clusters/` holds the labels and the metadata, as `scrust doubletfinder`'s does. The scores are not computed unless a parameter file sets `stats`.
+
+Both are nested outputs. The chain's options apply to both. `--sample`, which F3's command lists, is left out: in `scrust emptydrops` it fills the export's `Sample` column, and the saved decontX objects have no such column.
+
+### Outcome
+
+All checks hold on tier T and the six tier-P runs, in both profiles (`validation/slurm/m36_cluster.sbatch`, arrays 2708475 production and 2708477 portable; `data/decontx/m36/<profile>/<run>/`):
+
+- **(a) In process against two commands:** `decontaminated_clusters/` and every other file equal the two-command route's, byte for byte apart from the timings and the command line, with and without the export. Every manifest checks.
+- **(f) Clustering on the fly:** decontX's files equal those of the run given the base labels. Each file of `clusters/` equals the same file of `scrust cluster --counts <counts> --preset workflow --percent-mt --stats none`.
+- **(r) Against M33's direct R runs of the same profile (`cluster/`):** the labels and levels, silhouette widths, purities, and the RNA (`percent.mt` included) and SCT columns are identical, in both profiles.
+- **(b) Against the saved objects:**
+  - **production profile:** identical on all 8, the numbers the workflow's jobs logged included (tier P);
+  - **portable profile:** the clusters are identical, while silhouette widths and neighbourhood purities differ in the last bits (Part C's floor, as for R's own portable runs in M33);
+  - **clustering on the fly against the base objects:** its labels equal the base objects' (`export/base/labels.tsv`) on all 8 runs, in both profiles.
+- **`cargo test`** (`crates/scrust/tests/m36.rs`, tier T from the committed fixtures):
+  - (a), with and without the export;
+  - `decontaminated_clusters/`'s clusters against the saved objects';
+  - clustering on the fly against the base labels, with decontX's files equal to the given-labels run's;
+  - the refusals.
+
+  `cargo test --workspace` passes in debug and in release (402 tests, 5 ignored, no warnings; `m36_cargo_tests.sbatch`, job 2708480).
+
+**Memory.** Peak RSS (GiB, production profile) of each in-process run, against the larger of its steps' peaks run as separate commands. For clustering on the fly, the steps are `scrust cluster --stats none` on the counts and `scrust decontx --clusters`:
+
+| run | `--cluster` | larger step | `--cluster --cluster-export` | larger step | on the fly | larger step |
+|---|---|---|---|---|---|---|
+| tenx_test | 0.03 | 0.05 | 0.03 | 0.05 | 0.03 | 0.05 |
+| emptydrops_test | 0.02 | 0.05 | 0.02 | 0.05 | 0.03 | 0.05 |
+| tenx_SRR18256555 | 0.28 | 0.28 | 0.28 | 0.29 | 0.31 | 0.28 |
+| emptydrops_10xmousebrain | 2.14 | 2.14 | 2.14 | 2.14 | 2.18 | 2.14 |
+| emptydrops_sscovelli | 3.17 | 3.10 | 3.30 | 3.28 | 3.16 | 3.16 |
+| tenx_amellifera | 5.17 | 5.17 | 5.17 | 5.17 | 5.20 | 5.17 |
+| tenx_ghirsutum2 | 2.86 | 2.86 | 2.86 | 2.86 | 2.88 | 2.86 |
+| tenx_opatagonica | 0.69 | 0.69 | 0.70 | 0.69 | 0.69 | 0.69 |
+
+The in-process peak is the larger step's, not the sum. It is at most 0.07 GiB above the larger step's (2.3%, sscovelli with `--cluster`). On `tenx_SRR18256555`, clustering on the fly is 0.04 GiB above, as in M24's and M31's runs.
+
+### Findings
+
+- **Clustering on the fly gives the chain the counts to own.** The first runs passed every value check, but the chain borrowed the counts that decontX would read next. On sscovelli the peak was then 4.09 GiB, during SCTransform, against 3.32 GiB for the clustering alone: the borrowed counts stayed while the chain built its own. The chain now owns them, frees them stage by stage as `scrust cluster` does, and the counts are read again for decontX (about 6 s on sscovelli). The figures above are from the rerun. The first runs' value checks are the same.
+- **`clusters/` is labels only,** as in `scrust doubletfinder` (C3h): it is compared file by file with the corresponding files of a full `scrust cluster` run.
 
