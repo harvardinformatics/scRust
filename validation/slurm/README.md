@@ -251,3 +251,9 @@ Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M38).
 - [`m38_tiers.sbatch`](m38_tiers.sbatch) `portable|production` (`--array=1-4`): `scrust decontx --own-clusters` against M33's run of `decontX(z = NULL)` of the same profile, every file, `umap.tsv` and the clusters included; into `data/decontx/m38/<profile>/<run>/`. `SCRUST_BIN` names a copy of the binary, so a concurrent build cannot replace it.
 - [`m38_cargo_tests.sbatch`](m38_cargo_tests.sbatch): `cargo test --workspace`, debug and release, into `data/decontx/m38/cargo_tests/<job id>/`.
 
+## decontX's full panel and guide (M39)
+
+Results: [`docs/validation/decontx.md`](../../docs/validation/decontx.md) (M39). The guide's runs are `m14b_runs.sbatch` and `m14b_examples.sbatch` (label `m39-88316f3`), with `validation/docs/runs.sh`'s decontX lines.
+
+- [`m39_panel.sbatch`](m39_panel.sbatch) (with `--array=1-60` and `SCRUST_BIN=<copy>`): `scrust decontx --cluster --cluster-export` on each of the rerun's 60 outputs (`validation/decontx_panel.tsv`), production profile, the filtered and raw matrices read in place with the base object's labels: `decontaminated/` against the saved object's RNA counts (`scrust validate decontx --saved`), the two-command route (byte for byte), the saved object's clustering with its logged numbers, clustering on the fly (the base labels, and the same decontX files), and every manifest; into `data/decontx/m39/panel/<run>/`. `validation/python/m39_summary.py` summarises the runs.
+

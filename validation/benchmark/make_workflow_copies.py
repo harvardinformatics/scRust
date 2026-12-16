@@ -20,6 +20,9 @@ scDblFinder uses scdblfinder.R as the workflow's rerun after its fix ran it, wit
 Milestone M32's benchmark of emptyDrops uses emptydrops.R as the workflow's rerun of 2026-12-03 ran it (SCRIPTS_BY_OUT):
   PYTHONNOUSERSITE=1 python3 -I make_workflow_copies.py --rev eafeafe --out workflow_emptydrops \
       --only emptydrops.R silhouette_utils.R regression_utils.R
+Milestone M39's benchmark of decontX uses decontx.R as the workflow's rerun of 2026-12-03 ran it (SCRIPTS_BY_OUT):
+  PYTHONNOUSERSITE=1 python3 -I make_workflow_copies.py --rev eafeafe --out workflow_decontx \
+      --only decontx.R silhouette_utils.R regression_utils.R
 Copies:  validation/benchmark/<out>/scripts/<name> (out: workflow), plus SOURCES.tsv.
 """
 
@@ -120,6 +123,23 @@ SCRIPTS_BY_OUT = {
             "write_cluster_metadata(seurat_droputil_filtered,") + [
             ("dir.create(matrix_outdir", 'bench_phase("write_matrix", "write")'),
         ],
+    },
+    # milestone M39: decontx.R as the workflow's rerun of 2026-12-03 ran it (eafeafe), whose decontX call, rounding
+    # and clustering scrust decontx ports (--cluster --cluster-export). decontX's own UMAP runs inside the call
+    # (phase decontx), which nothing in the workflow uses; the port computes it only with --umap
+    "workflow_decontx": {
+        "decontx.R": [
+            ("filtered_matrix <- Seurat::Read10X(filtered)", 'bench_phase("read", "read")'),
+            ("seurat_base <- readRDS(seurat_base)", 'bench_phase("read_base_rds", "read")'),
+            ("base_clusters <- as.factor(Idents(seurat_base))", 'bench_phase("labels", "compute")'),
+            ("raw_matrix <- Seurat::Read10X(raw)", 'bench_phase("read_raw", "read")'),
+            ("background <- raw_matrix[", 'bench_phase("background", "compute")'),
+            ("set.seed(WORKFLOW_SEED)", 'bench_phase("decontx", "compute")'),
+            ("corrected_counts <- Matrix::drop0(round(", 'bench_phase("round", "compute")'),
+            ("seurat_decontx <- CreateSeuratObject(", 'bench_phase("create_seurat", "compute")'),
+            ("seurat_decontx <- add_percent_mt(", 'bench_phase("percent_mt", "compute")'),
+        ] + chain_markers("seurat_decontx")[1:] + write_markers(
+            "saveRDS(seurat_decontx, file = output)", "write_cluster_metadata(seurat_decontx,"),
     },
 }
 

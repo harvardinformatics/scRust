@@ -11,6 +11,8 @@ number of clusters and their ids against M15b's R reference run of the same chai
 run's check.txt), and the .rds size only recorded: no saved object has the regression.
 For emptydrops (M32), the .rds size against the rerun's, the clusters its job logged, and the called cells'
 matrix against the rerun's saved _emptydrops_filtered_matrix/ (run_r.sbatch's check).
+For decontx (M39), the .rds size against the rerun's, the clusters its job logged, and the cells dropped after
+rounding against M33's record of the rerun (validation/decontx_panel.tsv).
 Rust runs: same.txt (outputs against the reference runs: identical / identical data lines /
 DIFFERENT) and the exit code.
 """
@@ -70,6 +72,19 @@ for d in sorted(glob.glob(os.path.join(B, "runs", "r", "*", "*", "rep*"))):
         print("\t".join(["R", tool, obj, rep, "workflow script", "clusters", ncl, want + " (the rerun's job log)", "same" if ncl == want else "DIFFERENT"]))
         print("\t".join(["R", tool, obj, rep, "workflow script", "the called cells' matrix", "-", "the rerun's _emptydrops_filtered_matrix/",
                          "same" if "emptydrops matrix: same" in chk else "DIFFERENT"]))
+        continue
+    if tool == "decontx":
+        # milestone M39: the rerun's saved object (its .rds size), the clusters its job logged, and the cells
+        # dropped after rounding (run_r.sbatch's check, against validation/decontx_panel.tsv)
+        saved_size = os.path.getsize(os.path.join(PIPE, panel[obj]["saved"]))
+        for k in rds:
+            print("\t".join(["R", tool, obj, rep, "workflow script", "output .rds bytes", str(outs[k]), str(saved_size),
+                             "same" if outs[k] == saved_size else "differs by %+d" % (outs[k] - saved_size)]))
+        want = panel[obj]["log_final_clusters"]
+        print("\t".join(["R", tool, obj, rep, "workflow script", "clusters", ncl, want + " (the rerun's job log)", "same" if ncl == want else "DIFFERENT"]))
+        m = re.search(r"dropped cells: (\d+); the rerun's \(decontx_panel.tsv\): (\d+)", chk)
+        print("\t".join(["R", tool, obj, rep, "workflow script", "cells dropped after rounding", m.group(1) if m else "?",
+                         (m.group(2) if m else "?") + " (M33's record of the rerun)", "same" if "dropped: same" in chk else "DIFFERENT"]))
         continue
     saved = panel[obj]["saved"] if tool == "cluster" else dfsets[obj]["saved"]
     saved_size = os.path.getsize(os.path.join(PIPE, saved))

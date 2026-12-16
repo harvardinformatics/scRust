@@ -14,6 +14,10 @@
 # (validation/benchmark/workflow_emptydrops/, the pipeline at eafeafe), and checks the clusters against the
 # numbers that job logged (validation/clustering_panel.tsv) and the called cells' matrix directory against the
 # rerun's saved <sample>_emptydrops_filtered_matrix/ (decompressed, file by file).
+# Tool decontx (milestone M39) runs decontx.R as the workflow's rerun of 2026-12-03 ran it
+# (validation/benchmark/workflow_decontx/, the pipeline at eafeafe; DECONTX_THREADS=1, as the rule's threads), and
+# checks the clusters against the numbers that job logged (validation/clustering_panel.tsv) and the cells dropped
+# after rounding against M33's record of the rerun (validation/decontx_panel.tsv).
 #
 #   sbatch --mem=<mem> --time=<time> --job-name=bench-r-<tool> run_r.sbatch <tool> <object> <rep>
 #   (submit_r.sh takes <mem> and <time> from r_runs.tsv)
@@ -71,6 +75,7 @@ wf=workflow
 [ "$tool" = cluster_regress ] && wf=workflow_regress
 [ "$tool" = scdblfinder ] && wf=workflow_scdblfinder
 [ "$tool" = emptydrops ] && wf=workflow_emptydrops
+[ "$tool" = decontx ] && wf=workflow_decontx
 ln -s "$S/validation/benchmark/$wf" "$run/work/workflow"
 args=${args//\{out\}/$run/out}
 
@@ -102,7 +107,7 @@ $PY "$S/validation/benchmark/procmon.py" --out "$run/procmon" --interval 0.05 --
         PYTHONNOUSERSITE=1 PATH="$REnv/bin:$PATH" \
         OMP_NUM_THREADS=1 GOTO_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
         VECLIB_MAXIMUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \
-        SCRNASEQ_PREPROCESS_SEED=12345 BENCH_MARKERS="$run/markers.tsv" \
+        SCRNASEQ_PREPROCESS_SEED=12345 DECONTX_THREADS=1 BENCH_MARKERS="$run/markers.tsv" \
         "$REnv/bin/Rscript" "workflow/scripts/$script" $args \
     > "$run/stderr.txt" 2>&1
 status=$?
@@ -120,7 +125,7 @@ cat "$run/outputs.tsv"
 {
     ncl=$(cat "$run"/out/*_nclusters.txt 2>/dev/null)
     echo "nclusters=$ncl ids=$(paste -sd, "$run"/out/*_cluster_ids.txt 2>/dev/null)"
-    if [ "$tool" = cluster ] || [ "$tool" = emptydrops ]; then
+    if [ "$tool" = cluster ] || [ "$tool" = emptydrops ] || [ "$tool" = decontx ]; then
         want=$(awk -F'\t' -v o="$obj" 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $1 == o {print $c["log_final_clusters"]}' \
             $S/validation/clustering_panel.tsv)
         echo "workflow's final clusters (clustering_panel.tsv): $want"
@@ -158,6 +163,15 @@ print("scdblfinder messages: same" if i == len(want) else "scdblfinder messages:
             cmp -s <(zcat "$run/out/${sample}_emptydrops_filtered_matrix/$f") <(zcat "$saved/$f") || { ok=0; echo "$f: DIFFERENT"; }
         done
         [ $ok = 1 ] && echo "emptydrops matrix: same" || echo "emptydrops matrix: DIFFERENT"
+    fi
+    if [ "$tool" = decontx ]; then
+        # the cells decontx.R drops after rounding, against the number M33 recorded for the rerun's run
+        # (validation/decontx_panel.tsv's dropped; the message is printed only when it is not 0)
+        got=$(sed -n 's/^decontx: dropping \([0-9]*\) cell(s).*/\1/p' "$run/stderr.txt")
+        want=$(awk -F'\t' -v r="${obj#decontx_raw_}" 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $1 == r {print $c["dropped"]}' \
+            $S/validation/decontx_panel.tsv)
+        echo "dropped cells: ${got:-0}; the rerun's (decontx_panel.tsv): $want"
+        [ "${got:-0}" = "$want" ] && echo "dropped: same" || echo "dropped: DIFFERENT"
     fi
 } > "$run/check.txt" 2>&1
 cat "$run/check.txt"

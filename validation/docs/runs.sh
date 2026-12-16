@@ -7,6 +7,8 @@
 #   hook.toml, re.toml   parameter files for scrust doubletfinder's two clusterings
 #   raw/            a raw 10x directory, every barcode: the workflow's test raw matrix (tier T of Part E,
 #                   tests/fixtures/emptydrops/test/input), for scrust emptydrops (M32)
+#   filtered/       the workflow's test filtered matrix (tests/fixtures/decontx/tenx_test/filtered: 300 cells, raw/'s
+#                   features), for scrust decontx (M39)
 # validation/python/check_docs.py checks that every `scrust ...` line in the guide's bash blocks is
 # one of these lines, and checks the guide's files, columns and options against what they wrote.
 # One command per line (no continuation lines), so that the check can match them.
@@ -52,9 +54,21 @@ scrust emptydrops --raw raw --out ed_cl --cluster --cluster-export --sample test
 # the in-process route against the commands (chaining.md): cells_clusters/
 scrust cluster --counts ed_cl/cells --preset workflow --percent-mt --log-norm-counts --metadata ed_cl/cells_metadata.tsv --export --out ed_cells_cl --threads 4
 
+# decontX (decontx.md, chaining.md): clustering on the fly, the same labels given, without a background, decontX's
+# UMAP and own clustering, the whole rule in one process, and the emptyDrops arm (decontX on ed's cells/)
+scrust decontx --counts filtered --raw raw --out dx --threads 4
+scrust decontx --counts filtered --clusters dx/clusters/seurat_clusters.tsv --raw raw --out dx_given --threads 4
+scrust decontx --counts filtered --clusters dx/clusters/seurat_clusters.tsv --out dx_nobg --threads 4
+scrust decontx --counts filtered --raw raw --umap --out dx_umap --threads 4
+scrust decontx --counts filtered --raw raw --own-clusters --out dx_own --threads 4
+scrust decontx --counts filtered --raw raw --out dx_cl --cluster --cluster-export --threads 4
+scrust decontx --counts ed/cells --raw raw --out dx_ed --threads 4
+# the in-process route against the commands (chaining.md): decontaminated_clusters/
+scrust cluster --counts dx_cl/decontaminated --preset workflow --percent-mt --export --out dx_decon_cl --threads 4
+
 # knn (knn.md), on the final run's embeddings of df_fly's stage dumps: 300 real cells
 scrust knn --from-stages df_fly/stages --context final --queries 300 --neighbours 20 --output count --out knn_count.npy
 
 # validate manifest (validate.md), on every output
 scrust validate manifest --dir cl
-for d in cl export cl_regress sct pca nn cl_sct cl_pca cl_snn cl_snn_only cl_res cl_dump sct_cc df df_fly df_fly/clusters df_fly/singlets_clusters df_singlets_cl df_fly_hook df_fly_recl sdf sdf_sct sdf_recl sdf_recl/singlets_clusters sdf_recl_cl ed ed_fdr01 ed_cl ed_cl/cells_clusters ed_cells_cl; do scrust validate manifest --dir "$d"; done
+for d in cl export cl_regress sct pca nn cl_sct cl_pca cl_snn cl_snn_only cl_res cl_dump sct_cc df df_fly df_fly/clusters df_fly/singlets_clusters df_singlets_cl df_fly_hook df_fly_recl sdf sdf_sct sdf_recl sdf_recl/singlets_clusters sdf_recl_cl ed ed_fdr01 ed_cl ed_cl/cells_clusters ed_cells_cl dx dx/clusters dx_given dx_nobg dx_umap dx_own dx_cl dx_cl/clusters dx_cl/decontaminated_clusters dx_ed dx_ed/clusters dx_decon_cl; do scrust validate manifest --dir "$d"; done

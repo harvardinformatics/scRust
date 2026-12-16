@@ -1710,3 +1710,13 @@ criterion = "exact where X4 is exact; DBSCAN on R's UMAP exact under any kernel;
 runs = 4
 profiles = ["portable", "production"]
 dbscan_calls = 6
+
+# M39 (decontX's full panel; docs/validation/decontx.md, M39): scrust decontx --cluster --cluster-export on the 60
+# outputs of the workflow's rerun of 2026-12-03, production profile on Sapphire Rapids (validation/slurm/m39_panel.sbatch,
+# arrays 2898262, 2900214 and 2904087). saved: decontaminated/ against the saved objects' RNA counts (barcodes, every
+# entry, the row names); a_files: in process against the two commands; b_saved: K12's (b) with the logged numbers;
+# f_base: clustering on the fly against the base labels; f_decontx: its decontX files against the given labels'.
+[decontx.M39_panel]
+criterion = "identical"
+compare = "saved; a_files; b_saved; f_base; f_decontx; manifests"
+settled = { runs = 60, saved_values = 1498944917, a_files = 2520, b_values = 9264888, f_base = 60, f_decontx = 60, manifests = 60 }

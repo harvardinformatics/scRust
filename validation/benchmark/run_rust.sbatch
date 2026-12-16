@@ -44,6 +44,16 @@
 #     M32's panel run's, data/emptydrops/m32/panel/<sample>/); p: the whole rule in one process, scrust emptydrops
 #     --cluster --cluster-export --sample <sample> (its cells/ against e's, its cells_clusters/ against c's), at 1
 #     and 32 threads: variants e1, c1, p1, e32, c32, p32, in that order (VARIANTS as for doubletfinder_m15)
+#   SCRUST_BIN=<binary> sbatch --job-name=bench-rust-<tool> run_rust.sbatch decontx decontx_raw_<run> <rep>
+#     milestone M39, with one binary, the filtered and raw matrices read in place with the base object's labels
+#     (M33's export/base/labels.tsv): d: scrust decontx --counts <filtered> --clusters <labels> --raw <raw> (decontX
+#     alone, as the workflow needs it); u: the same with --umap (decontX's UMAP too, which R's decontX always
+#     computes: the like for like for R's call); c: scrust cluster --counts <d's decontaminated/> --preset workflow
+#     --percent-mt --export (the clustering decontx.R runs after the call); p: the whole rule in one process, scrust
+#     decontx ... --cluster --cluster-export. d's, u's and p's files against R's direct run in the production
+#     profile (M33's direct-production-c1, through scrust validate decontx); p's decontX files against d's, its
+#     decontaminated_clusters/ against c's. At 1 and 32 threads: variants d1, u1, c1, p1, d32, u32, c32, p32, in
+#     that order (VARIANTS as for doubletfinder_m15)
 #
 # Submit from the repository's top directory (the paths below are the repository's). The binary is
 # $SCRUST_BIN, by default main's code as verified for M13 (data/benchmarks/bin/scrust-b6f6e4e,
@@ -77,7 +87,7 @@ source /n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq-preprocessi
 model=$(lscpu | sed -n 's/^Model name: *//p')
 case $model in *8480CL*) ;; *) echo "$(hostname -s): CPU model '$model', not an 8480CL; not run" >&2; exit 3 ;; esac
 
-[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder|scdblfinder_xgb|emptydrops <object> <rep>" >&2; exit 2; }
+[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder|scdblfinder_xgb|emptydrops|decontx <object> <rep>" >&2; exit 2; }
 tool=$1 obj=$2 rep=$3
 S=$(realpath "${SCRUST_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}")  # the repository (submit from its top directory)
 B=$S/data/benchmarks
@@ -108,7 +118,7 @@ cat "$run/env.txt"
 [ "$core" = SapphireRapids ] || { echo "the production profile needs SapphireRapids, this node gives '$core'" >&2; exit 1; }
 
 status=0
-# one measured run: <variant> <input dir to watch and evict> <out dir> -- <scrust args>
+# one measured run: <variant> <input dirs to watch and evict, ';'-separated> <out dir> -- <scrust args>
 measure() {
     local v=$1 input=$2 out=$3
     shift 4
@@ -116,8 +126,11 @@ measure() {
     mkdir -p "$d"
     cp "$run/env.txt" "$d/env.txt"
     echo "== $v: scrust $*"
+    local ins p io=()
+    IFS=';' read -r -a ins <<< "$input"
+    for p in "${ins[@]}"; do io+=(--watch "$p" --evict "$p"); done
     $PY "$S/validation/benchmark/procmon.py" --out "$d/procmon" --interval 0.01 --child-ncpus 32 \
-        --watch "$input" --watch "$out" --evict "$input" -- "$BIN" "$@" > "$d/stdout.txt" 2> "$d/stderr.txt"
+        "${io[@]}" --watch "$out" -- "$BIN" "$@" > "$d/stdout.txt" 2> "$d/stderr.txt"
     local st=$?
     echo "exit=$st" >> "$d/env.txt"
     tail -n 2 "$d/stderr.txt"
@@ -346,6 +359,63 @@ emptydrops)
             if want e && want c; then
                 same "p$t" "$out3" "$out" emptydrops.tsv.gz ambient.tsv cells/matrix.mtx.gz cells/barcodes.tsv.gz cells/features.tsv.gz
                 same "p$t" "$out3/cells_clusters" "$out2" "${clustering[@]}"
+            fi
+        fi
+        prune "$out"; prune "$out2"; prune "$out3"
+    done
+    ;;
+decontx)
+    r=${obj#decontx_raw_}
+    col() { awk -F'\t' -v r="$r" -v c="$1" 'NR == 1 { for (k = 1; k <= NF; k++) n[$k] = k } $1 == r { print $(n[c]) }' "$S/validation/decontx_panel.tsv"; }
+    filtered=$(col filtered)
+    # the emptyDrops arm's filtered matrices are named relative to the pipeline's checkout (read in place)
+    case $filtered in /*) ;; *) filtered=/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocessing/scRNAseq-preprocessing/$filtered ;; esac
+    raw=$(col raw)
+    labels=$S/data/decontx/$r/export/base/labels.tsv
+    ref=$S/data/decontx/$r/runs/direct-production-c1
+    [ -d "$filtered" ] && [ -d "$raw" ] && [ -f "$labels" ] && [ -d "$ref" ] || { echo "$obj: no input, labels or R run" >&2; exit 2; }
+    VARIANTS=${VARIANTS:-d u c p}
+    validate_ref() {
+        if "$BIN" validate decontx --candidate "$2" --reference "$ref" > "$run/$1/validate.txt" 2>&1; then
+            echo "validate decontx --reference: identical" >> "$run/$1/same.txt"
+        else
+            echo "validate decontx --reference: DIFFERENT" >> "$run/$1/same.txt"
+            status=1
+        fi
+        echo "  vs $ref: $(tail -n 1 "$run/$1/same.txt")"
+    }
+    decontx_files=(contamination.tsv phi.tsv.gz eta.tsv.gz loglik.txt decontaminated_unrounded/matrix.mtx.gz
+                   decontaminated/matrix.mtx.gz decontaminated/barcodes.tsv.gz decontaminated/features.tsv.gz)
+    clustering=(seurat_clusters.tsv seurat_clusters_levels.txt metadata.tsv nclusters.txt cluster_ids.txt pca/embeddings.tsv
+                neighbors/snn.mtx.gz sct/corrected_counts.mtx.gz sct/scale_data.npy counts/matrix.mtx.gz)
+    given=(decontx --counts "$filtered" --clusters "$labels" --raw "$raw")
+    ins="$filtered;$raw;$labels"
+    for t in 1 32; do
+        out=$scratch/d$t
+        outu=$scratch/u$t
+        out2=$scratch/c$t
+        out3=$scratch/p$t
+        if want d; then
+            measure "d$t" "$ins" "$out" -- "${given[@]}" --out "$out" --threads "$t"
+            validate_ref "d$t" "$out"
+        fi
+        if want u; then
+            measure "u$t" "$ins" "$outu" -- "${given[@]}" --umap --out "$outu" --threads "$t"
+            validate_ref "u$t" "$outu"
+            prune "$outu"
+        fi
+        if want c; then
+            measure "c$t" "$out/decontaminated" "$out2" -- cluster --counts "$out/decontaminated" --preset workflow --percent-mt \
+                --export --out "$out2" --threads "$t"
+            cp "$out2/nclusters.txt" "$run/c$t/nclusters.txt" 2>/dev/null
+            cp "$out2/cluster_ids.txt" "$run/c$t/cluster_ids.txt" 2>/dev/null
+        fi
+        if want p; then
+            measure "p$t" "$ins" "$out3" -- "${given[@]}" --cluster --cluster-export --out "$out3" --threads "$t"
+            validate_ref "p$t" "$out3"
+            if want d && want c; then
+                same "p$t" "$out3" "$out" "${decontx_files[@]}"
+                same "p$t" "$out3/decontaminated_clusters" "$out2" "${clustering[@]}"
             fi
         fi
         prune "$out"; prune "$out2"; prune "$out3"
