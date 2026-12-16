@@ -12,6 +12,7 @@
 //! clustering (M37, M38) are not here yet.
 
 pub mod em;
+pub mod umap;
 pub mod output;
 pub mod run;
 

@@ -106,6 +106,9 @@ dbscan         1.2.7       dbscan_1.2.7.tar.gz             cran
 RSpectra       0.16-2      RSpectra_0.16-2.tar.gz          cran
 FNN            1.1.4.1     FNN_1.1.4.1.tar.gz              cran
 withr          3.0.3       withr_3.0.3.tar.gz              cran
+DelayedArray   0.36.1      DelayedArray_0.36.1.tar.gz      bioc
+SparseArray    1.10.10     SparseArray_1.10.10.tar.gz      bioc
+S4Arrays       1.10.1      S4Arrays_1.10.1.tar.gz          bioc
 '
 
 die() { echo "fetch_sources.sh: $*" >&2; exit 1; }
