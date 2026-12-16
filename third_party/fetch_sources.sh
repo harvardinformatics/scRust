@@ -61,6 +61,8 @@ BIOC=https://bioconductor.org/packages/3.22/bioc
 # own clustering uwot 0.2.5, RSpectra 0.16-2 (the spectral initialisation), FNN 1.1.4.1 (exact neighbours)
 # and dbscan 1.2.7; the versions installed in the production env (uwot, RSpectra, FNN and dbscan compile
 # their own code, so the installed version is the one that runs).
+# Step 6, SoupX (planning, docs/PLAN.md Part G): SoupX 1.6.2, the version installed in the production env. It
+# is GPL-2-only (A6): a reading reference here, like every other source, and never copied into a GPL-3 crate.
 SOURCES='
 R              4.5.3       R-4.5.3.tar.gz                  https://cran.r-project.org/src/base/R-4/R-4.5.3.tar.gz
 sctransform    0.4.3       sctransform_0.4.3.tar.gz        cran
@@ -109,6 +111,7 @@ withr          3.0.3       withr_3.0.3.tar.gz              cran
 DelayedArray   0.36.1      DelayedArray_0.36.1.tar.gz      bioc
 SparseArray    1.10.10     SparseArray_1.10.10.tar.gz      bioc
 S4Arrays       1.10.1      S4Arrays_1.10.1.tar.gz          bioc
+SoupX          1.6.2       SoupX_1.6.2.tar.gz              cran
 '
 
 die() { echo "fetch_sources.sh: $*" >&2; exit 1; }
