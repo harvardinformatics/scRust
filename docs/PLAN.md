@@ -210,7 +210,7 @@ Exact matching depends on copying R's behaviour in these places. Each is unit-te
   - xgboost (Apache-2.0);
   - CellBender (BSD-3-Clause);
   - R (GPL ≥ 2).
-- SoupX is GPL-2-only, which is incompatible with GPL-3. It will get its own binary (it can stay in this repo), or an implementation written from the paper.
+- SoupX is GPL-2-only, which is incompatible with GPL-3. It gets its own GPL-2-only binary, `scrust-soupx`, in this repo, while its author is asked for permission to use it under GPL-3 (G-1, decided by the user on 2026-12-17).
 
 ### A7. Tools and order
 
@@ -1878,6 +1878,260 @@ As in Steps 1–4, the parts that use no BLAS are checked on R's own inputs firs
   - Mitigation: exact under the reference kernel stage by stage, teacher-forced on R's dumps; across kernels, M33 found R's own layouts to differ on 3 of 8 runs, so the criterion is M37's to settle with the user; F-3 keeps it off the default path, and F-4 orders it after the core.
 - **Eigen and Annoy's SIMD** (Spectra's dot products, Annoy's AVX distance when compiled with it) decide summation orders.
   - Mitigation: M33 read the compile flags (`-O2 -march=nocona -mtune=haswell -ftree-vectorize`): the shared libraries of decontX, uwot (with Annoy), RSpectra, FNN, dbscan and irlba hold no AVX, AVX-512 or FMA instruction, so their sums are scalar or SSE; Part C's Annoy port already reproduces RcppAnnoy 0.0.23's index and search as Seurat uses them.
+
+---
+
+## Part G: Step 6, SoupX
+
+SoupX 1.6.2 as the workflow's `soupx.R` calls it, on the 60 outputs of the rules `soupx` (Cell Ranger's filtered matrix) and `soupx_emptydrops` (emptyDrops' called cells). Status: **planned (2026-12-17); G-1 to G-3 decided by the user on 2026-12-17, and M41's new R runs approved**. Sources: `third_party/fetch_sources.sh` fetches SoupX 1.6.2 (pure R, no compiled code; `License: GPL-2`). Every other package on the path is already fetched.
+
+### G1. Reference behaviour
+
+The script's call (the pipeline at `eafeafe`):
+
+```r
+filtered_matrix <- Seurat::Read10X(filtered)
+raw_matrix <- Seurat::Read10X(raw)
+seurat_base <- readRDS(seurat_base)
+soup_channel <- SoupX::SoupChannel(tod = raw_matrix, toc = filtered_matrix, is10X = TRUE)
+soup_channel$tod <- raw                                    # a path; estimateSoup has already dropped tod
+soup_clusters <- as.factor(Idents(seurat_base))
+soup_umap <- Seurat::Embeddings(seurat_base, "umap")
+soup_channel <- SoupX::setClusters(soup_channel, clusters = soup_clusters)
+soup_channel <- setDR(soup_channel, DR = soup_umap)
+set.seed(WORKFLOW_SEED)                                    # 12345
+soup_channel <- tryCatch(autoEstCont(soup_channel),
+                         error = function(e) autoEstCont(soup_channel, forceAccept = TRUE))
+corrected_counts <- adjustCounts(soup_channel, roundToInt = TRUE)
+seurat_soupx <- CreateSeuratObject(counts = corrected_counts)
+```
+
+then `percent.mt`, the chain (C1, with RunUMAP) and `saveRDS`, as in the other building scripts. The steps:
+
+0. **The inputs.** `Read10X` reads both directories (rows named by the features' column 2 through `make.unique`). `SoupChannel` requires the same rows in the same order. The base object (C1: `tenx2seuratrds.R` or `emptydrops.R`) gives only its `Idents` and its UMAP. These are the same 60 base objects decontX uses: M33 found their barcodes to be the filtered matrices', in order, and exported their labels (`data/decontx/<run>/export/base/`).
+1. **The soup profile** (`estimateSoup`, `soupRange = c(0, 100)`): the raw barcodes with 0 < total < 100. For each gene, `counts` is `rowSums` over them, and `est` is `counts/sum(tod[, w])` (Matrix's `rowSums`, a double per row in stored order; `sum` in long double). Then `tod` is dropped. Every cell also gets `nUMIs = colSums(toc)`.
+2. **The labels** (`setClusters`): `as.character` of the base `Idents`, matched by barcode.
+3. **`setDR`** adds the base UMAP's two columns to `metaData`. Nothing reads them but `autoEstCont`'s plot.
+4. **`autoEstCont`**, with its defaults (`tfidfMin = 1`, `soupQuantile = 0.9`, `maxMarkers = 100`, `contaminationRange = c(0.01, 0.8)`, `rhoMaxFDR = 0.2`, `priorRho = 0.05`, `priorRhoStdDev = 0.1`, `doPlot = TRUE`):
+   - **cluster sums:** the cells' counts summed by cluster (`split` by label, `rowSums`), the clusters in `split`'s level order;
+   - **`quickMarkers(toc, clusters, N = Inf)`:**
+     - the entries above 0.9 counted per gene and cluster (`factor(rownames(toc))` and `table`, so the genes in the factor's sorted level order);
+     - tf, idf (`log`), the tf-idf;
+     - `phyper` p-values with BH by cluster;
+     - the second-best cluster;
+     - every gene of each cluster in decreasing tf-idf (`N = Inf` keeps all);
+   - **the markers:**
+     - sorted by gene, then decreasing tf-idf;
+     - each gene's best kept;
+     - sorted by decreasing tf-idf;
+     - cut at `tfidf > 1`;
+     - kept only if the gene's soup `est` is above the 0.9 `quantile` (type 7);
+     - the first 100 taken;
+     - none stops with an error, fewer than 10 warns;
+   - **`estimateNonExpressingCells`:**
+     - per marker and cell, `ppois(cnts − 1, est·nUMIs·0.8, lower.tail = FALSE)`, BH by gene across the cells;
+     - each cluster's minimum against `FDR = 0.2`, so a marker is usable in a cluster where no cell clearly expresses it;
+   - **the estimates:**
+     - per marker and cluster, observed and expected counts;
+     - `ppois` and BH (recorded only);
+     - `rhoIdx` (`order(order())`, recorded only);
+     - `qgamma` intervals (recorded only);
+     - `useEst` is the non-expression flag; fewer than 10 warns;
+   - **the posterior:**
+     - a gamma prior from `priorRho` and its standard deviation (`k`, `theta`);
+     - at each of `seq(0, 1, .001)`, the `mean` (long double, two passes) of `dgamma(rho, k + obsCnt, scale = theta/(1 + theta·expCnt))` over the used estimates;
+     - `rhoEst` is the `which.max` within `[0.01, 0.8]`, `rhoFWHM` the range at half the maximum;
+     - `doPlot` draws the curve on the null device (`Rplots.pdf` in the working directory), not an output;
+   - **`setContaminationFraction`:**
+     - above 1 stops;
+     - above 0.5 stops, unless `forceAccept`, which the script's `tryCatch` sets on any error (the script's comment says 0.8; SoupX's code says 0.5);
+     - above 0.3 warns;
+     - otherwise `rho` is set for every cell;
+     - the 60 rerun logs: `rho` from 0.01 (21 runs, the range's lower edge) to 0.50 (2 runs, exactly at the limit, which does not stop); two warnings above 0.3; no run took the fallback; `tenx_amellifera` used 2 markers and 1 estimate (both warnings).
+5. **`adjustCounts(method = "subtraction", roundToInt = TRUE)`**, through the clusters:
+   - the cluster sums (`Matrix(sparse = TRUE)`);
+   - each cluster's `nUMIs` (`sum`) and `rho` (weighted by `nUMIs`);
+   - per cluster, `alloc(nUMIs·rho, counts, est)`:
+     - the expected soup spread over the genes in proportion to `est`, capped at the counts;
+     - the excess redistributed in the order of `counts/est`, with `cumsum` (long double), `sum`, `order` and `ifelse`;
+   - only positive entries kept (`sparseMatrix(giveCsparse = FALSE)`, a `TsparseMatrix`; the log's deprecation warning);
+   - each cluster's soup counts (`tmp$toc − out`) **expanded to its cells** (`expandClusters`):
+     - per gene with some but not all counts soup, `alloc` over the cells' entries with weights `nUMIs·rho`;
+     - a gene with no soup gets zero;
+     - a gene whose counts are all soup gets them all;
+   - the clusters' blocks `cbind`ed, reordered to the cells' order, and subtracted from `toc`;
+   - **the rounding:** `floor(x) + rbinom(length(x), 1, x − floor(x))` over the stored entries in column order. nmath's `rbinom` returns without drawing when `p = 0`, so only the fractional entries draw from R's stream, in that order.
+6. **What the workflow does after the call:**
+   - `CreateSeuratObject` (which replaces `_` by `-` in the row names);
+   - `percent.mt` on the RNA counts (C3j);
+   - the chain: SCTransform, the PCA guard (`context = "soupx"`), RunPCA, RunUMAP, FindNeighbors, FindClusters, the silhouette and purity;
+   - saved as `seurat_soupx_<arm>_<sample>.rds`, with the `temp` level files;
+   - **never saved:** the soup profile, the markers, the estimates, the posterior, `rho`, `rhoFWHM` and the unrounded counts. The log has the marker and estimate counts and `rho` to two digits.
+
+### G2. Map of random-number use
+
+| Point | R's stream | Notes |
+|---|---|---|
+| `set_workflow_seed()` in the script's preamble | reset | `Read10X`, `readRDS`, `SoupChannel` and the setters draw nothing (M41 probe) |
+| `set.seed(12345)` before `autoEstCont` | reset | |
+| `autoEstCont`, `quickMarkers`, `estimateNonExpressingCells` | none (M41 probe) | |
+| `adjustCounts`'s subtraction, `alloc`, `expandClusters` | none | (`method = "multinomial"`, not the workflow's, calls `sample`) |
+| the rounding | one `rbinom(1, p)` per fractional entry, in column order | inversion (`n·p < 30`): one or more `unif_rand` per draw |
+| the chain | `SCTransform(seed.use)`, RunPCA, RunUMAP, FindClusters reset their own seeds | as C2 |
+
+### G3. Rust design
+
+**The licence (decision G-1 below).** SoupX is GPL-2-only. Its terms are incompatible with the GPL-3 under which scRust is distributed (A6), and with the AGPL-3 of `rcompat`'s dqrng port. Since a port of its code is a derivative of it, the port cannot go into the `scrust` binary as it stands. **This is not legal advice:** Harvard's Office of the General Counsel or OTD would confirm any of the routes below. The routes:
+- **(a) A separate binary, `scrust-soupx`, under GPL-2-only.** It has its own crate (`crates/soupx`, GPL-2.0-only), in this repository. It may link only code whose licence is compatible with the GPL-2:
+  - `scio` would have to be offered under "GPL-2.0-or-later" as well (scRust's own code: the copyright holder's decision; M42 audits it for ported code);
+  - a GPL-2-compatible subset of `rcompat`, the nmath ports (R is GPL-2-or-later), split into its own crate without dqrng (AGPL-3) or MCMCprecision (GPL-3);
+  - **not** the clustering crates: sctransform, glmGamPoi, irlba, bluster and BiocNeighbors are GPL-3. `--cluster` would then run `scrust cluster` as a separate program on the written files. That is two programs communicating through files, an aggregate, not in-memory hand-off (A3's rule bends here).
+- **(b) Ask SoupX's author** (Matthew Young) for permission to use SoupX's code under GPL-2-or-later or GPL-3. If granted, the port joins `scrust` like the other tools, with in-process clustering. The answer may take time; (a) can proceed meanwhile and fold into `scrust` later.
+- **(c) An implementation from the paper** (Young & Behjati 2020) without the code. This cannot be exact: the outputs depend on choices only the code records (`alloc`'s redistribution, the tf-idf and quantile cuts, the grid, the rounding). And a clean room needs someone who has not read the code, which this planning has.
+
+**New:**
+- in `rcompat` (GPL-2-compatible part, route (a)): nmath's `dgamma` (`dpois_raw` with R 4.5's `ebd0`, `stirlerr`), `pgamma` and `ppois`, `qgamma` (`qchisq_appr`, the Newton steps), `phyper` (`pdhyper`, `dbinom_raw`), `rbinom` (inversion and BTPE with nmath's static state); R's `which.max`, `order` with ties, and the character sort of `factor` and `order` (locale collation, glibc's `strcoll`: M41's probe says which locale production ran in and whether it changes any output);
+- in `soupx`: the soup profile, `quickMarkers`, the marker filter, `estimateNonExpressingCells`, the posterior and `setContaminationFraction` (with `forceAccept` and the script's fallback), `adjustCounts`' subtraction through the clusters (`alloc`, `expandClusters`) and at cell level (`clusters = FALSE`), the rounding.
+
+**Reading the raw matrix:** only the barcodes with 0 < total < 100 enter the soup. Since M40, `scio` streams a sorted matrix, so each barcode's entries are kept until its total is known, then added in Matrix's order. The raw matrix is never held whole. R holds it whole, so this is the memory benchmark: the workflow's SoupX jobs peaked at up to 61 GiB.
+
+**Where the clusters come from** (as F-1):
+- (a) `--clusters <file>`, matched by barcode;
+- (b) clustering on the fly: the input cells through C3h with the workflow's preset, which is what the base objects hold (K12; M17, M32). Under licence route (a) that runs `scrust cluster` as a separate program.
+
+SoupX has no clustering of its own (`autoEstCont` requires clusters; `adjustCounts` without them works cell by cell).
+
+**Command:**
+```
+scrust-soupx --counts <10x filtered dir> --raw <10x raw dir> --out <dir>
+             [--clusters <file>] [--soup-range 0,100] [--rho <x> | auto-estimation options:
+              --tfidf-min 1 --soup-quantile 0.9 --max-markers 100 --contamination-range 0.01,0.8
+              --rho-max-fdr 0.2 --prior-rho 0.05 --prior-rho-sd 0.1 --force-accept]
+             [--no-round] [--seed 12345] [--threads N]
+             [--cluster] [--cluster-preset workflow] [--cluster-params <file.toml>] [--cluster-export]
+             [--mt-genes <file>]
+```
+(`scrust soupx` under licence route (b).) The script's fallback, `forceAccept` on any error of the first attempt, is the default. `--rho` sets the fraction by hand, as `setContaminationFraction`.
+
+**Library entry point** (A3): `soupx::run(counts, raw: Option<SoupProfile or a stream>, labels, &Params, rng, observer) -> Corrected`. `Corrected` holds every output the files hold. There is no file I/O inside.
+
+**Outputs** (every output of the original, and the counts; decision G-2):
+- `soup_profile.tsv`: each gene's ID, symbol, `est` and `counts`;
+- `markers.tsv`: `quickMarkers`' table as `autoEstCont` keeps it (`fit$markersUsed`);
+- `estimates.tsv`: `fit$dd`, one row per marker and cluster;
+- `posterior.tsv`: `rho` on the grid, the posterior and the prior (the plot's data);
+- `metadata.tsv`: per cell, `nUMIs`, the cluster and `rho`;
+- `summary.json`: `rhoEst`, `rhoFWHM`, the counts of markers and estimates, the warnings and whether `forceAccept` was used, the soup's barcodes and total, the parameters, the versions, the seed, the digest of `.Random.seed` after the rounding, the timings, the peak RSS and the manifest;
+- `corrected/` (A3, the bold matrix): the rounded counts, what the saved object's RNA counts hold, and what the doublet callers read on this arm;
+- `corrected_unrounded/` (G-2): `adjustCounts`' result before the rounding (the MTX header's `real` field, `%.17g`);
+- with clusters computed on the fly: `clusters/`;
+- with `--cluster`: `corrected_clusters/` (C3f, C3h).
+
+**`scrust-soupx validate`:** compares the stage dumps and outputs with R's (G5). Nothing before the chain uses BLAS.
+
+**Decisions** (all three decided by the user on 2026-12-17):
+- **G-1, the licence route: (a) and (b) together, the user's decision of 2026-12-17** (the user's words: "Separate binary + ask author"). The GPL-2-only `scrust-soupx` is built now (route (a)), and SoupX's author is asked meanwhile for permission to use SoupX's code under GPL-3 (route (b)); if granted, the port folds into `scrust`. Route (a) needs `scio` and the nmath part of `rcompat` offered under GPL-2.0-or-later as well (M42 audits them for ported code and records their licences). The alternatives, not chosen: the separate binary without asking the author; waiting for the author before writing Rust.
+- **G-2, the unrounded counts: write both, the user's decision of 2026-12-17** (the user's words: "Write both"). `corrected_unrounded/` (what `adjustCounts` returns without `roundToInt`) and `corrected/` (the workflow's rounded counts). Both stay on the raw count scale (A3). Like decontX's (M35), the unrounded counts get roles in `docs/output_manifest.md` (scale `raw_counts`, file names a 10x reader finds). The alternative, not chosen: only the rounded counts.
+- **G-3, the directory names: `corrected/`, the user's decision of 2026-12-17** (after the workflow's `corrected_counts`): `corrected/`, `corrected_unrounded/`, `corrected_clusters/`. The alternative, not chosen: `adjusted/` (after SoupX's `adjustCounts`).
+
+### G4. Validation data
+
+**Inputs:** the filtered and raw matrices, and the base objects' labels: M33's exports, the same 60 base objects. `validation/soupx_panel.tsv` lists the 60 runs:
+- the dimensions and the soup barcodes;
+- the clusters;
+- the markers, estimates and `rho` from the logs;
+- the jobs' nodes, CPU types, time and peak RSS (sacct).
+
+**Reference scripts** (A4):
+- `export_soupx.R`: each saved object's cells, RNA counts, clustering and metadata (the rerun of 2026-12-03 made new objects);
+- `reference_soupx.R`: the direct run of the script's calls. It writes every output of SoupX as plain files (G3's), the unrounded and the rounded counts, then the chain's files. Each run must reproduce the saved counts and clustering;
+- `instrumented_soupx.R`: the same run, dumping every stage:
+  - the soup barcodes;
+  - `quickMarkers`' internal tables (`nObs`, tf, idf, q-values, the second best);
+  - the marker order before and after each filter;
+  - `estimateNonExpressingCells`' matrices;
+  - the posterior;
+  - each `alloc` call's inputs and output;
+  - the uniforms behind each `rbinom`, and `.Random.seed` after;
+- runs with `forceAccept`: the panel never takes the fallback, so a tier-T run with a lowered limit (`contaminationRange`, the prior), or a constructed case, reaches it. Also a run with `clusters = FALSE` (cell-level subtraction), the original's path without clusters.
+
+**Tier T:** the workflow's test data (`soupx_tenx_test`, `soupx_emptydrops_test`), with the test base objects' labels.
+
+**Tier P:**
+
+| Role | Run | Why |
+|---|---|---|
+| small | `tenx_SRR18256555` | B4's small sample; DoubletFinder's input in Step 1 |
+| medium, emptyDrops arm | `emptydrops_10xmousebrain` | B4's medium sample; `rho` at the range's edge (0.01) |
+| most cells | `emptydrops_sscovelli` | 79,409 cells; the time benchmark |
+| most entries | `tenx_amellifera` | the largest raw matrix (3.3 M barcodes): the memory benchmark; 2 markers, 1 estimate, both warnings |
+| most features | `tenx_ghirsutum2` | 99,452 features; `rho` 0.25 |
+| the limit | `tenx_ghirsutum1` | `rho` 0.50, at `setContaminationFraction`'s stop |
+| fewest markers | `emptydrops_sc109` | 29 markers, 1,122 cells |
+| above 0.3 | `emptydrops_chickenamygdala` | `rho` 0.34, the warning |
+
+**Full panel:** the 60 outputs of the rerun:
+- the rounded counts against the saved objects' RNA counts (barcodes, features, every entry);
+- with `--cluster`, the saved objects' labels, levels, silhouette widths and purities (K12).
+
+R is not re-run for the panel.
+
+**The floor:** SoupX uses no BLAS. M41 runs T and P under both profiles' kernels to confirm that its files are identical. The chain after it is Part C's.
+
+### G5. Acceptance criteria (in `tolerances.toml`)
+
+| Stage | Check | Criterion |
+|---|---|---|
+| S0 primitives | `dgamma`, `pgamma`, `ppois`, `qgamma`, `phyper`, `rbinom` (with its stream), collation, against R's vectors | exact |
+| S1 soup and markers | the soup profile; `quickMarkers`' tables; the markers after each filter | exact |
+| S2 estimate | `estimateNonExpressingCells`; `fit$dd`; the posterior; `rhoEst`, `rhoFWHM`; the stops, warnings and fallback | exact |
+| S3 counts | each `alloc`; the unrounded counts; the rounded counts and `.Random.seed` after | exact |
+| Outputs | every file against the direct runs' | identical on any kernel |
+| Saved outputs (T, P and the panel) | `corrected/` against the saved objects' RNA counts | identical |
+| Clustering | `--cluster` against the saved objects (K12) and the two commands; on the fly against the base labels | as K12 |
+| In memory | the library's output written, against the command's files | byte-identical |
+| Threads | outputs at 1 and many `--threads` | byte-identical |
+| Performance | peak RSS and time against the direct R run and the workflow's job | lower memory and time |
+
+### G6. Milestones
+
+| ID | Content | Done when |
+|---|---|---|
+| M41 | Sources (fetched while planning), the panel table, and reference data:<br>- **probes:** that the installed functions are the tarball's (as D's P1); that nothing draws before the rounding, and `rbinom` only for fractional entries; the stored pattern (explicit zeros) of `adjustCounts`' result and of the saved counts; which locale's collation production ran with, and whether C and en_US collation change any output on T and P; that `soup_channel$tod <- raw` changes nothing;<br>- `export_soupx.R` for T, P and the 60;<br>- direct runs on T and P in both profiles, instrumented runs in one, and the `forceAccept` and `clusters = FALSE` runs on T (**new R runs: approved by the user on 2026-12-17**, the user's words: "Approve M41 runs");<br>- R's memory and time, per phase | every direct run reproduces its saved counts and clustering; SoupX's files the same under both kernels; the probes recorded; fixtures in the manifest |
+| M42 | The licence route's groundwork (G-1): the crate split and the licence audit of `scio` and `rcompat`; `rcompat` additions (S0) and their vectors | S0 exact; the crates' licences recorded in `NOTICE` |
+| M43 | The soup profile (streamed), `quickMarkers`, the marker filter, `estimateNonExpressingCells`, the posterior, `setContaminationFraction` | S1–S2 exact on T and P |
+| M44 | `adjustCounts` (subtraction through the clusters and per cell), the rounding; the command, the outputs, the library entry point (A3), validation | S3 exact; every file identical to the direct runs'; `corrected/` identical to the saved counts on T and P; the in-memory test in `cargo test`; independent of `--threads` |
+| M45 | `--cluster` and clustering on the fly (as the licence route allows) | the clustering's checks on T and P in both profiles; on the fly gives the base labels |
+| M46 | Full panel (60 runs, production profile), the benchmark (A7 step 6) and the guide (A7 step 7) | all 60 identical; the rows in `docs/benchmarks.md`; the guide checked |
+
+**Status (2026-12-17): M41 met** ([docs/validation/soupx.md](validation/soupx.md), M41): P1 holds (20 of 20 SoupX functions); `rbinom(n, 1, p)` draws nothing for p = 0 or 1, and nothing draws before the rounding on any of the 38 runs; through the clusters `adjustCounts` keeps `toc`'s stored pattern, explicit zeros included (all 60 saved objects hold them), while the cell-level path keeps only positive entries; `soup_channel$tod <- raw` changes nothing. The direct runs on T and P (10 runs × 2 profiles) reproduce the saved counts on 20 of 20 (255 million entries per profile) and the saved clustering on 10 of 10 in the production profile; SoupX's files are identical under both kernels (14 of 14); the instrumented runs (10) equal the direct runs and dump every stage, every `alloc` call among them; tier T's `forceAccept` and `clusters = FALSE` runs give the fallback's and the cell-level references; the 60 saved objects are exported, their base objects M33's. Collation: the jobs ran under en_US.UTF-8; C and en_US order the genes differently on 8 of 10 runs, which changes only `markers.tsv`'s order on `emptydrops_sscovelli` (ties in tf-idf), never the markers used, `rho` or the counts. New R runs approved by the user on 2026-12-17.
+
+**What belongs in Step 6, and what can follow:**
+- **In Step 6:** M41–M46.
+- **Can follow:**
+  - `adjustCounts`' other methods: `soupOnly`, and `multinomial` (which calls `sample`);
+  - the manual route: `calculateContaminationFraction` with the user's gene sets, and `estimateNonExpressingCells` without clusters;
+  - `load10X`'s own reading of Cell Ranger's clusters;
+  - the plots.
+
+### G7. Risks and mitigations
+
+- **Collation.** `factor(rownames(toc))` sorts gene names by the locale's collation, and `order(gene, −tfidf)` with a character key does too (method `"shell"`, `Scollate`).
+  - Ties in tf-idf between genes then fall in that order, and the cut at 100 markers can depend on it.
+  - Mitigation:
+    - M41 finds the locale the workflow's jobs ran with, and compares C and en_US collation on T and P;
+    - the port uses glibc's `strcoll` (the cluster's glibc 2.28) if it matters.
+  - M41's finding: en_US.UTF-8; the collation changes only `markers.tsv`'s order on one of 10 runs (`[soupx.collation]`), so the port's `markers.tsv` follows en_US.UTF-8.
+- **The 100-marker cut and `which.max`:** a last-bit difference in a tf-idf, a p-value or the posterior can swap a marker or move `rho` by 0.001. That changes every count.
+  - Mitigation: S0 exact against R's vectors first; S1–S2 dumped per stage.
+- **Long-double sums** (`sum`, `cumsum`, `mean`, `rowSums`' doubles) in `alloc` and the posterior.
+  - Mitigation: `rcompat`'s long-double primitives (M34, M35).
+- **The rounding's stream:** `rbinom` draws only for fractional entries, so the stored pattern and the order of the entries decide which uniform each one takes.
+  - Mitigation: M41's probe of the pattern; S3 with the uniforms dumped.
+- **The licence:** route (a) keeps GPL-3 code out of `scrust-soupx`, which a crate split must guarantee.
+  - Mitigation: a CI check that `scrust-soupx`'s dependency tree holds only crates with compatible licence fields (`cargo metadata`).
+- **Memory:** R holds the raw matrix (up to 3.3 M barcodes) and dense per-cluster sums. The jobs peaked at up to 61 GiB.
+  - Mitigation: the streamed soup profile; sparse cluster sums.
 
 ---
 

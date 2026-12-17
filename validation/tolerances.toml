@@ -1720,3 +1720,64 @@ dbscan_calls = 6
 criterion = "identical"
 compare = "saved; a_files; b_saved; f_base; f_decontx; manifests"
 settled = { runs = 60, saved_values = 1498944917, a_files = 2520, b_values = 9264888, f_base = 60, f_decontx = 60, manifests = 60 }
+
+# SoupX (Step 6, docs/PLAN.md Part G; milestone M41: reference data; docs/validation/soupx.md). Settled by M41's runs
+# on tier T (tenx_test, emptydrops_test) and the eight tier-P runs, both profiles, one CPU. The criteria of G5
+# (S0-S3) are exact; these entries record what the reference itself showed.
+#
+# The direct runs of the workflow's call reproduce the saved objects' RNA counts: corrected/ against the rerun's
+# (tier T: the test references') saved counts, every stored entry (explicit zeros included) and the barcodes byte
+# for byte, the row names after CreateSeuratObject's replacement of "_" by "-": 20 runs (10 x 2 profiles),
+# 255,067,903 entries per profile.
+[soupx.saved_counts]
+criterion = "identical"
+runs = 20
+entries_per_profile = 255067903
+
+# The chain on the corrected cells, production profile, against the saved objects (export_soupx.R): every metadata
+# column, the level files and cluster_ids identical on all 10. Portable profile: the clusters identical; silhouette
+# widths (10) and neighbourhood purities (3) differ in the last bits: Part C's floor.
+[soupx.saved_clustering]
+criterion = "identical"
+runs = 10
+profile = "production"
+
+# SoupX uses no BLAS: soup_profile.tsv, markers.tsv, estimates.tsv, posterior.tsv, metadata.tsv, corrected_unrounded/
+# and corrected/ are identical under Haswell and SapphireRapids on the 10 direct runs, and on tier T's forceAccept
+# (force) and cell-level (cells) runs (4); the instrumented runs' files equal the direct runs' of their profile (10).
+[soupx.kernels]
+criterion = "identical"
+runs = 14
+
+[soupx.instrumented]
+criterion = "identical"
+pairs = 10
+
+# R's stream: nothing draws between the preamble's set_workflow_seed and autoEstCont (Read10X, readRDS, SoupChannel,
+# the setters), nor in autoEstCont or the unrounded adjustCounts: the stream at the rounding is set.seed(12345)'s, on
+# every run (38: direct, force, cells, instrumented). rbinom(n, 1, p) draws nothing for p = 0 or 1 (probe P2), so only fractional entries draw.
+[soupx.rng]
+criterion = "exact"
+runs = 38
+
+# The stored pattern: through the clusters (the workflow's route), adjustCounts' results (unrounded and rounded) keep
+# toc's pattern, explicit zeros included (Matrix's dgCMatrix - dgCMatrix keeps a zero difference stored: probe P4), on
+# every run (34: direct, force, instrumented); all 60 saved objects hold explicit zeros (export_soupx.R). Cell by cell
+# (clusters = FALSE) only positive entries are kept: tenx_test's 31 entries taken to exactly 0 are dropped.
+[soupx.pattern]
+criterion = "identical"
+runs = 34
+cell_level_dropped = { tenx_test = 31, emptydrops_test = 0 }
+panel_with_explicit_zeros = 60
+
+# Collation (G7): the jobs ran under LC_COLLATE en_US.UTF-8, as the rerun's did (the direct runs, under it, reproduce
+# the saved counts). factor(rownames(toc))'s gene order differs between C and en_US.UTF-8 on 8 of the 10 instrumented
+# runs; the markers used, rho and both count matrices are the same under both on all 10; markers.tsv's order
+# (fit$markersUsed: ties in tf-idf ordered by the genes' collation) differs on emptydrops_sscovelli. The port's
+# markers.tsv follows en_US.UTF-8 (glibc's strcoll).
+[soupx.collation]
+criterion = "recorded"
+locale = "en_US.UTF-8"
+gene_order_differs = 8
+markers_order_differs = 1
+outputs_otherwise_identical = 10

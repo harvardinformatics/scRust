@@ -1,0 +1,81 @@
+# SoupX (Step 6)
+
+Validation of the SoupX port (docs/PLAN.md Part G), milestone by milestone. Every file is listed in [`validation/manifest.toml`](../../validation/manifest.toml) (`milestone = "M41"`). The measurements are in [`validation/tolerances.toml`](../../validation/tolerances.toml) (`[soupx.*]`). SoupX 1.6.2 is GPL-2-only, so the port is a separate binary, `scrust-soupx` (G-1).
+
+## M41: reference data
+
+M41 builds the R reference data the port (M42–M46) is checked against (PLAN G4, G6):
+- **Scripts:** [`m41_soupx.sbatch`](../../validation/slurm/m41_soupx.sbatch), with [`reference_soupx.R`](../../validation/R/reference_soupx.R), [`instrumented_soupx.R`](../../validation/R/instrumented_soupx.R), [`probe_soupx.R`](../../validation/R/probe_soupx.R) and [`export_soupx.R`](../../validation/R/export_soupx.R) (all built on [`lib/soupx.R`](../../validation/R/lib/soupx.R)). The checks: [`m41_compare.py`](../../validation/python/m41_compare.py).
+- **SoupX's code is called, never copied.** The instrumented runs read its functions' frames with `trace()`.
+- **Nothing is ported yet,** so `cargo test` was not rerun.
+- **The new R runs** were approved by the user on 2026-12-17.
+
+### Outcome
+
+| G6 criterion | Result |
+|---|---|
+| Sources | SoupX 1.6.2, fetched while planning (`third_party/fetch_sources.sh`; pure R, `License: GPL-2`). |
+| The panel table | [`validation/soupx_panel.tsv`](../../validation/soupx_panel.tsv) ([`soupx_panel.sh`](../../validation/slurm/soupx_panel.sh)), the rerun's 60 jobs (2026-12-03), all on Sapphire Rapids and all complete on the first attempt. It holds: the dimensions; the marker counts, estimates, `rho` and warnings from the logs; the base objects' clusters; the nodes, time and peak RSS. **No run took the script's `forceAccept` fallback.** `rho` runs from 0.01 (21 runs, the range's lower edge) to 0.50 (`ghirsutum1`, both arms). `tenx_amellifera` used 2 markers and 1 estimate. |
+| The tiers | [`validation/soupx_datasets.tsv`](../../validation/soupx_datasets.tsv): tier T (the two test runs) and the eight tier-P runs of G4. |
+| P1: the installed functions are the tarball's | **Yes, 20 of 20** SoupX functions (formals and body), in both profiles. |
+| P2: `rbinom(n, 1, p)` draws nothing for p = 0 or 1 | **Yes**: nmath's early returns. Only the fractional entries draw from R's stream, in column order. |
+| P3: collation | The jobs run under `LC_COLLATE` en_US.UTF-8, the session's. C and en_US.UTF-8 order the probe's gene-like names differently (case, `-`, `.`, `_`). The effect on the outputs is [below](#collation). |
+| P4: Matrix's `dgCMatrix − dgCMatrix` | **Keeps a zero difference stored** (also with a `TsparseMatrix` operand). So `adjustCounts`' results keep `toc`'s pattern. |
+| Nothing draws before the rounding | **Yes, on all 38 runs** (direct, force, cells and instrumented). Read10X, readRDS, `SoupChannel`, the setters, `autoEstCont` and the unrounded `adjustCounts` leave the stream as `set.seed(12345)` left it. |
+| The stored pattern of the results | **Through the clusters (the workflow's route): `toc`'s, on all 34 runs** (direct, force, instrumented), for both the unrounded and the rounded counts, explicit zeros included. **All 60 saved objects hold explicit zeros** (from 809 on `emptydrops_test` to 20.6 million on `tenx_amellifera`). **Cell by cell (`clusters = FALSE`):** only the positive entries are kept (`sparseMatrix` of `x > 0`), so an entry the subtraction takes to exactly 0 is dropped (31 on `tenx_test`, none on `emptydrops_test`). |
+| `soup_channel$tod <- raw` | **Changes nothing.** `estimateSoup` has already dropped `tod` (`NULL` on every run), and nothing reads it after. |
+| `export_soupx.R` for T, P and the 60 | **Yes.** Each saved object's counts and clustering were exported. Each base object is the file M33 exported the labels of (SHA-256, 60 of 60), so SoupX's runs use M33's labels. Every saved object holds the filtered matrix's cells and features as integers (60 of 60). |
+| Direct runs on T and P in both profiles | **Yes**: 10 runs × 2 profiles, with the chain. |
+| The `forceAccept` and `clusters = FALSE` runs on T | **Yes**, in both profiles. With `contaminationRange = c(0.6, 0.8)` the first attempt stops ("Extremely high contamination estimated (0.6)") and the fallback sets `rho` 0.6. With `adjustCounts(clusters = FALSE)` the subtraction runs cell by cell. |
+| Instrumented runs in one profile | **Yes**: 10 runs (portable). Their outputs equal the direct runs' (10 of 10). Each stage is dumped: `quickMarkers`' tables, `autoEstCont`'s matrices and posterior, `estimateNonExpressingCells` before and after BH, the cluster-level subtraction and `expandClusters`' soup counts, and every `alloc` call (1,993 to 899,480 calls per run, the same in the rounded pass). |
+| Every direct run reproduces its saved counts | **Yes, 20 of 20**: `corrected/` equals the saved RNA counts (every stored entry, explicit zeros included, the barcodes; 255,067,903 entries per profile). The row names match after `CreateSeuratObject`'s replacement of `_` by `-`. |
+| … and its clustering | **Yes, 10 of 10 in the production profile** (every metadata column, the level files, `cluster_ids`). In the portable profile the clusters are identical, while the silhouette widths (10) and purities (3) differ in the last bits, as in Steps 2–5 (Part C's floor). |
+| SoupX's files the same under both kernels | **Yes, 14 of 14** (10 direct, 2 force, 2 cells): SoupX uses no BLAS. |
+| R's memory and time | **Measured** ([below](#memory-and-time)). |
+| Fixtures in the manifest | **Yes**: every run, export, probe, comparison and log. |
+
+### The tier-P runs
+
+| Run | Cells | Markers (tf-idf; used) | Estimates used | `rho` | Warnings | Stored zeros after rounding |
+|---|---|---|---|---|---|---|
+| tenx_SRR18256555 | 3,108 | 2,797; 100 | 997 | 0.031 | – | 74,901 |
+| emptydrops_10xmousebrain | 12,289 | 2,247; 100 | 519 | 0.011 | – | 408,167 |
+| emptydrops_sscovelli | 79,409 | 12,117; 100 | 2,085 | 0.050 | – | 3,602,702 |
+| tenx_amellifera | 29,235 | 1,131; 2 | 1 | 0.279 | fewer than 10 markers; fewer than 10 estimates | 20,581,071 |
+| tenx_ghirsutum2 | 6,777 | 17,296; 100 | 1,216 | 0.250 | – | 4,766,048 |
+| tenx_ghirsutum1 | 6,821 | 12,788; 100 | 1,078 | 0.498 | above 0.3 | 7,193,627 |
+| emptydrops_sc109 | 1,122 | 1,563; 29 | 85 | 0.012 | – | 119,527 |
+| emptydrops_chickenamygdala | 47,621 | 1,205; 100 | 900 | 0.341 | above 0.3 | 7,647,404 |
+
+Tier T: `rho` 0.053 (`tenx_test`) and 0.016 (`emptydrops_test`), both with SoupX's two low-marker warnings.
+
+### Collation
+
+`factor(rownames(toc))` sorts the genes by the locale's collation, and so does `order(gene, −tfidf)`. Each instrumented run reran SoupX under `LC_COLLATE` C and en_US.UTF-8:
+- **Gene order:** the factor's gene order differs between the two on 8 of the 10 runs.
+- **What stays the same:** the markers used, `rho`, and both count matrices are the same under both on all 10.
+- **What changes:** only `markers.tsv`'s row order (`fit$markersUsed`, where ties in tf-idf fall in the genes' order), and only on `emptydrops_sscovelli`.
+- **For the port:** its `markers.tsv` must follow en_US.UTF-8, the production locale (G7: glibc's `strcoll`). It must never fall back to C.
+
+### Memory and time
+
+The production direct runs, one CPU. R's time per phase:
+- **reading:** the two matrices and the base object;
+- **SoupX:** `autoEstCont`, plus `adjustCounts` twice, unrounded and rounded, as the reference writes both;
+- **writing:** the plain files, the `%.17g` unrounded counts among them;
+- **the chain:** with RunUMAP.
+
+| Run | Read s | SoupX s (`autoEstCont`; rounded `adjustCounts`) | Write s | Chain s | Peak to SoupX's end, GiB | Peak, GiB |
+|---|---|---|---|---|---|---|
+| tenx_SRR18256555 | 12.5 | 14.5 (3.8; 5.0) | 24.6 | 46.7 | 1.64 | 2.99 |
+| emptydrops_10xmousebrain | 70.8 | 143.1 (12.8; 64.6) | 392.5 | 358.8 | 8.91 | 14.74 |
+| emptydrops_sscovelli | 108.6 | 265.4 (22.1; 107.3) | 564.6 | 773.3 | 12.35 | 62.68 |
+| tenx_amellifera | 140.1 | 301.6 (15.7; 144.7) | 631.6 | 465.0 | 15.54 | 19.46 |
+| tenx_ghirsutum2 | 76.9 | 143.3 (23.0; 61.6) | 180.3 | 154.3 | 6.30 | 14.93 |
+| tenx_ghirsutum1 | 64.5 | 121.7 (18.8; 51.2) | 135.4 | 125.0 | 5.17 | 14.09 |
+| emptydrops_sc109 | 44.8 | 30.3 (4.4; 14.0) | 75.3 | 67.9 | 3.33 | 3.93 |
+| emptydrops_chickenamygdala | 54.0 | 85.6 (10.0; 38.4) | 168.4 | 442.4 | 5.59 | 35.70 |
+
+- **`adjustCounts` dominates SoupX's own time:** `alloc` runs once per gene and cluster in `expandClusters`, 168,045 to 899,480 calls on tier P.
+- **R's peak:** up to SoupX's end it comes from the raw matrix held whole and `adjustCounts`' copies (15.5 GiB on `tenx_amellifera`, the largest raw matrix). The whole run's peak comes from the chain (62.7 GiB on `sscovelli`).
+- **The workflow's jobs** peaked at 1.5–62.1 GiB (`soupx_panel.tsv`).

@@ -45,6 +45,8 @@ The steps:
 
 **Between Steps 5 and 6, M40** ([docs/PLAN.md](docs/PLAN.md) A8, [docs/validation/m40.md](docs/validation/m40.md)) changed how scrust writes and reads files, not what it writes: one pool of workers for each `.mtx.gz` (at 32 threads the kernel time of decontX's and emptyDrops' runs falls from up to 1,765 s to at most 8 s), decontX's background summed while the raw matrix streams by (its peak 1.4–3.6× lower), and the larger committed fixtures stored gzipped (32.9 → 19.4 MB). Every output is byte for byte what it was.
 
+**Step 6, SoupX** ([docs/PLAN.md](docs/PLAN.md) Part G), is under way: SoupX 1.6.2 as the workflow's `soupx.R` calls it (`autoEstCont` on the base object's clusters, `adjustCounts` with its random rounding). SoupX is GPL-2-only, so the port will be a separate GPL-2-only binary, `scrust-soupx`, while SoupX's author is asked for permission to use it under GPL-3 (G-1, the user's decision of 2026-12-17). M41, the reference data, is met ([docs/validation/soupx.md](docs/validation/soupx.md)): direct R runs on the test and eight production samples reproduce the saved corrected counts in both BLAS profiles and the saved clustering in the production one, SoupX's files are identical under both kernels, instrumented runs dump every stage, and the 60 saved objects are exported.
+
 - **User guide**: what each tool reads and writes, every file and column, how to read them in R and Python, and how the tools chain, with schematics: [docs/guide/](docs/guide/README.md)
 - Plan and validation framework: [docs/PLAN.md](docs/PLAN.md)
 - Working in this repository (AI agents and contributors): [AGENTS.md](AGENTS.md)
