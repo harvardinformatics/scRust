@@ -2104,6 +2104,8 @@ R is not re-run for the panel.
 | M45 | `--cluster` and clustering on the fly (as the licence route allows) | the clustering's checks on T and P in both profiles; on the fly gives the base labels |
 | M46 | Full panel (60 runs, production profile), the benchmark (A7 step 6) and the guide (A7 step 7) | all 60 identical; the rows in `docs/benchmarks.md`; the guide checked |
 
+**Status (2026-12-17): M41 met** ([docs/validation/soupx.md](validation/soupx.md), M41): P1 holds (20 of 20 SoupX functions); `rbinom(n, 1, p)` draws nothing for p = 0 or 1, and nothing draws before the rounding on any of the 38 runs; through the clusters `adjustCounts` keeps `toc`'s stored pattern, explicit zeros included (all 60 saved objects hold them), while the cell-level path keeps only positive entries; `soup_channel$tod <- raw` changes nothing. The direct runs on T and P (10 runs × 2 profiles) reproduce the saved counts on 20 of 20 (255 million entries per profile) and the saved clustering on 10 of 10 in the production profile; SoupX's files are identical under both kernels (14 of 14); the instrumented runs (10) equal the direct runs and dump every stage, every `alloc` call among them; tier T's `forceAccept` and `clusters = FALSE` runs give the fallback's and the cell-level references; the 60 saved objects are exported, their base objects M33's. Collation: the jobs ran under en_US.UTF-8; C and en_US order the genes differently on 8 of 10 runs, which changes only `markers.tsv`'s order on `emptydrops_sscovelli` (ties in tf-idf), never the markers used, `rho` or the counts. New R runs approved by the user on 2026-12-17.
+
 **What belongs in Step 6, and what can follow:**
 - **In Step 6:** M41–M46.
 - **Can follow:**
@@ -2119,6 +2121,7 @@ R is not re-run for the panel.
   - Mitigation:
     - M41 finds the locale the workflow's jobs ran with, and compares C and en_US collation on T and P;
     - the port uses glibc's `strcoll` (the cluster's glibc 2.28) if it matters.
+  - M41's finding: en_US.UTF-8; the collation changes only `markers.tsv`'s order on one of 10 runs (`[soupx.collation]`), so the port's `markers.tsv` follows en_US.UTF-8.
 - **The 100-marker cut and `which.max`:** a last-bit difference in a tf-idf, a p-value or the posterior can swap a marker or move `rho` by 0.001. That changes every count.
   - Mitigation: S0 exact against R's vectors first; S1–S2 dumped per stage.
 - **Long-double sums** (`sum`, `cumsum`, `mean`, `rowSums`' doubles) in `alloc` and the posterior.
