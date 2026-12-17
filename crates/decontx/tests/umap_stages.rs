@@ -68,9 +68,9 @@ fn assert_bits(got: &[f64], want: &[f64], what: &str) {
 
 /// The cells and the counts, as decontx.R builds them (the filtered matrix's columns with a base label).
 fn cells(run: &Path) -> Counts {
-    let info = Json::parse(&fs::read_to_string(run.join("summary.json")).unwrap()).unwrap();
+    let info = Json::parse(&scio::tenx::read_text(run.join("summary.json")).unwrap()).unwrap();
     let filtered = Counts::read(Path::new(info.get("run").unwrap().get("filtered").unwrap().as_str().unwrap())).unwrap();
-    let t = fs::read_to_string(run.parent().unwrap().parent().unwrap().join("export/base/labels.tsv")).unwrap();
+    let t = scio::tenx::read_text(run.parent().unwrap().parent().unwrap().join("export/base/labels.tsv")).unwrap();
     let base: HashMap<&str, &str> = t.lines().skip(1).map(|l| l.split_once('\t').unwrap()).collect();
     let keep: Vec<bool> = filtered.barcodes.iter().map(|b| base.contains_key(b.as_str())).collect();
     filtered.keep_cells(&keep)
@@ -135,7 +135,7 @@ fn check_run(run: &Path) {
     assert_eq!(rng.random_seed(), i32s(&npy(&st.join("u6_rng_before_sgd.npy"))), "{name}: the stream after the initialisation");
     eprintln!("{name}: U4 holds ({}, {:.1} s)", ini.method, t4.elapsed().as_secs_f64());
     // U6, teacher-forced: R's initial coordinates, R's pruned graph and epochs, R's stream before the SGD
-    let ab = Json::parse(&fs::read_to_string(st.join("u5_ab.json")).unwrap()).unwrap();
+    let ab = Json::parse(&scio::tenx::read_text(st.join("u5_ab.json")).unwrap()).unwrap();
     let a: f64 = ab.get("a").unwrap().as_str().unwrap().parse().unwrap();
     let b: f64 = ab.get("b").unwrap().as_str().unwrap().parse().unwrap();
     let init = f64s(&npy(&st.join("u4_init.npy")));
@@ -151,7 +151,7 @@ fn check_run(run: &Path) {
     if rcompat::blas::corename() == "Haswell" {
         let te = std::time::Instant::now();
         let u = decontx::umap::umap(&c.matrix, 5000, 12345, 4).unwrap();
-        let text = fs::read_to_string(run.join("umap.tsv")).unwrap();
+        let text = scio::tenx::read_text(run.join("umap.tsv")).unwrap();
         let rows: Vec<Vec<f64>> = text.lines().skip(1).map(|l| l.split('\t').skip(1).map(|t| t.parse().unwrap()).collect()).collect();
         let want: Vec<f64> = (0..2).flat_map(|k| rows.iter().map(move |r| r[k])).collect();
         assert_bits(&u.coords, &want, &format!("{name}: umap.tsv end to end"));

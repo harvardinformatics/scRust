@@ -56,7 +56,7 @@ scRust/
     docs/                    the user guide's runs, its Mermaid render and its examples' runner (M14b; python/check_docs.py checks the guide)
     manifest.toml            reference datasets: paths, sha256, sizes, provenance, roles
     tolerances.toml          match criterion for each tool, stage and output
-  tests/fixtures/            small committed fixtures (test data, RNG vectors); ≤ ~20 MB
+  tests/fixtures/            small committed fixtures (test data, RNG vectors); ≤ ~20 MB, the larger ones gzipped (M40)
   data/                      large fixtures, gitignored, listed in manifest.toml
   envs/                      rust-dev.yml; r-reference/ (pinned copy of the workflow's R env spec); loaders-py.yml; docs.yml and docs/ (Node and mermaid-cli, M14b)
   third_party/               fetch_sources.sh; src/ (gitignored): exact upstream sources used as porting references
@@ -286,6 +286,20 @@ Which source is the default is left to decontX's planning. Today, `decontx.R` al
 - **Normalised data and loaders:** the corrected counts, their log1p, the residuals, the PCA and the graphs, read through each loader, against the saved objects (C4). On T and P, FindMarkers on the loaded Seurat object must reproduce the workflow's marker tables exactly.
 - **On the fly:** `scrust doubletfinder` given no labels reproduces M7's 150 saved outputs.
 - **Plan and milestones:** Part C (milestones M8–M17).
+
+### A8. I/O and housekeeping between steps (M40)
+
+The benchmarks of Steps 4 and 5 and the repository's records left six loose ends before Step 6, dealt with in one milestone (the user's go-ahead, 2026-12-16: "let's deal with items 1-6 before proceeding with SoupX", then "Start M40"). Its rule: how scrust writes and reads files may change, what it writes may not. Every output stays byte for byte what it was, and no tolerance changes.
+
+| Item | Done when |
+|---|---|
+| 1. decontX's write time (48–71% of `scrust decontx` at one thread, almost all of it the unrounded counts as gzipped `%.17g`) | formatting without allocating, the encoder's tables reused; the same bytes |
+| 2. Reading the raw matrix whole for decontX's background, which set its peak | the background's sums taken while the matrix streams by, in Matrix's order; the same files |
+| 3–4. CPU and kernel time growing at 32 threads (decontX 3.1–6.5×, emptyDrops' rule 1.5–3.6× the one-thread CPU time) | one pool of workers for each `.mtx.gz`; re-measured with the benchmark's method |
+| 5. The committed fixtures over A1's 20 MB (32.9 MB) | the larger text and `.npy` fixtures stored gzipped (the user's choice, "Gzip text and .npy"), the readers taking `<file>.gz`; `validation/fixtures_gzip.sh`; the manifest's `sha256_uncompressed` |
+| 6. M24's stale manifest entry for `scdblfinder_recluster_panel.tsv` | the entry points at M24's version, saved from git; `check_manifest.py` passes |
+
+**Status (2026-12-17): M40 met** ([docs/validation/m40.md](validation/m40.md); [docs/benchmarks.md](benchmarks.md#m40-the-writers-pool-and-streamed-reading)): the new encoder's bytes equal the old one's; decontX on tier P (in process and on the fly) equals M39's panel runs and emptyDrops on tier P equals M32's, file for file (the one difference, `cells_clusters/README.txt`, comes from commit 0684722 after M32); `cargo test --workspace` passes in debug and release with no warnings (414 tests); every fixture the tests opened before is opened after, 199 of them as `.gz` (32.9 → 19.4 MB). The benchmark's decontX and emptyDrops Rust runs, re-run with `scrust-2b7ba1a`: at 32 threads 0.3–8 s of kernel time against 10–1,765 s, `scrust decontx` at 1.01–1.02× its one-thread CPU time (3.1–6.6× before) and 2.5–4.2× sooner than at one thread; decontX's peak 1.4–3.6× lower (5.17 → 2.30 GiB on amellifera). At one thread writing still takes most of `scrust decontx`'s time, bound by an encoder whose bytes may not change; a faster compressor would change every `.gz` output's hash, which is the user's decision. The earlier runs' records moved to `data/m40/before/` and the manifest follows them. No new R runs.
 
 ---
 
@@ -1859,7 +1873,7 @@ As in Steps 1–4, the parts that use no BLAS are checked on R's own inputs firs
   - Mitigation: X2 exact per iteration first; M33 records each run's margin at the last iteration.
 - **`rbeta`'s static state** in nmath (the cached `beta`, `gamma` for the last shape parameters): the values are the same either way, but the port keeps the code's structure.
 - **Memory:** R reads the whole raw matrix (up to 3.3 M barcodes and 142 M entries) into a `dgCMatrix`, subsets it, and builds a dense cells × 5,000 matrix for the UMAP; the workflow's jobs peaked at up to 60 GiB.
-  - Mitigation: the port needs only the background's row totals, which it accumulates while reading the raw matrix, and builds no dense matrix unless the UMAP is asked for; sscovelli and amellifera are the memory benchmarks.
+  - Mitigation: the port needs only the background's row totals, which it accumulates while reading the raw matrix (since M40; M35–M39 read the raw matrix whole, which set the peak on amellifera), and builds no dense matrix unless the UMAP is asked for; sscovelli and amellifera are the memory benchmarks.
 - **The UMAP** chains irlba (BLAS), `float` Annoy, Spectra's Lanczos and a `float` SGD over hundreds of epochs: a last-bit difference early can change neighbours, the initialisation and the coordinates, and DBSCAN's labels can jump.
   - Mitigation: exact under the reference kernel stage by stage, teacher-forced on R's dumps; across kernels, M33 found R's own layouts to differ on 3 of 8 runs, so the criterion is M37's to settle with the user; F-3 keeps it off the default path, and F-4 orders it after the core.
 - **Eigen and Annoy's SIMD** (Spectra's dot products, Annoy's AVX distance when compiled with it) decide summation orders.

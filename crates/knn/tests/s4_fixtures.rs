@@ -31,7 +31,7 @@ fn s4_teacher_forced_on_r_embeddings() {
         let stages = root().join("tests/fixtures/doubletfinder").join(object).join("stages");
         let data_stages = root().join("data/doubletfinder").join(object).join("runs/instrumented-portable-sapphirerapids/stages");
         let index = Table::read(&stages.join("index.tsv")).unwrap();
-        let json = Json::parse(&std::fs::read_to_string(stages.join("stages.json")).unwrap()).unwrap();
+        let json = Json::parse(&scio::tenx::read_text(stages.join("stages.json")).unwrap()).unwrap();
         let emb = Npy::read(&stages.join("S3_embeddings.npy")).unwrap();
         let digests = Npy::read(&stages.join("S4_digest.npy")).unwrap();
         let contexts: Vec<String> = match json.get("contexts").unwrap() {

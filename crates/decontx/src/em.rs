@@ -104,17 +104,10 @@ pub fn initialize(m: &CscMatrix, theta: &[f64], z: &[u32], k: usize) -> (Profile
 }
 
 /// The background profile (`.decontXoneBatch` with `countsBackground`): `eta_tilda = rowSums(background) +
-/// 1e-20` with Matrix's `rowSums` of a `dgCMatrix` (a `double` per row from 0, the stored entries added in
-/// order: `Csparse_rowsum` in Matrix 1.7-6's `sparse.c`), over the columns `cols` of `raw` (the background's
-/// barcodes, in order), then `eta = eta_tilda / sum(eta_tilda)` with base R's long-double `sum`.
-pub fn background_profile(raw: &CscMatrix, cols: &[usize]) -> (Vec<f64>, Vec<f64>) {
-    let mut rowsum = vec![0.0; raw.nrow];
-    for &j in cols {
-        let (rows, xs) = raw.col(j);
-        for (&i, &x) in rows.iter().zip(xs) {
-            rowsum[i as usize] += x;
-        }
-    }
+/// 1e-20`, from the background's row sums ([`crate::run::BackgroundSums`]: Matrix's `rowSums` of a
+/// `dgCMatrix`, `Csparse_rowsum` in Matrix 1.7-6's `sparse.c`), then `eta = eta_tilda / sum(eta_tilda)` with
+/// base R's long-double `sum`.
+pub fn background_profile(rowsum: &[f64]) -> (Vec<f64>, Vec<f64>) {
     let tilda: Vec<f64> = rowsum.iter().map(|&v| v + 1e-20).collect();
     let s = rcompat::summary::sum(&tilda, false);
     let eta = tilda.iter().map(|&v| v / s).collect();

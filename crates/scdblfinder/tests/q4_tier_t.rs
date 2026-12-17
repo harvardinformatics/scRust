@@ -57,7 +57,7 @@ fn subset_rows(x: &CscMatrix, rows: &[usize]) -> CscMatrix {
 
 /// The row of `rng.npy` labelled `label` in `rng.tsv`.
 fn rng_state(stages: &Path, label: &str) -> Vec<i32> {
-    let tsv = std::fs::read_to_string(stages.join("rng.tsv")).unwrap();
+    let tsv = scio::tenx::read_text(stages.join("rng.tsv")).unwrap();
     let row: usize = tsv.lines().skip(1).find_map(|l| {
         let f: Vec<&str> = l.split('\t').collect();
         (f[1] == label).then(|| f[0].parse().unwrap())
@@ -83,7 +83,7 @@ fn matrix(p: &Path, n: usize, k: usize) -> Vec<f64> {
 
 fn check_object(object: &str, run: &Path) -> Vec<String> {
     let st = run.join("stages");
-    let json = Json::parse(&std::fs::read_to_string(st.join("stages.json")).unwrap()).unwrap();
+    let json = Json::parse(&scio::tenx::read_text(st.join("stages.json")).unwrap()).unwrap();
     let q4 = json.get("scalars").and_then(|s| s.get("q4")).expect("stages.json: scalars.q4");
     let scalar = |k: &str| q4.get(k).and_then(|v| v.as_f64()).unwrap_or_else(|| panic!("q4.{k}"));
 

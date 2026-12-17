@@ -37,12 +37,166 @@ pub fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, GzError> {
         if bytes[pos..].iter().all(|&b| b == 0) && pos > 0 {
             break;
         }
-        pos = member(bytes, pos, &mut out)?;
+        let start = out.len();
+        let mut w = Whole { out: &mut out, start };
+        let (next, crc, isize) = member(bytes, pos, &mut w)?;
+        if crc32(&out[start..]) != crc {
+            return err("CRC-32 mismatch");
+        }
+        if (out.len() - start) as u32 != isize {
+            return err("length mismatch");
+        }
+        pos = next;
     }
     Ok(out)
 }
 
-fn member(b: &[u8], mut pos: usize, out: &mut Vec<u8>) -> Result<usize, GzError> {
+/// Decompresses every gzip member in `bytes` as a stream: `sink` gets the text in consecutive
+/// pieces of about [`STREAM_PIECE`] bytes, never the whole of it, and returns false to stop
+/// early (then the rest is neither decoded nor checked). Each member's CRC-32 and length are
+/// checked as with [`gunzip`].
+pub fn gunzip_stream(bytes: &[u8], sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), GzError> {
+    let mut pos = 0;
+    while pos < bytes.len() {
+        if bytes[pos..].iter().all(|&b| b == 0) && pos > 0 {
+            break;
+        }
+        let mut st = Stream { buf: Vec::with_capacity(STREAM_PIECE + HISTORY + MAX_COPY), member: 0, crc: 0, sink, stopped: false };
+        let (next, crc, isize) = match member(bytes, pos, &mut st) {
+            Err(_) if st.stopped => return Ok(()),
+            r => r?,
+        };
+        let rest = std::mem::take(&mut st.buf);
+        st.emit(&rest);
+        if st.stopped {
+            return Ok(());
+        }
+        if st.crc != crc {
+            return err("CRC-32 mismatch");
+        }
+        if st.member as u32 != isize {
+            return err("length mismatch");
+        }
+        pos = next;
+    }
+    Ok(())
+}
+
+/// Bytes [`gunzip_stream`] hands on at a time.
+pub const STREAM_PIECE: usize = 1 << 22;
+/// DEFLATE's window: what a stream keeps of the text already handed on.
+const HISTORY: usize = 1 << 15;
+const MAX_COPY: usize = 258;
+
+/// Where decoded bytes go: the whole text, or a window over a stream.
+trait Output {
+    fn push(&mut self, b: u8);
+    /// Copies `len` bytes from `d` back (they may overlap the copy).
+    fn copy(&mut self, d: usize, len: usize) -> Result<(), GzError>;
+    /// Whether the consumer wants no more (decoding stops with an error the caller ignores).
+    fn stopped(&self) -> bool {
+        false
+    }
+}
+
+struct Whole<'a> {
+    out: &'a mut Vec<u8>,
+    start: usize,
+}
+
+impl Output for Whole<'_> {
+    #[inline]
+    fn push(&mut self, b: u8) {
+        self.out.push(b);
+    }
+
+    #[inline]
+    fn copy(&mut self, d: usize, len: usize) -> Result<(), GzError> {
+        let out = &mut *self.out;
+        if d > out.len() - self.start {
+            return err("distance too far back");
+        }
+        let from = out.len() - d;
+        if d >= len {
+            out.extend_from_within(from..from + len);
+        } else {
+            for k in 0..len {
+                let c = out[from + k];
+                out.push(c);
+            }
+        }
+        Ok(())
+    }
+}
+
+struct Stream<'a> {
+    /// The text not yet handed on, after at least the window's worth already handed on (or all
+    /// of the member's text so far).
+    buf: Vec<u8>,
+    /// The member's bytes so far, and the CRC-32 of those handed on.
+    member: u64,
+    crc: u32,
+    sink: &'a mut dyn FnMut(&[u8]) -> bool,
+    stopped: bool,
+}
+
+impl Stream<'_> {
+    fn emit(&mut self, text: &[u8]) {
+        if !self.stopped && !text.is_empty() {
+            self.crc = crc32_update(self.crc, text);
+            self.stopped = !(self.sink)(text);
+        }
+    }
+
+    /// Hands on all but the window once enough has gathered.
+    #[inline]
+    fn drain(&mut self) {
+        if self.buf.len() >= STREAM_PIECE + HISTORY {
+            let n = self.buf.len() - HISTORY;
+            let text = std::mem::take(&mut self.buf);
+            self.emit(&text[..n]);
+            self.buf = text;
+            self.buf.drain(..n);
+        }
+    }
+}
+
+impl Output for Stream<'_> {
+    #[inline]
+    fn push(&mut self, b: u8) {
+        self.buf.push(b);
+        self.member += 1;
+        self.drain();
+    }
+
+    #[inline]
+    fn copy(&mut self, d: usize, len: usize) -> Result<(), GzError> {
+        // the buffer holds the window, or the whole member so far
+        if d as u64 > self.member {
+            return err("distance too far back");
+        }
+        let from = self.buf.len() - d;
+        if d >= len {
+            self.buf.extend_from_within(from..from + len);
+        } else {
+            for k in 0..len {
+                let c = self.buf[from + k];
+                self.buf.push(c);
+            }
+        }
+        self.member += len as u64;
+        self.drain();
+        Ok(())
+    }
+
+    fn stopped(&self) -> bool {
+        self.stopped
+    }
+}
+
+/// Decodes the member at `pos`: returns the position after it, and its trailer's CRC-32 and
+/// length, which the caller checks.
+fn member<O: Output>(b: &[u8], mut pos: usize, out: &mut O) -> Result<(usize, u32, u32), GzError> {
     if b.len() < pos + 18 || !is_gzip(&b[pos..]) {
         return err("not a gzip member");
     }
@@ -68,21 +222,13 @@ fn member(b: &[u8], mut pos: usize, out: &mut Vec<u8>) -> Result<usize, GzError>
     if flags & 0x02 != 0 {
         pos += 2; // FHCRC
     }
-    let start = out.len();
     let mut r = BitReader { b, pos, bit: 0, nbits: 0 };
     inflate(&mut r, out)?;
-    let mut pos = r.byte_pos();
+    let pos = r.byte_pos();
     let trailer = b.get(pos..pos + 8).ok_or(GzError("truncated trailer".into()))?;
     let crc = u32::from_le_bytes(trailer[..4].try_into().unwrap());
     let isize = u32::from_le_bytes(trailer[4..].try_into().unwrap());
-    if crc32(&out[start..]) != crc {
-        return err("CRC-32 mismatch");
-    }
-    if (out.len() - start) as u32 != isize {
-        return err("length mismatch");
-    }
-    pos += 8;
-    Ok(pos)
+    Ok((pos + 8, crc, isize))
 }
 
 struct BitReader<'a> {
@@ -225,9 +371,11 @@ const LEXT: [u8; 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3,
 const DBASE: [u16; 30] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
 const DEXT: [u8; 30] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
 
-fn inflate(r: &mut BitReader, out: &mut Vec<u8>) -> Result<(), GzError> {
-    let start = out.len();
+fn inflate<O: Output>(r: &mut BitReader, out: &mut O) -> Result<(), GzError> {
     loop {
+        if out.stopped() {
+            return err("stopped");
+        }
         let last = r.bits(1)?;
         match r.bits(2)? {
             0 => {
@@ -249,7 +397,7 @@ fn inflate(r: &mut BitReader, out: &mut Vec<u8>) -> Result<(), GzError> {
                 l[280..].fill(8);
                 let lit = Huffman::new(&l)?;
                 let dist = Huffman::new(&[5u8; 30])?;
-                codes(r, out, start, &lit, &dist)?;
+                codes(r, out, &lit, &dist)?;
             }
             2 => {
                 let nlen = r.bits(5)? as usize + 257;
@@ -292,7 +440,7 @@ fn inflate(r: &mut BitReader, out: &mut Vec<u8>) -> Result<(), GzError> {
                 }
                 let lit = Huffman::new(&lengths[..nlen])?;
                 let dist = Huffman::new(&lengths[nlen..])?;
-                codes(r, out, start, &lit, &dist)?;
+                codes(r, out, &lit, &dist)?;
             }
             _ => return err("invalid block type"),
         }
@@ -303,7 +451,7 @@ fn inflate(r: &mut BitReader, out: &mut Vec<u8>) -> Result<(), GzError> {
     }
 }
 
-fn codes(r: &mut BitReader, out: &mut Vec<u8>, start: usize, lit: &Huffman, dist: &Huffman) -> Result<(), GzError> {
+fn codes<O: Output>(r: &mut BitReader, out: &mut O, lit: &Huffman, dist: &Huffman) -> Result<(), GzError> {
     loop {
         let sym = lit.decode(r)? as usize;
         if sym < 256 {
@@ -321,39 +469,57 @@ fn codes(r: &mut BitReader, out: &mut Vec<u8>, start: usize, lit: &Huffman, dist
                 return err("bad distance symbol");
             }
             let d = DBASE[ds] as usize + r.bits(DEXT[ds] as u32)? as usize;
-            if d > out.len() - start {
-                return err("distance too far back");
-            }
-            let from = out.len() - d;
-            if d >= len {
-                out.extend_from_within(from..from + len);
-            } else {
-                for k in 0..len {
-                    let c = out[from + k];
-                    out.push(c);
-                }
-            }
+            out.copy(d, len)?;
+        }
+        if out.stopped() {
+            return err("stopped");
         }
     }
 }
 
 /// CRC-32 (IEEE 802.3, reflected, as gzip uses it).
 pub fn crc32(data: &[u8]) -> u32 {
-    static TABLE: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
-    let t = TABLE.get_or_init(|| {
-        let mut t = [0u32; 256];
-        for (i, e) in t.iter_mut().enumerate() {
+    crc32_update(0, data)
+}
+
+/// The CRC-32 of `A` followed by `data`, from `crc32(A)`.
+pub fn crc32_update(crc: u32, data: &[u8]) -> u32 {
+    // slicing by 8 (Intel's): table k advances a byte's CRC through k further zero bytes, so
+    // eight bytes are folded in at once; the result is the bytewise loop's
+    static TABLES: std::sync::OnceLock<[[u32; 256]; 8]> = std::sync::OnceLock::new();
+    let t = TABLES.get_or_init(|| {
+        let mut t = [[0u32; 256]; 8];
+        for i in 0..256 {
             let mut c = i as u32;
             for _ in 0..8 {
                 c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
             }
-            *e = c;
+            t[0][i] = c;
+        }
+        for k in 1..8 {
+            for i in 0..256 {
+                let c = t[k - 1][i];
+                t[k][i] = (c >> 8) ^ t[0][(c & 0xff) as usize];
+            }
         }
         t
     });
-    let mut c = !0u32;
-    for &b in data {
-        c = t[((c ^ b as u32) & 0xff) as usize] ^ (c >> 8);
+    let mut c = !crc;
+    let mut eights = data.chunks_exact(8);
+    for b in &mut eights {
+        let lo = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) ^ c;
+        let hi = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
+        c = t[7][(lo & 0xff) as usize]
+            ^ t[6][((lo >> 8) & 0xff) as usize]
+            ^ t[5][((lo >> 16) & 0xff) as usize]
+            ^ t[4][(lo >> 24) as usize]
+            ^ t[3][(hi & 0xff) as usize]
+            ^ t[2][((hi >> 8) & 0xff) as usize]
+            ^ t[1][((hi >> 16) & 0xff) as usize]
+            ^ t[0][(hi >> 24) as usize];
+    }
+    for &b in eights.remainder() {
+        c = t[0][((c ^ b as u32) & 0xff) as usize] ^ (c >> 8);
     }
     !c
 }
@@ -365,6 +531,18 @@ mod tests {
     #[test]
     fn crc_of_known_text() {
         assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+        // against the bytewise definition, at every length and alignment of the remainder
+        let data: Vec<u8> = (0..1000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+        for len in [0, 1, 7, 8, 9, 15, 16, 17, 100, 999, 1000] {
+            let mut c = !0u32;
+            for &b in &data[..len] {
+                c ^= b as u32;
+                for _ in 0..8 {
+                    c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+                }
+            }
+            assert_eq!(crc32(&data[..len]), !c, "{len} bytes");
+        }
     }
 
     /// Decompresses gzip files of the committed fixtures and compares with the system's gzip.
@@ -387,4 +565,54 @@ mod tests {
         }
         assert!(checked > 0 || std::process::Command::new("gzip").arg("--version").output().is_err());
     }
+
+    /// A stream decodes what [`gunzip`] does, in pieces of at most about [`STREAM_PIECE`] bytes:
+    /// across several pieces (with matches reaching back over a hand-over), across members, and
+    /// stopping early when asked; a damaged CRC is caught.
+    #[test]
+    fn streams_what_gunzip_decodes() {
+        // text with repeats near and far, longer than two pieces
+        let mut text = Vec::with_capacity(STREAM_PIECE * 2 + 300_000);
+        let mut x = 0x2545_f491u32;
+        while text.len() < STREAM_PIECE * 2 + 300_000 {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            text.extend_from_slice(format!("{} {} {}\n", x % 5000, x % 97, x % 7).as_bytes());
+        }
+        let one = crate::deflate::gzip(&text);
+        let mut two = one.clone();
+        two.extend_from_slice(&crate::deflate::gzip(b"second member\n"));
+        for (z, want) in [(&one, text.clone()), (&two, [&text[..], b"second member\n"].concat())] {
+            let mut got = Vec::new();
+            let mut pieces = 0;
+            gunzip_stream(z, &mut |t| {
+                assert!(t.len() <= STREAM_PIECE + HISTORY + MAX_COPY);
+                got.extend_from_slice(t);
+                pieces += 1;
+                true
+            })
+            .unwrap();
+            assert!(pieces >= 3, "{pieces} pieces");
+            assert_eq!(got, want);
+            assert_eq!(gunzip(z).unwrap(), want);
+        }
+        // stopping after the first piece
+        let mut first = 0;
+        let mut calls = 0;
+        gunzip_stream(&one, &mut |t| {
+            first = t.len();
+            calls += 1;
+            false
+        })
+        .unwrap();
+        assert!(calls == 1 && (STREAM_PIECE..STREAM_PIECE + MAX_COPY).contains(&first), "{calls} calls, {first} bytes");
+        // a damaged trailer
+        let mut bad = one.clone();
+        let n = bad.len();
+        bad[n - 8] ^= 1;
+        assert!(gunzip_stream(&bad, &mut |_| true).is_err());
+        assert!(gunzip(&bad).is_err());
+    }
+
 }

@@ -39,7 +39,7 @@ fn ints(a: &Npy) -> Vec<usize> {
 }
 
 fn rng_at(stages: &Path, label: &str) -> Option<Vec<i32>> {
-    let labels = std::fs::read_to_string(stages.join("rng.tsv")).unwrap();
+    let labels = scio::tenx::read_text(stages.join("rng.tsv")).unwrap();
     let row = labels.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).find(|f| f[1] == label)?[0].parse::<usize>().unwrap();
     let a = npy(stages, "rng");
     Some((0..a.ncol()).map(|j| a.get_i32(row, j)).collect())
@@ -61,7 +61,7 @@ fn same_f32(a: &[f32], b: &[f32], what: &str) {
 
 /// The JSON model's base score and trees, numbers parsed from their text (floats directly as f32).
 fn read_model(path: &Path) -> (f32, Vec<TreeArrays>) {
-    let t = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let t = scio::tenx::read_text(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let bs = t.split("\"base_score\":\"[").nth(1).unwrap().split(']').next().unwrap().parse::<f32>().unwrap();
     let arrays = |key: &str| -> Vec<Vec<String>> {
         t.split(&format!("\"{key}\":[")).skip(1).map(|s| {
@@ -131,7 +131,7 @@ fn read_gradients(path: &Path) -> Vec<(i32, i32, Vec<(f32, f32)>, Vec<f32>)> {
 
 /// Against a harness replay's files (`harness/call<k>` or `harness-c8/call<k>`).
 fn check_harness(res: &XgbTrain, dir: &Path, nfold: usize, what: &str) {
-    let ev = std::fs::read_to_string(dir.join("cv_eval.tsv")).unwrap();
+    let ev = scio::tenx::read_text(dir.join("cv_eval.tsv")).unwrap();
     let mut rows = ev.lines().skip(1);
     for (it, msgs) in res.eval.iter().enumerate() {
         for (f, m) in msgs.iter().enumerate() {
@@ -172,7 +172,7 @@ fn check_harness(res: &XgbTrain, dir: &Path, nfold: usize, what: &str) {
 /// the port's own; returns the number checked.
 fn check_run(run: &Path, threads: usize, jobs: usize) -> usize {
     let stages = run.join("stages");
-    let sc: Json = Json::parse(&std::fs::read_to_string(stages.join("stages.json")).unwrap()).unwrap().get("scalars").unwrap().clone();
+    let sc: Json = Json::parse(&scio::tenx::read_text(stages.join("stages.json")).unwrap()).unwrap().get("scalars").unwrap().clone();
     let pa = npy(&stages, "q6_preds");
     let (n, m) = (pa.nrow(), pa.ncol());
     let preds = pa.f64s();
@@ -224,7 +224,7 @@ fn check_run(run: &Path, threads: usize, jobs: usize) -> usize {
             assert_eq!(res.best, num("best"), "{what}: best");
             assert_eq!(res.nrounds, num("nrounds"), "{what}: nrounds");
             // R's parsed evaluations and log
-            let ev = std::fs::read_to_string(stages.join(format!("q6_train{k}_cv_eval.tsv"))).unwrap();
+            let ev = scio::tenx::read_text(stages.join(format!("q6_train{k}_cv_eval.tsv"))).unwrap();
             let mut it = ev.lines().skip(1);
             for (r, msgs) in res.eval.iter().enumerate() {
                 for (f, msg) in msgs.iter().enumerate() {
@@ -239,7 +239,7 @@ fn check_run(run: &Path, threads: usize, jobs: usize) -> usize {
                     }
                 }
             }
-            let lg = std::fs::read_to_string(stages.join(format!("q6_train{k}_cv_log.tsv"))).unwrap();
+            let lg = scio::tenx::read_text(stages.join(format!("q6_train{k}_cv_log.tsv"))).unwrap();
             let rlog: Vec<Vec<f64>> = lg.lines().skip(1).map(|l| l.split('\t').skip(1).map(|v| v.parse().unwrap()).collect()).collect();
             assert_eq!(rlog.len(), res.log.len(), "{what}: log rows");
             for (i, (a, b)) in res.log.iter().zip(&rlog).enumerate() {

@@ -81,7 +81,7 @@ fn settled(j: &Json, path: &str) -> Json {
 }
 
 fn read_json(p: &Path) -> Json {
-    Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    Json::parse(&scio::tenx::read_text(p).unwrap()).unwrap()
 }
 
 /// The same files under `a` and `b`, byte for byte, but the `summary.json` files, which must
@@ -145,7 +145,7 @@ fn cluster_in_process_is_the_two_command_route() {
         let m = scio::manifest::Manifest::read(&one.join("run")).unwrap();
         assert_eq!(m.entry("cells_clusters/summary.json").map(|e| e.role.as_str()), Some(scio::manifest::NESTED_OUTPUT));
         // percent.mt as the workflow's object holds it, and option A's parts with the export
-        let meta = std::fs::read_to_string(one.join("run/cells_clusters/metadata.tsv")).unwrap();
+        let meta = scio::tenx::read_text(one.join("run/cells_clusters/metadata.tsv")).unwrap();
         let header: Vec<&str> = meta.lines().next().unwrap().split('\t').collect();
         assert_eq!(&header[..4], ["barcode", "nCount_RNA", "nFeature_RNA", "percent.mt"]);
         let extra = ["sizeFactor", "nCount_originalexp", "nFeature_originalexp", "Sample", "Barcode"];

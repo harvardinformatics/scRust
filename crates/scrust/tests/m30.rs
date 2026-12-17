@@ -52,7 +52,7 @@ fn text(p: &Path) -> String {
 }
 
 fn json(p: &Path) -> Json {
-    Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    Json::parse(&scio::tenx::read_text(p).unwrap()).unwrap()
 }
 
 /// The input's counts of the barcodes listed in `cells`, in input order.

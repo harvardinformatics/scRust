@@ -56,17 +56,25 @@ const HEADER: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255];
 /// An empty final block with fixed codes: BFINAL = 1, BTYPE = 01, end of block (seven 0 bits).
 const FINAL_BLOCK: [u8; 2] = [0x03, 0x00];
 
-/// Length code (0..=28) of every match length 3..=258; 258 has its own code, 285.
-fn length_code(len: usize) -> usize {
-    static TABLE: OnceLock<[u8; MAX_MATCH + 1]> = OnceLock::new();
-    let t = TABLE.get_or_init(|| {
-        let mut t = [0u8; MAX_MATCH + 1];
-        for (l, e) in t.iter_mut().enumerate().skip(MIN_MATCH) {
-            *e = LBASE.iter().rposition(|&b| b as usize <= l).unwrap() as u8;
+/// Length code (0..=28) of every match length 3..=258 (the last code whose base is at most the
+/// length); 258 has its own code, 285.
+const LENGTH_CODE: [u8; MAX_MATCH + 1] = {
+    let mut t = [0u8; MAX_MATCH + 1];
+    let mut l = MIN_MATCH;
+    while l <= MAX_MATCH {
+        let mut c = LBASE.len() - 1;
+        while LBASE[c] as usize > l {
+            c -= 1;
         }
-        t
-    });
-    t[len] as usize
+        t[l] = c as u8;
+        l += 1;
+    }
+    t
+};
+
+#[inline]
+fn length_code(len: usize) -> usize {
+    LENGTH_CODE[len] as usize
 }
 
 /// Distance code (0..=29) of a distance 1..=32768.
@@ -88,8 +96,11 @@ struct Bits {
 }
 
 impl Bits {
-    fn new(capacity: usize) -> Bits {
-        Bits { out: Vec::with_capacity(capacity), acc: 0, n: 0 }
+    /// Bits appended to `out`, which is emptied first (its capacity is kept).
+    fn with(mut out: Vec<u8>, capacity: usize) -> Bits {
+        out.clear();
+        out.reserve(capacity);
+        Bits { out, acc: 0, n: 0 }
     }
 
     /// The `len` low bits of `v` (len <= 32).
@@ -317,83 +328,165 @@ fn write_block(bits: &mut Bits, tokens: &[u32]) {
     bits.put(lcode[256], llen[256] as u32);
 }
 
-/// LZ77 state for one piece: hash heads and a ring of chain links over the window.
-struct Matcher<'a> {
-    data: &'a [u8],
+/// The LZ77 state of one piece, kept between pieces so that a thread compressing many pieces
+/// allocates it once: hash heads (absolute positions) and a ring of chain links over the window.
+/// A link is the distance back to the previous position with the same hash, 0 when there is
+/// none or it lies farther than [`MAX_DIST`] (a chain walk stops there either way, so the
+/// matches found are those of absolute links), which fits in 16 bits.
+pub struct Compressor {
     head: Vec<u32>,
-    prev: Vec<u32>,
+    prev: Vec<u16>,
+    tokens: Vec<u32>,
 }
 
-impl<'a> Matcher<'a> {
-    fn new(data: &'a [u8]) -> Matcher<'a> {
-        Matcher { data, head: vec![NONE; 1 << HASH_BITS], prev: vec![NONE; WINDOW] }
+impl Default for Compressor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Compressor {
+    pub fn new() -> Compressor {
+        Compressor { head: vec![NONE; 1 << HASH_BITS], prev: vec![0; WINDOW], tokens: Vec::with_capacity(BLOCK_SYMBOLS) }
     }
 
-    /// Inserts position `pos` into its hash chain; returns the chain's previous head (NONE when
-    /// fewer than 3 bytes remain).
-    #[inline]
-    fn insert(&mut self, pos: usize) -> u32 {
-        let d = self.data;
-        if pos + MIN_MATCH > d.len() {
-            return NONE;
-        }
-        let v = d[pos] as u32 | (d[pos + 1] as u32) << 8 | (d[pos + 2] as u32) << 16;
-        let h = (v.wrapping_mul(0x9e37_79b1) >> (32 - HASH_BITS)) as usize;
-        let old = self.head[h];
-        self.prev[pos & (WINDOW - 1)] = old;
-        self.head[h] = pos as u32;
-        old
+    /// [`Chunk::compress`] with this state.
+    pub fn compress(&mut self, data: &[u8]) -> Chunk {
+        self.compress_into(data, Vec::new())
     }
 
-    /// The longest match for `pos` along the chain from `cand` (the nearest one among equals):
-    /// (length, distance), length 0 if none reaches 3.
-    #[inline]
-    fn longest(&self, pos: usize, mut cand: u32) -> (usize, usize) {
-        let d = self.data;
-        let max_len = MAX_MATCH.min(d.len() - pos);
-        if max_len < MIN_MATCH {
-            return (0, 0);
+    /// [`Chunk::compress`] with this state, the compressed bytes written into `out` (emptied
+    /// first), so that a caller can hand back the buffers of written chunks.
+    pub fn compress_into(&mut self, data: &[u8], out: Vec<u8>) -> Chunk {
+        let crc = crc32(data);
+        if data.is_empty() {
+            let mut out = out;
+            out.clear();
+            return Chunk { deflate: out, crc, len: 0 };
         }
-        let min_pos = pos.saturating_sub(MAX_DIST);
-        let (mut best, mut dist) = (MIN_MATCH - 1, 0);
-        let mut chain = MAX_CHAIN;
-        while cand != NONE && cand as usize >= min_pos && chain > 0 {
-            let c = cand as usize;
-            if d[c + best] == d[pos + best] && d[c] == d[pos] && d[c + 1] == d[pos + 1] {
-                let len = match_len(d, c, pos, max_len);
-                if len > best {
-                    best = len;
-                    dist = pos - c;
-                    if len >= max_len.min(NICE_MATCH) {
-                        break;
-                    }
+        self.head.fill(NONE);
+        self.tokens.clear();
+        let mut bits = Bits::with(out, data.len() / 3 + 64);
+        let Compressor { head, prev, tokens } = self;
+        let mut push = |t: u32, bits: &mut Bits| {
+            tokens.push(t);
+            if tokens.len() == BLOCK_SYMBOLS {
+                write_block(bits, tokens);
+                tokens.clear();
+            }
+        };
+        let n = data.len();
+        // zlib's deflate_slow: the match found at pos - 1 is kept pending until pos shows
+        // whether a longer one starts there
+        let (mut pending, mut prev_len, mut prev_dist) = (false, 0usize, 0usize);
+        let mut pos = 0;
+        while pos < n {
+            let h = insert(data, head, prev, pos);
+            let (len, dist) = if h != NONE && prev_len < MAX_LAZY { longest(data, prev, pos, h as usize) } else { (0, 0) };
+            if pending && prev_len >= MIN_MATCH && len <= prev_len {
+                push(MATCH | (prev_len as u32) << 16 | prev_dist as u32, &mut bits);
+                let end = pos - 1 + prev_len;
+                for k in pos + 1..end {
+                    insert(data, head, prev, k);
+                }
+                pos = end;
+                pending = false;
+                prev_len = 0;
+                continue;
+            }
+            if pending {
+                push(data[pos - 1] as u32, &mut bits);
+            }
+            pending = true;
+            prev_len = len;
+            prev_dist = dist;
+            pos += 1;
+        }
+        if pending {
+            // a match cannot start at the last byte
+            push(data[n - 1] as u32, &mut bits);
+        }
+        if !tokens.is_empty() {
+            write_block(&mut bits, tokens);
+        }
+        // Z_SYNC_FLUSH: an empty stored block (BFINAL = 0, BTYPE = 00), then LEN = 0, NLEN = !0
+        bits.put(0, 3);
+        bits.align();
+        bits.out.extend_from_slice(&[0, 0, 0xff, 0xff]);
+        Chunk { deflate: bits.out, crc, len: n as u64 }
+    }
+}
+
+/// Inserts position `pos` into its hash chain; returns the chain's previous head (NONE when
+/// fewer than 3 bytes remain, and then nothing is inserted).
+#[inline(always)]
+fn insert(d: &[u8], head: &mut [u32], prev: &mut [u16], pos: usize) -> u32 {
+    let Some(b) = d.get(pos..pos + MIN_MATCH) else {
+        return NONE;
+    };
+    let v = b[0] as u32 | (b[1] as u32) << 8 | (b[2] as u32) << 16;
+    let h = (v.wrapping_mul(0x9e37_79b1) >> (32 - HASH_BITS)) as usize;
+    let old = head[h];
+    let link = if old == NONE || pos - old as usize > MAX_DIST { 0 } else { pos - old as usize };
+    prev[pos & (WINDOW - 1)] = link as u16;
+    head[h] = pos as u32;
+    old
+}
+
+/// The longest match for `pos` along the chain from `c` (the nearest one among equals):
+/// (length, distance), length 0 if none reaches 3.
+#[inline(always)]
+fn longest(d: &[u8], prev: &[u16], pos: usize, mut c: usize) -> (usize, usize) {
+    let max_len = MAX_MATCH.min(d.len() - pos);
+    if max_len < MIN_MATCH {
+        return (0, 0);
+    }
+    let min_pos = pos.saturating_sub(MAX_DIST);
+    let cur = &d[pos..pos + max_len];
+    let stop = max_len.min(NICE_MATCH);
+    let (mut best, mut dist) = (MIN_MATCH - 1, 0);
+    let mut chain = MAX_CHAIN;
+    while c >= min_pos {
+        // best < max_len here: a match of max_len ends the search
+        let cw = &d[c..c + max_len];
+        if cw[best] == cur[best] && cw[0] == cur[0] && cw[1] == cur[1] {
+            let len = match_len(cw, cur);
+            if len > best {
+                best = len;
+                dist = pos - c;
+                if len >= stop {
+                    break;
                 }
             }
-            cand = self.prev[c & (WINDOW - 1)];
-            chain -= 1;
         }
-        if best < MIN_MATCH || (best == MIN_MATCH && dist > TOO_FAR) {
-            (0, 0)
-        } else {
-            (best, dist)
+        chain -= 1;
+        let link = prev[c & (WINDOW - 1)] as usize;
+        if chain == 0 || link == 0 {
+            break;
         }
+        c -= link;
+    }
+    if best < MIN_MATCH || (best == MIN_MATCH && dist > TOO_FAR) {
+        (0, 0)
+    } else {
+        (best, dist)
     }
 }
 
-/// Length of the common prefix of `d[a..]` and `d[b..]`, at most `max` (a < b, b + max <= len).
-#[inline]
-fn match_len(d: &[u8], a: usize, b: usize, max: usize) -> usize {
+/// Length of the common prefix of `a` and `b` (of equal lengths).
+#[inline(always)]
+fn match_len(a: &[u8], b: &[u8]) -> usize {
+    let max = a.len().min(b.len());
+    let (a, b) = (&a[..max], &b[..max]);
     let mut n = 0;
-    while n + 8 <= max {
-        let x = u64::from_le_bytes(d[a + n..a + n + 8].try_into().unwrap());
-        let y = u64::from_le_bytes(d[b + n..b + n + 8].try_into().unwrap());
-        let diff = x ^ y;
+    for (x, y) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
+        let diff = u64::from_le_bytes(x.try_into().unwrap()) ^ u64::from_le_bytes(y.try_into().unwrap());
         if diff != 0 {
             return n + (diff.trailing_zeros() / 8) as usize;
         }
         n += 8;
     }
-    while n < max && d[a + n] == d[b + n] {
+    while n < max && a[n] == b[n] {
         n += 1;
     }
     n
@@ -410,61 +503,9 @@ pub struct Chunk {
 
 impl Chunk {
     /// Compresses `data` on its own (no references outside it). Empty data gives an empty
-    /// piece.
+    /// piece. [`Compressor`] does the same with state kept between pieces.
     pub fn compress(data: &[u8]) -> Chunk {
-        let crc = crc32(data);
-        if data.is_empty() {
-            return Chunk { deflate: Vec::new(), crc, len: 0 };
-        }
-        fn push(tokens: &mut Vec<u32>, bits: &mut Bits, t: u32) {
-            tokens.push(t);
-            if tokens.len() == BLOCK_SYMBOLS {
-                write_block(bits, tokens);
-                tokens.clear();
-            }
-        }
-        let mut bits = Bits::new(data.len() / 3 + 64);
-        let mut tokens: Vec<u32> = Vec::with_capacity(BLOCK_SYMBOLS);
-        let mut m = Matcher::new(data);
-        let n = data.len();
-        // zlib's deflate_slow: the match found at pos - 1 is kept pending until pos shows
-        // whether a longer one starts there
-        let (mut pending, mut prev_len, mut prev_dist) = (false, 0usize, 0usize);
-        let mut pos = 0;
-        while pos < n {
-            let head = m.insert(pos);
-            let (len, dist) = if head != NONE && prev_len < MAX_LAZY { m.longest(pos, head) } else { (0, 0) };
-            if pending && prev_len >= MIN_MATCH && len <= prev_len {
-                push(&mut tokens, &mut bits, MATCH | (prev_len as u32) << 16 | prev_dist as u32);
-                let end = pos - 1 + prev_len;
-                for k in pos + 1..end {
-                    m.insert(k);
-                }
-                pos = end;
-                pending = false;
-                prev_len = 0;
-                continue;
-            }
-            if pending {
-                push(&mut tokens, &mut bits, data[pos - 1] as u32);
-            }
-            pending = true;
-            prev_len = len;
-            prev_dist = dist;
-            pos += 1;
-        }
-        if pending {
-            // a match cannot start at the last byte
-            push(&mut tokens, &mut bits, data[n - 1] as u32);
-        }
-        if !tokens.is_empty() {
-            write_block(&mut bits, &tokens);
-        }
-        // Z_SYNC_FLUSH: an empty stored block (BFINAL = 0, BTYPE = 00), then LEN = 0, NLEN = !0
-        bits.put(0, 3);
-        bits.align();
-        bits.out.extend_from_slice(&[0, 0, 0xff, 0xff]);
-        Chunk { deflate: bits.out, crc, len: n as u64 }
+        Compressor::new().compress(data)
     }
 }
 
@@ -497,6 +538,123 @@ impl<W: Write> GzWriter<W> {
         self.inner.flush()?;
         Ok(self.inner)
     }
+}
+
+/// Writes pieces `0..n` of a stream to `gz`, in order: `fill(k, buf)` appends piece k's text to
+/// `buf` (empty when called), and the piece is compressed on its own ([`Chunk::compress`]). With
+/// more than one thread, `threads` workers, started once, take the pieces in turn, each with its
+/// own [`Compressor`] and text buffer, at most `2 * threads` pieces ahead of the one being
+/// written; the buffers of written chunks are handed back to the workers. So a long stream
+/// allocates its buffers once, not once per piece. The bytes are those of compressing each
+/// piece in turn on one thread.
+pub fn write_pieces<W: Write>(gz: &mut GzWriter<W>, n: usize, threads: usize, fill: &(dyn Fn(usize, &mut Vec<u8>) + Sync)) -> io::Result<()> {
+    let threads = threads.max(1).min(n.max(1));
+    if threads == 1 {
+        let mut comp = Compressor::new();
+        let (mut text, mut out) = (Vec::new(), Vec::new());
+        for k in 0..n {
+            text.clear();
+            fill(k, &mut text);
+            let chunk = comp.compress_into(&text, out);
+            gz.write_chunk(&chunk)?;
+            out = chunk.deflate;
+        }
+        return Ok(());
+    }
+    use std::collections::BTreeMap;
+    use std::sync::{Condvar, Mutex, MutexGuard};
+    struct State {
+        next: usize,
+        written: usize,
+        done: BTreeMap<usize, Chunk>,
+        free: Vec<Vec<u8>>,
+        stop: bool,
+    }
+    struct Shared {
+        state: Mutex<State>,
+        work: Condvar,
+        ready: Condvar,
+    }
+    impl Shared {
+        fn lock(&self) -> MutexGuard<'_, State> {
+            self.state.lock().unwrap_or_else(|e| e.into_inner())
+        }
+        fn stop(&self) {
+            self.lock().stop = true;
+            self.work.notify_all();
+            self.ready.notify_all();
+        }
+    }
+    /// Stops the writer if its worker panics, so that the scope ends and passes the panic on.
+    struct OnPanic<'a>(&'a Shared);
+    impl Drop for OnPanic<'_> {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                self.0.stop();
+            }
+        }
+    }
+    let ahead = 2 * threads;
+    let shared = Shared { state: Mutex::new(State { next: 0, written: 0, done: BTreeMap::new(), free: Vec::new(), stop: false }), work: Condvar::new(), ready: Condvar::new() };
+    let shared = &shared;
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(move || {
+                let _guard = OnPanic(shared);
+                let mut comp = Compressor::new();
+                let mut text = Vec::new();
+                loop {
+                    let (k, out) = {
+                        let mut st = shared.lock();
+                        while !st.stop && st.next < n && st.next >= st.written + ahead {
+                            st = shared.work.wait(st).unwrap_or_else(|e| e.into_inner());
+                        }
+                        if st.stop || st.next >= n {
+                            return;
+                        }
+                        st.next += 1;
+                        (st.next - 1, st.free.pop().unwrap_or_default())
+                    };
+                    text.clear();
+                    fill(k, &mut text);
+                    let chunk = comp.compress_into(&text, out);
+                    shared.lock().done.insert(k, chunk);
+                    shared.ready.notify_one();
+                }
+            });
+        }
+        let mut result = Ok(());
+        for k in 0..n {
+            let chunk = {
+                let mut st = shared.lock();
+                loop {
+                    if let Some(c) = st.done.remove(&k) {
+                        break Some(c);
+                    }
+                    if st.stop {
+                        break None;
+                    }
+                    st = shared.ready.wait(st).unwrap_or_else(|e| e.into_inner());
+                }
+            };
+            let Some(chunk) = chunk else {
+                break; // a worker panicked; the scope passes the panic on
+            };
+            if let Err(e) = gz.write_chunk(&chunk) {
+                result = Err(e);
+                break;
+            }
+            let mut st = shared.lock();
+            st.written = k + 1;
+            st.free.push(chunk.deflate);
+            drop(st);
+            shared.work.notify_all();
+        }
+        if result.is_err() {
+            shared.stop();
+        }
+        result
+    })
 }
 
 /// `data` as one gzip member.

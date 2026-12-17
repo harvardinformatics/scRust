@@ -31,7 +31,7 @@ fn input(object: &str) -> Input {
     assert_eq!(t.header, ["barcode", "seurat_clusters"]);
     assert!(t.rows.iter().zip(&barcodes).all(|(r, b)| &r[0] == b));
     let clusters = t.rows.iter().map(|r| r[1].clone()).collect();
-    let levels = std::fs::read_to_string(dir.join("seurat_clusters_levels.txt")).unwrap();
+    let levels = scio::tenx::read_text(dir.join("seurat_clusters_levels.txt")).unwrap();
     Input { barcodes, clusters, cluster_levels: levels.lines().map(String::from).collect(), n_genes }
 }
 
@@ -87,7 +87,7 @@ fn reproduces_the_reference_runs() {
         }
         assert_eq!(report.checks.iter().filter(|c| c.stage == "result" && c.status == Status::Identical).count(), 19, "{object}");
         // the saved workflow output's columns
-        let saved = std::fs::read_to_string(fixture(object).join("saved/saved.json")).unwrap();
+        let saved = scio::tenx::read_text(fixture(object).join("saved/saved.json")).unwrap();
         assert!(saved.contains(&format!("\"pANN_column\": \"{}\"", out.pann_column)), "{object}");
     }
 }

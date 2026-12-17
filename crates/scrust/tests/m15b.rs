@@ -64,7 +64,7 @@ fn tmp(name: &str) -> PathBuf {
 }
 
 fn read_json(p: &Path) -> Json {
-    Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    Json::parse(&scio::tenx::read_text(p).unwrap()).unwrap()
 }
 
 fn table(text: &str) -> (Vec<String>, Vec<Vec<String>>) {
@@ -196,7 +196,7 @@ fn the_regression_against_r() {
             let run = d.join("run");
             let what = format!("{object} {case}");
             let rm = table(&String::from_utf8(scio::gz::gunzip(&std::fs::read(r.join("metadata.tsv.gz")).unwrap()).unwrap()).unwrap());
-            let cm = table(&std::fs::read_to_string(run.join("metadata.tsv")).unwrap());
+            let cm = table(&scio::tenx::read_text(run.join("metadata.tsv")).unwrap());
             for col in ["nCount_RNA", "nFeature_RNA", "percent.mt", "SCT_snn_res.0.8", "seurat_clusters", "silhouette_width", "neighborhood_purity"] {
                 match column(&rm, col) {
                     Some(want) => assert_eq!(column(&cm, col).as_ref(), Some(&want), "{what}: metadata.tsv {col}"),
@@ -260,7 +260,7 @@ fn the_routes_with_the_regression() {
         ok(&d, &["pca", "--sct", "sct", "--out", "pca", "--seed", "12345"]);
         ok(&d, &["neighbors", "--pca", "pca", "--out", "nn", "--dims", "1:30"]);
         for f in ["sct", "pca", "nn"] {
-            let t = std::fs::read_to_string(d.join(f).join("cell_metadata.tsv")).unwrap();
+            let t = scio::tenx::read_text(d.join(f).join("cell_metadata.tsv")).unwrap();
             assert!(t.starts_with("barcode\tnCount_RNA\tnFeature_RNA\tpercent.mt\n"), "{name}: {f}/cell_metadata.tsv carries percent.mt");
         }
         let mut a: Vec<&str> = vec!["cluster", "--sct", "sct", "--preset", "workflow", "--out", "from_sct", "--keep-stages"];
@@ -269,7 +269,7 @@ fn the_routes_with_the_regression() {
         let mut a: Vec<&str> = vec!["cluster", "--snn", "nn", "--pca", "pca", "--preset", "workflow", "--out", "from_snn"];
         a.extend(&cluster_opts);
         ok(&d, &a);
-        let meta = std::fs::read_to_string(d.join("one/metadata.tsv")).unwrap();
+        let meta = scio::tenx::read_text(d.join("one/metadata.tsv")).unwrap();
         assert!(meta.starts_with("barcode\tnCount_RNA\tnFeature_RNA\tpercent.mt\tSCT_snn_res.0.8"), "{name}: {}", &meta[..80]);
         let skip_neighbors = ["summary.json", "stages/", "sct/"];
         for (other, skip) in [("from_sct", &["summary.json", "stages/"][..]), ("from_snn", &skip_neighbors[..])] {
@@ -314,7 +314,7 @@ fn the_entry_point_regresses_in_memory() {
     let counts = scio::Counts::read(&inp).unwrap();
     let sha = scio::sha256::file(Path::new(&mt)).unwrap().1;
     let cov = CellCovariates {
-        mt_genes: Some(MtGenes::from_file_text(&std::fs::read_to_string(&mt).unwrap(), &mt, &sha)),
+        mt_genes: Some(MtGenes::from_file_text(&scio::tenx::read_text(&mt).unwrap(), &mt, &sha)),
         metadata: Some(cluster::metadata::extra_columns(Path::new(&md), &counts.barcodes, &[]).unwrap()),
     };
     let opts = Options { correct: true, keep_reductions: true, keep_sct: true, ..Options::default() };
@@ -370,7 +370,7 @@ fn doubletfinder_in_process_with_the_regression() {
     // clustering on the fly against scrust cluster --counts with the same file
     ok(&d.join("hook"), &["doubletfinder", "--counts", &inp, "--out", "run", "--cluster-params", &up("hook.toml"), "--cluster-stats", "silhouette,purity", "--threads", "2"]);
     ok(&d.join("alone"), &["cluster", "--counts", &inp, "--preset", "workflow", "--params", &up("hook.toml"), "--stats", "silhouette,purity", "--out", "run/clusters", "--threads", "2"]);
-    let hook_meta = std::fs::read_to_string(d.join("hook/run/clusters/metadata.tsv")).unwrap();
+    let hook_meta = scio::tenx::read_text(d.join("hook/run/clusters/metadata.tsv")).unwrap();
     assert!(hook_meta.starts_with("barcode\tnCount_RNA\tnFeature_RNA\tpercent.mt\t"), "{}", &hook_meta[..60]);
     assert_same_tree(&d.join("hook/run/clusters"), &d.join("alone/run/clusters"), &[], &["pca/", "neighbors/"], &["summary.json"]);
     let theirs = without_entries(&read_json(&d.join("alone/run/clusters/summary.json")), &["pca/", "neighbors/"]);
@@ -390,7 +390,7 @@ fn doubletfinder_in_process_with_the_regression() {
     let s = read_json(&d.join("one/run/singlets_clusters/summary.json"));
     let cmd = s.get("files").and_then(|f| f.get("provenance")).and_then(|p| p.get("command")).and_then(Json::as_str).unwrap().to_string();
     assert_eq!(cmd, "scrust cluster --counts run/singlets --preset workflow --params ../re.toml --metadata ../metadata.tsv", "the command whose values it reproduces");
-    let meta = std::fs::read_to_string(d.join("one/run/singlets_clusters/metadata.tsv")).unwrap();
+    let meta = scio::tenx::read_text(d.join("one/run/singlets_clusters/metadata.tsv")).unwrap();
     assert!(meta.starts_with("barcode\tnCount_RNA\tnFeature_RNA\tpercent.mt\t") && meta.lines().next().unwrap().ends_with("\tscore\tlabel"), "{}", meta.lines().next().unwrap());
     for dir in ["hook/run", "one/run"] {
         let v = scrust_in(&d, &["validate", "manifest", "--dir", dir]);
@@ -411,11 +411,11 @@ fn the_defaults_and_the_refusals() {
     let o = ok(&d, &["cluster", "--counts", &c, "--preset", "workflow", "--out", "pm", "--percent-mt", "--threads", "2"]);
     assert!(String::from_utf8_lossy(&o.stderr).contains("percent.mt is 0 in every cell; give the mitochondrial genes' ids with --mt-genes"));
     let plain = read_json(&d.join("plain/summary.json"));
-    let text = std::fs::read_to_string(d.join("plain/summary.json")).unwrap();
+    let text = scio::tenx::read_text(d.join("plain/summary.json")).unwrap();
     for key in ["\"regression\"", "\"percent_mt\"", "\"notes\"", "\"vars_to_regress\"", "\"mt_genes\""] {
         assert!(!text.contains(key), "a run without the options records {key}");
     }
-    assert!(std::fs::read_to_string(d.join("plain/metadata.tsv")).unwrap().starts_with("barcode\tnCount_RNA\tnFeature_RNA\tSCT_snn_res.0.8\t"));
+    assert!(scio::tenx::read_text(d.join("plain/metadata.tsv")).unwrap().starts_with("barcode\tnCount_RNA\tnFeature_RNA\tSCT_snn_res.0.8\t"));
     // an empty list is no regression: the same files, and the same result
     assert_same_tree(&d.join("plain"), &d.join("empty"), &[], &[], &["summary.json"]);
     assert_eq!(plain.get("result"), read_json(&d.join("empty/summary.json")).get("result"));
@@ -426,7 +426,7 @@ fn the_defaults_and_the_refusals() {
     let rec = pm.get("result").and_then(|r| r.get("sctransform")).and_then(|s| s.get("percent_mt")).unwrap();
     assert_eq!(rec.get("definition").and_then(Json::as_str), Some("pattern"));
     assert_eq!(rec.get("n_features").and_then(Json::as_f64), Some(0.0));
-    let t = table(&std::fs::read_to_string(d.join("pm/metadata.tsv")).unwrap());
+    let t = table(&scio::tenx::read_text(d.join("pm/metadata.tsv")).unwrap());
     assert!(column(&t, "percent.mt").unwrap().iter().all(|v| v == "0"), "zeros, as computed");
     // refusals
     let md = i.join("metadata.tsv").display().to_string();

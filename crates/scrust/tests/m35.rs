@@ -69,7 +69,7 @@ fn counts(run: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("m35_inputs").join(run);
     if !dir.join("matrix.mtx.gz").exists() {
         let input = Counts::read(&raw()).unwrap();
-        let cells = std::fs::read_to_string(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
+        let cells = scio::tenx::read_text(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
         let want: std::collections::HashSet<&str> = cells.lines().collect();
         let keep: Vec<bool> = input.barcodes.iter().map(|b| want.contains(b.as_str())).collect();
         let tmp = dir.with_extension(format!("tmp{}", std::process::id()));
@@ -93,7 +93,7 @@ fn text(p: &Path) -> String {
 }
 
 fn json(p: &Path) -> Json {
-    Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    Json::parse(&scio::tenx::read_text(p).unwrap()).unwrap()
 }
 
 fn same(a: &Json, b: &Json) -> bool {
@@ -148,7 +148,7 @@ fn decontx_in_memory_and_threads() {
     let mem = tmp("in_memory");
     std::fs::create_dir_all(&mem).unwrap();
     let cells = Counts::read(&counts(run_name)).unwrap();
-    let t = std::fs::read_to_string(fixtures().join("decontx/tenx_test/labels.tsv")).unwrap();
+    let t = scio::tenx::read_text(fixtures().join("decontx/tenx_test/labels.tsv")).unwrap();
     let labels: std::collections::HashMap<&str, &str> = t.lines().skip(1).map(|l| l.split_once('\t').unwrap()).collect();
     let z = cells.barcodes.iter().map(|b| labels[b.as_str()].to_string()).collect();
     let background = Counts::read(&raw()).unwrap();

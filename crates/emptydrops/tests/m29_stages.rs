@@ -24,7 +24,6 @@ use emptydrops::logprob::{log_prob, obs_p, rest_p};
 use rcompat::summary::NA_REAL;
 use scio::json::Json;
 use scio::npy::Npy;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -51,7 +50,7 @@ fn bools(a: &Npy) -> Vec<bool> {
 }
 
 fn json(path: &Path) -> Json {
-    Json::parse(&fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()
+    Json::parse(&scio::tenx::read_text(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()
 }
 
 fn ints(j: &Json) -> Vec<i32> {
@@ -114,7 +113,7 @@ fn table(path: &Path) -> Table {
 }
 
 fn lines(path: &Path) -> Vec<String> {
-    fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).lines().map(String::from).collect()
+    scio::tenx::read_text(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).lines().map(String::from).collect()
 }
 
 fn check(obj: &str) {

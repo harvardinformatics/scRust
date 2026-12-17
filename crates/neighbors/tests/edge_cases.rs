@@ -52,7 +52,8 @@ fn edge_cases_match_r() {
         let get = |name: &str| r[col(&cases, name)].clone();
         let case = get("case");
         let input = dir().join("inputs").join(format!("{}.npy", get("embeddings_sha256")));
-        assert_eq!(sha(&std::fs::read(&input).unwrap()), get("embeddings_sha256"), "{case}: input differs from R's");
+        // the committed inputs are gzipped (M40): the digest is the .npy's
+        assert_eq!(sha(&scio::tenx::read_maybe_gz(&input).unwrap()), get("embeddings_sha256"), "{case}: input differs from R's");
         let emb = Npy::read(&input).unwrap();
         let (n, f) = (emb.nrow(), emb.ncol());
         assert_eq!((n.to_string(), f.to_string()), (get("n"), get("f")));

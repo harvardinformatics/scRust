@@ -112,7 +112,12 @@ impl StageDir {
     /// Whether the index lists `file` for `ctx` and the file is there (R's tier-T fixtures list
     /// some large files they do not hold).
     pub fn has(&self, file: &str, ctx: &str) -> bool {
-        self.block(file, ctx).is_some() && (self.dir.join(file).is_file() || self.dir.join(format!("{file}.gz")).is_file())
+        self.block(file, ctx).is_some() && self.holds(file)
+    }
+
+    /// Whether the directory holds `file` (or, as the committed fixtures do, `<file>.gz`).
+    pub fn holds(&self, file: &str) -> bool {
+        self.dir.join(file).is_file() || self.dir.join(format!("{file}.gz")).is_file()
     }
 
     /// An array of the directory (`<file>` or, as in the committed fixtures, `<file>.gz`).

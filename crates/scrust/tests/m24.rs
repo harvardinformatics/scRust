@@ -78,7 +78,7 @@ fn settled(j: &Json, path: &str) -> Json {
 }
 
 fn read_json(p: &Path) -> Json {
-    Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    Json::parse(&scio::tenx::read_text(p).unwrap()).unwrap()
 }
 
 /// The same files under `a` and `b`, byte for byte, but the `summary.json` files, which must

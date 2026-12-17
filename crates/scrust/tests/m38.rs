@@ -31,7 +31,7 @@ fn counts(run: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("m38_inputs").join(run);
     if !dir.join("matrix.mtx.gz").exists() {
         let input = scio::Counts::read(&fixtures().join("emptydrops/test/input")).unwrap();
-        let cells = std::fs::read_to_string(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
+        let cells = scio::tenx::read_text(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
         let want: std::collections::HashSet<&str> = cells.lines().collect();
         let keep: Vec<bool> = input.barcodes.iter().map(|b| want.contains(b.as_str())).collect();
         let tmp = dir.with_extension(format!("tmp{}", std::process::id()));
@@ -48,7 +48,7 @@ fn args<'a>(c: &'a Path, r: &'a Path, out: &'a Path) -> Vec<&'a str> {
 /// A labels file giving every cell the same label.
 fn one_cluster(run: &str) -> PathBuf {
     let p = tmp(&format!("{run}_one_cluster.tsv"));
-    let l = std::fs::read_to_string(fixtures().join(format!("decontx/{run}/labels.tsv"))).unwrap();
+    let l = scio::tenx::read_text(fixtures().join(format!("decontx/{run}/labels.tsv"))).unwrap();
     std::fs::write(&p, l.lines().enumerate().map(|(i, x)| if i == 0 { format!("{x}\n") } else { format!("{}\t0\n", x.split('\t').next().unwrap()) }).collect::<String>()).unwrap();
     p
 }
@@ -75,7 +75,7 @@ fn own_clusters_are_r_on_tier_t() {
         assert!(o.status.success(), "{r} one cluster: {}", String::from_utf8_lossy(&o.stderr));
         assert!(String::from_utf8_lossy(&o.stderr).contains("decontX's own clustering instead"), "{r}: the fallback is not reported");
         // R's contamination.tsv has a sixth column, base_cluster (NA here): the first five are the command's
-        let five = |p: &Path| std::fs::read_to_string(p).unwrap().lines().map(|l| l.split('\t').take(5).collect::<Vec<_>>().join("\t")).collect::<Vec<_>>();
+        let five = |p: &Path| scio::tenx::read_text(p).unwrap().lines().map(|l| l.split('\t').take(5).collect::<Vec<_>>().join("\t")).collect::<Vec<_>>();
         assert!(five(&own.join("contamination.tsv")) == five(&reference.join("contamination.tsv")), "{r}: contamination.tsv differs from R's decontX(z = NULL)");
         // the tables' text (R's gzip headers differ from ours)
         let text = |p: &Path| scio::tenx::read_maybe_gz(p).unwrap();
@@ -88,16 +88,16 @@ fn own_clusters_are_r_on_tier_t() {
             assert!(ours == text(&fallback.join(f)), "{r}: {f}: the fallback differs from --own-clusters");
         }
         // the summary's facts R records, and the source
-        let s = scio::Json::parse(&std::fs::read_to_string(own.join("summary.json")).unwrap()).unwrap();
+        let s = scio::Json::parse(&scio::tenx::read_text(own.join("summary.json")).unwrap()).unwrap();
         let res = s.get("result").unwrap();
-        let rs = scio::Json::parse(&std::fs::read_to_string(reference.join("summary.json")).unwrap()).unwrap();
+        let rs = scio::Json::parse(&scio::tenx::read_text(reference.join("summary.json")).unwrap()).unwrap();
         let rres = rs.get("result").unwrap();
         for k in ["K", "z_given", "iteration"] {
             assert_eq!(res.get(k).map(|v| v.to_text(0)), rres.get(k).map(|v| v.to_text(0)), "{r}: {k}");
         }
         assert_eq!(res.get("decontxcounts").and_then(|v| v.get("x_sha256")).map(|v| v.to_text(0)), rres.get("decontxcounts").and_then(|v| v.get("x_sha256")).map(|v| v.to_text(0)), "{r}: decontXcounts");
         assert_eq!(res.get("inputs").and_then(|i| i.get("cluster_source")).and_then(|v| v.as_str()), Some("decontX's own (--own-clusters)"));
-        let fs_ = scio::Json::parse(&std::fs::read_to_string(fallback.join("summary.json")).unwrap()).unwrap();
+        let fs_ = scio::Json::parse(&scio::tenx::read_text(fallback.join("summary.json")).unwrap()).unwrap();
         assert_eq!(fs_.get("result").and_then(|r| r.get("inputs")).and_then(|i| i.get("cluster_source")).and_then(|v| v.as_str()), Some("decontX's own (fallback: --clusters gave one cluster)"));
         assert!(res.get("own_clusters").and_then(|o| o.get("dbscan")).is_some(), "{r}: the DBSCAN calls are not recorded");
         // the manifest lists umap.tsv; scrust validate decontx passes against R's run

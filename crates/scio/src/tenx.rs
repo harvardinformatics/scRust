@@ -3,15 +3,12 @@
 //! the matrix's dimensions; [`crate::sparse::read_mtx`] reads the entries. [`write_columns`]
 //! writes the columns a tool keeps as a new, gzipped directory (docs/PLAN.md A3).
 
-use crate::deflate::{gzip, Chunk, GzWriter};
+use crate::deflate::{gzip, write_pieces, Chunk, GzWriter};
 use crate::gz;
 use crate::sparse::CscMatrix;
-use crate::text::fmt17;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
 
 fn invalid(m: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, m)
@@ -33,13 +30,40 @@ pub fn input_files(dir: &Path) -> io::Result<[PathBuf; 3]> {
     Ok([find(dir, "matrix.mtx")?, find(dir, "barcodes.tsv")?, find(dir, "features.tsv")?])
 }
 
-/// The bytes of a file, decompressed if it is gzipped.
+/// The bytes of a file, decompressed if it is gzipped; when `path` does not exist, those of
+/// `path.gz` ([`read_or_gz`]).
 pub fn read_maybe_gz(path: &Path) -> io::Result<Vec<u8>> {
-    let bytes = fs::read(path).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
+    let (path, bytes) = read_or_gz(path)?;
     if gz::is_gzip(&bytes) {
         gz::gunzip(&bytes).map_err(|e| invalid(format!("{}: {e}", path.display())))
     } else {
         Ok(bytes)
+    }
+}
+
+/// The text of a file, decompressed if it is gzipped; when `path` does not exist, that of `path.gz`
+/// ([`read_maybe_gz`]): `std::fs::read_to_string` for files that may be stored gzipped (the committed
+/// fixtures, M40).
+pub fn read_text(path: impl AsRef<Path>) -> io::Result<String> {
+    let path = path.as_ref();
+    String::from_utf8(read_maybe_gz(path)?).map_err(|_| invalid(format!("{}: not UTF-8", path.display())))
+}
+
+/// The bytes of `path`, or, when it does not exist, of `path` with `.gz` appended (the committed test
+/// fixtures are stored gzipped, M40), with the path read. A missing file names the path asked for.
+pub fn read_or_gz(path: &Path) -> io::Result<(PathBuf, Vec<u8>)> {
+    match fs::read(path) {
+        Ok(b) => Ok((path.to_path_buf(), b)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let mut gzp = path.as_os_str().to_owned();
+            gzp.push(".gz");
+            let gzp = PathBuf::from(gzp);
+            match fs::read(&gzp) {
+                Ok(b) => Ok((gzp, b)),
+                Err(_) => Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
+            }
+        }
+        Err(e) => Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
     }
 }
 
@@ -92,8 +116,19 @@ pub struct MtxHeader {
 /// Reads the banner and size line of `matrix.mtx(.gz)`.
 pub fn read_mtx_header(dir: &Path) -> io::Result<MtxHeader> {
     let path = find(dir, "matrix.mtx")?;
-    let bytes = read_maybe_gz(&path)?;
-    let text = String::from_utf8_lossy(&bytes[..bytes.len().min(1 << 16)]);
+    // the first 64 KiB of the text: a gzipped file is decoded no further
+    let bytes = fs::read(&path).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
+    let mut head = Vec::new();
+    if gz::is_gzip(&bytes) {
+        gz::gunzip_stream(&bytes, &mut |t| {
+            head.extend_from_slice(&t[..t.len().min((1 << 16) - head.len())]);
+            head.len() < 1 << 16
+        })
+        .map_err(|e| invalid(format!("{}: {e}", path.display())))?;
+    } else {
+        head.extend_from_slice(&bytes[..bytes.len().min(1 << 16)]);
+    }
+    let text = String::from_utf8_lossy(&head);
     let mut lines = text.lines();
     let banner = lines.next().unwrap_or("");
     let words: Vec<&str> = banner.split_whitespace().collect();
@@ -213,35 +248,8 @@ fn write_columns_in(dir: &Path, m: &CscMatrix, cols: &[usize], barcodes: &[Strin
     );
     gz.write_chunk(&Chunk::compress(header.as_bytes()))?;
     let n_pieces = nnz.div_ceil(piece.max(1));
-    let threads = threads.max(1);
-    let batch = threads * 2;
-    let mut first = 0;
-    while first < n_pieces {
-        let last = (first + batch).min(n_pieces);
-        let compress = |k: usize| Chunk::compress(&format_piece(m, cols, &starts, k * piece, ((k + 1) * piece).min(nnz)));
-        let chunks: Vec<Chunk> = if threads == 1 {
-            (first..last).map(compress).collect()
-        } else {
-            let next = AtomicUsize::new(first);
-            let slots: Vec<Mutex<Option<Chunk>>> = (first..last).map(|_| Mutex::new(None)).collect();
-            std::thread::scope(|s| {
-                for _ in 0..threads.min(last - first) {
-                    s.spawn(|| loop {
-                        let k = next.fetch_add(1, Ordering::Relaxed);
-                        if k >= last {
-                            break;
-                        }
-                        *slots[k - first].lock().unwrap() = Some(compress(k));
-                    });
-                }
-            });
-            slots.into_iter().map(|s| s.into_inner().unwrap().unwrap()).collect()
-        };
-        for c in &chunks {
-            gz.write_chunk(c)?;
-        }
-        first = last;
-    }
+    let fill = |k: usize, out: &mut Vec<u8>| format_piece(out, m, cols, &starts, k * piece, ((k + 1) * piece).min(nnz));
+    write_pieces(&mut gz, n_pieces, threads, &fill)?;
     let digesting = gz.finish()?.into_inner().map_err(|e| e.into_error())?;
     let mut files = vec![WrittenFile { name: "matrix.mtx.gz".into(), bytes: digesting.n, sha256: digesting.h.hex() }];
 
@@ -259,13 +267,13 @@ fn write_columns_in(dir: &Path, m: &CscMatrix, cols: &[usize], barcodes: &[Strin
     Ok(Written { nrow: m.nrow, ncol: cols.len(), nnz, field, files })
 }
 
-/// The Matrix Market lines of output entries `a..b` (`starts`: where each written column's
-/// entries begin).
-fn format_piece(m: &CscMatrix, cols: &[usize], starts: &[usize], a: usize, b: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity((b - a) * 16);
+/// Appends the Matrix Market lines of output entries `a..b` to `out` (`starts`: where each
+/// written column's entries begin).
+fn format_piece(out: &mut Vec<u8>, m: &CscMatrix, cols: &[usize], starts: &[usize], a: usize, b: usize) {
     if a >= b {
-        return out;
+        return;
     }
+    out.reserve((b - a) * 16);
     // the written column holding entry a (the last start at or before a)
     let mut c = starts.partition_point(|&s| s <= a) - 1;
     while c < cols.len() && starts[c] < b {
@@ -275,16 +283,15 @@ fn format_piece(m: &CscMatrix, cols: &[usize], starts: &[usize], a: usize, b: us
         // starts[c] <= lo <= hi, while m.p[j] may be smaller than starts[c] when the columns are
         // written out of input order
         for idx in m.p[j] + (lo - starts[c])..m.p[j] + (hi - starts[c]) {
-            push_uint(&mut out, m.i[idx] as u64 + 1);
+            push_uint(out, m.i[idx] as u64 + 1);
             out.push(b' ');
-            push_uint(&mut out, c as u64 + 1);
+            push_uint(out, c as u64 + 1);
             out.push(b' ');
-            push_value(&mut out, m.x[idx]);
+            push_value(out, m.x[idx]);
             out.push(b'\n');
         }
         c += 1;
     }
-    out
 }
 
 pub(crate) fn push_uint(out: &mut Vec<u8>, mut v: u64) {
@@ -302,7 +309,7 @@ pub(crate) fn push_uint(out: &mut Vec<u8>, mut v: u64) {
 }
 
 /// `%.17g` of a finite value: integers below 1e15 in magnitude directly, anything else (and a
-/// negative zero) through [`fmt17`].
+/// negative zero) through [`crate::text::push17`].
 pub(crate) fn push_value(out: &mut Vec<u8>, v: f64) {
     if v == v.trunc() && v.abs() < 1e15 && !(v == 0.0 && v.is_sign_negative()) {
         if v < 0.0 {
@@ -310,7 +317,7 @@ pub(crate) fn push_value(out: &mut Vec<u8>, v: f64) {
         }
         push_uint(out, v.abs() as u64);
     } else {
-        out.extend_from_slice(fmt17(v).as_bytes());
+        crate::text::push17(out, v);
     }
 }
 

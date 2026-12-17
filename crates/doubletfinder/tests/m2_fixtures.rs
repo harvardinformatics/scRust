@@ -7,7 +7,6 @@
 //! reference run must reproduce the saved workflow output (doublet set, singlet pANN, columns).
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 const OBJECTS: [&str; 5] = [
@@ -33,7 +32,8 @@ struct Npy {
 
 impl Npy {
     fn read(path: &Path) -> Npy {
-        let bytes = fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        // the committed stage arrays are gzipped (M40): read_maybe_gz reads <path>.gz
+        let bytes = scio::tenx::read_maybe_gz(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert_eq!(&bytes[..6], b"\x93NUMPY", "{}: not a .npy file", path.display());
         let hlen = u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
         let header = std::str::from_utf8(&bytes[10..10 + hlen]).unwrap();
@@ -71,7 +71,7 @@ impl Npy {
 
 /// Rows of a TSV file with a header line, as (header, rows).
 fn tsv(path: &Path) -> (Vec<String>, Vec<Vec<String>>) {
-    let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let text = scio::tenx::read_text(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mut lines = text.lines();
     let header = lines.next().unwrap().split('\t').map(str::to_owned).collect();
     let rows = lines.map(|l| l.split('\t').map(str::to_owned).collect()).collect();
@@ -80,7 +80,7 @@ fn tsv(path: &Path) -> (Vec<String>, Vec<Vec<String>>) {
 
 /// The string value of `"key": "value"` in one of the fixtures' JSON files.
 fn json_string(path: &Path, key: &str) -> String {
-    let text = fs::read_to_string(path).unwrap();
+    let text = scio::tenx::read_text(path).unwrap();
     let pat = format!("\"{key}\": \"");
     let start = text.find(&pat).unwrap_or_else(|| panic!("{key} not in {}", path.display())) + pat.len();
     text[start..start + text[start..].find('"').unwrap()].to_string()
@@ -113,7 +113,7 @@ fn reference_reproduces_the_saved_workflow_output() {
             .filter(|r| r[2] == "Doublet")
             .map(|r| r[0].as_str())
             .collect();
-        let saved_doublets_text = fs::read_to_string(dir.join("saved/doublets.txt")).unwrap();
+        let saved_doublets_text = scio::tenx::read_text(dir.join("saved/doublets.txt")).unwrap();
         let saved_doublets: BTreeSet<&str> = saved_doublets_text.lines().collect();
         assert_eq!(doublets, saved_doublets, "{object}: doublet sets differ");
 
@@ -152,7 +152,7 @@ fn stage_index_matches_the_arrays() {
             let (file, ctx) = (&row[0], &row[1]);
             contexts.insert(ctx.split(':').next().unwrap().to_string());
             let path = stages.join(file);
-            if !path.exists() {
+            if !path.exists() && !stages.join(format!("{file}.gz")).exists() {
                 assert!(data_only(file), "{object}: {file} is missing");
                 continue;
             }

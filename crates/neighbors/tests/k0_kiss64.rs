@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 fn k0(name: &str) -> Vec<Vec<String>> {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/clustering/k0").join(name);
-    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let text = scio::tenx::read_text(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     text.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).map(|l| l.split('\t').map(String::from).collect()).collect()
 }
 

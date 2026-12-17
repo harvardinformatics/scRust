@@ -4,9 +4,9 @@ This page compares each Rust port with the workflow's R step it replaces. It rep
 
 It grows with the ports. Each new tool adds its rows, with the same method and columns, and the findings are updated (docs/PLAN.md, A7's cycle, step 6).
 
-**Last updated:** 2026-12-16. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule. On 2026-12-10, scDblFinder alone again, with xgboost's training on `--threads`. M32 added emptyDrops (Step 4), alone and its whole rule. M39 added decontX (Step 5), alone, with its UMAP, and its whole rule.
+**Last updated:** 2026-12-17. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule. On 2026-12-10, scDblFinder alone again, with xgboost's training on `--threads`. M32 added emptyDrops (Step 4), alone and its whole rule. M39 added decontX (Step 5), alone, with its UMAP, and its whole rule. M40 re-measured decontX's and emptyDrops' Rust runs with the writer's worker pool and the streamed raw matrix.
 
-## Findings (2026-11-19; scDblFinder 2026-12-09 and 2026-12-10; emptyDrops 2026-12-12; decontX 2026-12-16)
+## Findings (2026-11-19; scDblFinder 2026-12-09 and 2026-12-10; emptyDrops 2026-12-12; decontX 2026-12-16; M40 2026-12-17)
 
 - **CPU time:** at one thread, Rust uses 2.1–7.1× less CPU time than R:
   - the clustering chain: 2.6–7.1× without `--export`, 2.1–4.6× with it;
@@ -22,7 +22,7 @@ It grows with the ports. Each new tool adds its rows, with the same method and c
   - Without `--export`, reading and writing take 5–18% of Rust's CPU time.
   - With `--export`, they take 13–53%, mostly writing the corrected counts as gzipped text.
   - Reading the counts sets much of Rust's small peak: 35–81% of it is reached by the end of reading.
-- **To fix:** at 32 threads, Rust's parallel `.mtx.gz` writer spends 8–22 s of kernel (system) CPU time on the large objects, against at most 2 s at one thread.
+- **Fixed in M40:** at 32 threads, Rust's parallel `.mtx.gz` writer spent 8–22 s of kernel (system) CPU time on the large objects, against at most 2 s at one thread. M40's worker pool brings it to at most 8 s on the largest runs measured since, against up to 1,765 s ([below](#m40-the-writers-pool-and-streamed-reading)). The clustering chain's and DoubletFinder's rows above are not re-measured.
 - **Clustering on the fly (M15):** `scrust doubletfinder` without labels adds the clustering's CPU time (1.13–1.64× the run given the labels, at one thread) and no memory: its peak stays DoubletFinder's.
 - **The whole DoubletFinder rule in one process (M15):**
   - It takes the same CPU time and peak as the two commands at one thread (0.98–1.04× the CPU time).
@@ -43,7 +43,7 @@ It grows with the ports. Each new tool adds its rows, with the same method and c
   - **decontX alone:** 1.2–4.8× less CPU time than R at one thread, and 2.6–6.3× less memory; 3.5–8.5× sooner at 32 threads. R's decontX always computes its own UMAP; with `--umap`, Rust takes 1.0–2.7× less CPU time.
   - **The whole rule** (decontX, then the decontaminated counts' clustering), in one process: 1.4–3.7× less CPU time at one thread, 3.4–24× less memory, and 4.2–9.5× sooner at 32 threads. R peaks at 2.9–62 GiB, Rust at 0.28–5.2 GiB.
   - **In one process** the whole rule takes the two commands' CPU time (0.96–1.01×) and peak (1.0×).
-  - **To fix:** writing takes 48–71% of `scrust decontx`'s wall time at one thread (95–160 s on the four largest objects), almost all of it the unrounded counts as gzipped `%.17g` text. On amellifera, reading the raw matrix whole for the background sets Rust's peak. Both were follow-ups before M39; these are their first measurements.
+  - **Writing and the raw matrix (M40):** writing took 48–71% of `scrust decontx`'s wall time at one thread (95–160 s on the four largest objects), almost all of it the unrounded counts as gzipped `%.17g` text, and on amellifera reading the raw matrix whole set Rust's peak. M40 streams the raw matrix: decontX's peak falls 1.4–3.6× (5.17 → 2.30 GiB on amellifera). Writing takes 7–14% less time at one thread (five of six objects) and 4–6× less at 32 threads; at one thread it is bound by the encoder, whose bytes must not change ([below](#m40-the-writers-pool-and-streamed-reading)).
 - **The chain with `vars.to.regress` (M15b):** against R's scripts as they ran with the regression, Rust takes 2.7–6.7× less CPU time at one thread (2.1–3.7× with `--export`), 8.8–44× less memory, and finishes 14–20× sooner at 32 threads. The regression costs Rust nothing measurable (0.98–1.01× on the same node) and raises R's peak by up to 12%.
 
 ## Method
@@ -293,7 +293,7 @@ At 32 threads (CPU s / wall s / peak GiB):
 
 - **R's emptyDrops** takes 19.5–213 CPU s (medians), most of it the Monte Carlo; `read10xCounts` 3.2–32.6 s. Rust's whole `scrust emptydrops` (reading, the call and writing) takes 1.6–6.6× less.
 - **R's peak** comes from the clustering, SCTransform or RunPCA (60.7 GiB on sscovelli against 7.6 GiB up to the end of emptyDrops), except on sc109, whose 1,122 cells leave the peak to `logNormCounts` and `as.Seurat` on the raw matrix's object (5.4 GiB). Rust's peak is the larger of its two steps', and the clustering in one process adds up to 0.16 GiB (sscovelli, amellifera), as M31 found.
-- **At 32 threads** `scrust emptydrops` finishes 2.5–4.3× sooner than at one: its Monte Carlo splits its iterations, while reading the raw matrix and writing stay largely serial. The whole rule's CPU time grows 1.5–3.6× at 32 threads, far more than the clustering chain's 3–20% in the first benchmark; this benchmark did not measure where (no per-phase analysis), so it is a thing to look into.
+- **At 32 threads** `scrust emptydrops` finishes 2.5–4.3× sooner than at one: its Monte Carlo splits its iterations, while reading the raw matrix and writing stay largely serial. The whole rule's CPU time grows 1.5–3.6× at 32 threads, far more than the clustering chain's 3–20% in the first benchmark; this benchmark did not measure where (no per-phase analysis), so it was a thing to look into. It was the `.mtx.gz` writer's kernel time at 32 threads; since M40 the whole rule uses 1.00–1.16× its one-thread CPU time ([below](#m40-the-writers-pool-and-streamed-reading)).
 - **In one process** the whole rule takes the two commands' CPU time (0.90–1.03×) and peak (1.0–1.04×): the hand-off saves the second command's start and its reading of `cells/`.
 
 ### decontX (M39)
@@ -343,8 +343,44 @@ At 32 threads (CPU s / wall s / peak GiB):
 - **Where Rust's time goes** (from the times each output is first opened): at one thread, `scrust decontx` spends 48–71% of its wall time writing (7–160 s), almost all of it on `decontaminated_unrounded/`, decontX's unrounded counts as gzipped `%.17g` text, and the rest on `decontaminated/`. On amellifera: reading the filtered matrix about 10 s, the raw matrix for the background about 20 s, the EM about 37 s, then 160 s of writing. At 32 threads the write takes 3–33 s.
 - **Rust's peak** on amellifera (5.2 GiB) is reached while reading the raw matrix whole for the background, not in the EM; the clustering in one process adds nothing (1.0×) except at 32 threads (up to 0.7 GiB, sscovelli).
 - **decontX's UMAP** (`--umap`) adds 9–57 s at one thread on five objects and 400 s on sscovelli (79,409 cells).
-- **At 32 threads** `scrust decontx` finishes 1.4–2.8× sooner than at one thread, and uses 3.1–6.5× its CPU time: the EM and the writer split their work, while reading the raw matrix stays serial. As with emptyDrops, the CPU growth is a thing to look into.
+- **At 32 threads** `scrust decontx` finishes 1.4–2.8× sooner than at one thread, and uses 3.1–6.5× its CPU time: the EM and the writer split their work, while reading the raw matrix stays serial. As with emptyDrops, the CPU growth was a thing to look into: it was the writer's kernel time, fixed in M40, after which `scrust decontx` uses 1.01–1.02× its one-thread CPU time at 32 threads and finishes 2.5–4.2× sooner ([below](#m40-the-writers-pool-and-streamed-reading)).
 - **In one process** the whole rule takes the two commands' CPU time (0.96–1.01×) and peak (1.0×): the hand-off saves the second command's start and its reading of `decontaminated/`.
+
+### M40: the writer's pool and streamed reading
+
+M40 changed how scrust writes `.mtx.gz` files and reads the raw matrix, not what it writes ([docs/validation/m40.md](validation/m40.md)):
+- the parallel writer keeps one pool of workers for the whole file, at most two pieces per thread ahead, its compressor's tables and buffers reused; before, it started its threads afresh for every batch of pieces, each piece allocating anew, which at 32 threads became the kernel's memory handling;
+- `%.17g` is formatted without allocating;
+- `scrust decontx --raw` sums the background while the raw matrix streams by, instead of holding it whole; every reader of a `.mtx.gz` parses it as it decompresses.
+
+`run_rust.sbatch`'s `VARIANTS` re-ran every Rust variant of the decontX and emptyDrops benchmarks with `scrust-2b7ba1a`, same method and node type (three repeats). Every run's files are byte for byte the earlier binary's, and pass the same checks against R (144 decontX and 108 emptyDrops runs). The tables of M32 and M39 above keep the earlier binaries' numbers; the earlier records are in `data/m40/before/`, and `data/m40/compare.tsv` has the medians of every variant before and after ([`m40_compare.py`](../validation/benchmark/m40_compare.py)). CPU time is the median user time plus the median kernel time.
+
+decontX alone (`d`), before → after:
+
+| object | 1 thread: wall s | 1 thread: peak GiB | 32 threads: CPU s | 32 threads: kernel s | 32 threads: context switches | 32 threads: wall s |
+|---|---|---|---|---|---|---|
+| decontx_raw_tenx_SRR18256555 | 11.9 → 10.4 | 0.28 → 0.15 | 41.4 → 10.5 | 26.7 → 0.262 | 730,000 → 1,464 | 6.73 → 4.17 |
+| decontx_raw_tenx_ghirsutum2 | 91.6 → 80.9 | 2.86 → 0.79 | 278 → 81.4 | 176 → 1.09 | 2,886,000 → 5,716 | 44.6 → 31.2 |
+| decontx_raw_emptydrops_10xmousebrain | 134 → 118 | 2.14 → 1.32 | 499 → 118 | 343 → 1.36 | 3,358,000 → 3,181 | 47.8 → 28.1 |
+| decontx_raw_tenx_opatagonica | 35.3 → 36.4 | 0.67 → 0.43 | 233 → 37.1 | 168 → 0.789 | 1,692,000 → 8,829 | 25.4 → 11.4 |
+| decontx_raw_tenx_amellifera | 234 → 215 | 5.17 → 2.30 | 820 → 215 | 472 → 2.37 | 5,945,000 → 5,706 | 103 → 52.6 |
+| decontx_raw_emptydrops_sscovelli | 216 → 190 | 2.92 → 2.02 | 776 → 191 | 517 → 1.93 | 5,682,000 → 5,259 | 83.5 → 48.3 |
+
+The whole rule in one process (`p`) at 32 threads, before → after:
+
+| object | decontX: CPU s | decontX: kernel s | decontX: wall s | emptyDrops: CPU s | emptyDrops: kernel s | emptyDrops: wall s |
+|---|---|---|---|---|---|---|
+| SRR18256555 | 68 → 23.9 | 39.6 → 0.791 | 9.9 → 6.66 | 34.4 → 22.2 | 10.4 → 0.776 | 6.25 → 4.81 |
+| ghirsutum2 | 345 → 125 | 197 → 2.02 | 52.2 → 37.7 | 318 → 119 | 179 → 2.21 | 40.8 → 28.2 |
+| 10xmousebrain | 568 → 194 | 334 → 3.58 | 61.2 → 39.2 | 534 → 133 | 363 → 2.55 | 43.8 → 26 |
+| opatagonica | 352 → 100 | 179 → 2.5 | 42.6 → 21 | – | – | – |
+| amellifera | 1,165 → 345 | 593 → 5 | 145 → 73.1 | 1,866 → 509 | 1,260 → 8.01 | 147 → 94.8 |
+| sscovelli | 1,156 → 553 | 550 → 5.95 | 140 → 100 | 1,313 → 522 | 740 → 5.52 | 114 → 71.6 |
+| sc109 | – | – | – | 151 → 73.7 | 78.3 → 2.81 | 21.3 → 16.9 |
+
+- **At 32 threads** the kernel's share is gone: 0.3–8 s of kernel time in every variant against 10–1,765 s, and 1,500–47,000 context switches against 0.17–20 million. `scrust decontx` now uses 1.01–1.02× its one-thread CPU time and finishes 2.5–4.2× sooner than at one thread (1.4–2.8× before); every other variant uses 1.00–1.26× (up to 13× before). The whole rule in one process finishes 1.4–2.0× sooner than before for decontX and 1.3–1.7× for emptyDrops.
+- **decontX's peak** at one thread falls 1.4–3.6× without the raw matrix held whole; emptyDrops alone 1.4–1.5×, as its raw matrix's text is no longer decompressed whole. The clustering's peak (`c`) is unchanged.
+- **At one thread** wall times fall 0–18% in most variants. Writing still takes most of `scrust decontx`'s time (148 of 215 s on amellifera): the same bytes need the same LZ77 search, so the encoder's speed bounds it. A faster compressor would change every `.gz` output and its recorded hash. On opatagonica `c1`, `u1` and `p1` took 1.03–1.25× longer, on another node; the earlier repeats spread as widely (45–58 s for `c1`).
 
 ### Workflow steps not yet ported
 
@@ -368,5 +404,5 @@ Not measured yet: CellBender (GPU), the marker steps (FindMarkers) and the post-
   5. Record the scrust commit and the R env.
 - **Chained tools:** a tool that hands its result to the next in memory gets a row next to the same tools run as separate commands, with one binary for both, as M15's DoubletFinder rows do. That row measures what the in-process hand-off saves.
 - **The harness** is `validation/benchmark/` (since M15): submit its jobs from the repository's top directory, with the binary as `SCRUST_BIN`; `VARIANTS` re-measures some of a repeat's variants with a later binary, for the variants whose code it changes.
-- **Re-measure** the parallel writer once its kernel time is addressed.
+- **The parallel writer** was re-measured for decontX and emptyDrops in M40; the clustering chain's, DoubletFinder's and scDblFinder's rows still show the earlier writer.
 - **Re-run everything** only if the method changes, such as another node type or R env, and say so here.

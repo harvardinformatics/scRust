@@ -4,7 +4,7 @@
 //! and sctransform's `min_variance = (median(umi@x)/5)^2` counts every stored entry, so dropping
 //! them would change results. Within each column, rows are increasing, as in a valid `dgCMatrix`.
 
-use crate::tenx::{find, read_maybe_gz};
+use crate::tenx::find;
 use std::io;
 use std::path::Path;
 
@@ -188,67 +188,197 @@ fn parse_value(tok: &[u8]) -> Option<f64> {
     std::str::from_utf8(tok).ok()?.parse::<f64>().ok()
 }
 
+/// The size line of a Matrix Market file, and whether its entries came in column-major order
+/// with increasing rows within each column (then [`read_mtx`] keeps them in file order).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MtxShape {
+    pub nrow: usize,
+    pub ncol: usize,
+    pub nnz: usize,
+}
+
+/// Reads the entries of `matrix.mtx(.gz)` in a 10x directory as a stream, without holding its
+/// text: `shape` gets the size line, then `entry(row, col, value)` each entry in file order
+/// (0-based), with the checks of [`read_mtx`]. Returns the shape and whether the entries were
+/// in column-major order with increasing rows. A gzipped file is decoded piece by piece
+/// ([`crate::gz::gunzip_stream`]); only its compressed bytes are held whole.
+pub fn read_mtx_stream(dir: &Path, shape: &mut dyn FnMut(&MtxShape) -> io::Result<()>, entry: &mut dyn FnMut(u32, u32, f64)) -> io::Result<(MtxShape, bool)> {
+    let path = find(dir, "matrix.mtx")?;
+    let name = path.display().to_string();
+    let bytes = std::fs::read(&path).map_err(|e| io::Error::new(e.kind(), format!("{name}: {e}")))?;
+    let mut p = MtxParser { name: &name, state: State::Banner, carry: Vec::new(), shape: None, read: 0, sorted: true, prev: (0, 0), on_shape: shape, on_entry: entry, error: None };
+    if crate::gz::is_gzip(&bytes) {
+        crate::gz::gunzip_stream(&bytes, &mut |text| p.feed(text)).map_err(|e| invalid(format!("{name}: {e}")))?;
+    } else {
+        p.feed(&bytes);
+    }
+    drop(bytes);
+    p.finish()
+}
+
+enum State {
+    Banner,
+    Size,
+    Entries,
+}
+
+/// Matrix Market text, line by line as it arrives (a line may span pieces).
+struct MtxParser<'a> {
+    name: &'a str,
+    state: State,
+    carry: Vec<u8>,
+    shape: Option<MtxShape>,
+    read: usize,
+    sorted: bool,
+    prev: (usize, usize),
+    on_shape: &'a mut dyn FnMut(&MtxShape) -> io::Result<()>,
+    on_entry: &'a mut dyn FnMut(u32, u32, f64),
+    error: Option<io::Error>,
+}
+
+impl MtxParser<'_> {
+    /// Takes the next piece of text; false once an error stops the reading.
+    fn feed(&mut self, text: &[u8]) -> bool {
+        let mut rest = text;
+        if !self.carry.is_empty() {
+            match rest.iter().position(|&b| b == b'\n') {
+                None => {
+                    self.carry.extend_from_slice(rest);
+                    return true;
+                }
+                Some(k) => {
+                    let mut line = std::mem::take(&mut self.carry);
+                    line.extend_from_slice(&rest[..k]);
+                    rest = &rest[k + 1..];
+                    if !self.line(&line) {
+                        return false;
+                    }
+                }
+            }
+        }
+        while let Some(k) = rest.iter().position(|&b| b == b'\n') {
+            if !self.line(&rest[..k]) {
+                return false;
+            }
+            rest = &rest[k + 1..];
+        }
+        self.carry.extend_from_slice(rest);
+        true
+    }
+
+    fn fail(&mut self, m: String) -> bool {
+        self.error = Some(invalid(format!("{}: {m}", self.name)));
+        false
+    }
+
+    fn line(&mut self, line: &[u8]) -> bool {
+        match self.state {
+            State::Banner => {
+                let banner = String::from_utf8_lossy(line);
+                let words: Vec<String> = banner.split_whitespace().map(|w| w.to_ascii_lowercase()).collect();
+                if words.len() < 5 || words[0] != "%%matrixmarket" || words[1] != "matrix" || words[2] != "coordinate"
+                    || !(words[3] == "integer" || words[3] == "real") || words[4] != "general"
+                {
+                    return self.fail(format!("unsupported header {banner:?}"));
+                }
+                self.state = State::Size;
+                true
+            }
+            State::Size => {
+                if line.first() == Some(&b'%') {
+                    return true;
+                }
+                let dims: Vec<usize> = line.split(|c| c.is_ascii_whitespace()).filter(|t| !t.is_empty()).filter_map(parse_usize).collect();
+                if dims.len() != 3 {
+                    return self.fail("bad size line".into());
+                }
+                let shape = MtxShape { nrow: dims[0], ncol: dims[1], nnz: dims[2] };
+                if shape.nrow > u32::MAX as usize {
+                    return self.fail("too many rows".into());
+                }
+                if let Err(e) = (self.on_shape)(&shape) {
+                    self.error = Some(e);
+                    return false;
+                }
+                self.shape = Some(shape);
+                self.state = State::Entries;
+                true
+            }
+            State::Entries => {
+                let shape = self.shape.unwrap();
+                let mut toks = line.split(|c| c.is_ascii_whitespace()).filter(|t| !t.is_empty());
+                let Some(t0) = toks.next() else { return true };
+                let (Some(t1), Some(t2)) = (toks.next(), toks.next()) else {
+                    return self.fail("short entry line".into());
+                };
+                let Some(r) = parse_usize(t0) else { return self.fail("bad row index".into()) };
+                let Some(c) = parse_usize(t1) else { return self.fail("bad column index".into()) };
+                let Some(v) = parse_value(t2) else { return self.fail("bad value".into()) };
+                if r == 0 || r > shape.nrow || c == 0 || c > shape.ncol {
+                    return self.fail(format!("entry ({r}, {c}) out of range"));
+                }
+                if self.read > 0 && (c < self.prev.1 || (c == self.prev.1 && r <= self.prev.0)) {
+                    self.sorted = false;
+                }
+                self.prev = (r, c);
+                self.read += 1;
+                (self.on_entry)((r - 1) as u32, (c - 1) as u32, v);
+                true
+            }
+        }
+    }
+
+    fn finish(mut self) -> io::Result<(MtxShape, bool)> {
+        if let Some(e) = self.error.take() {
+            return Err(e);
+        }
+        // the last line, if the text does not end with a newline
+        let last = std::mem::take(&mut self.carry);
+        if !self.line(&last) {
+            return Err(self.error.take().unwrap());
+        }
+        match (&self.state, self.shape) {
+            (State::Banner, _) => Err(invalid(format!("{}: unsupported header \"\"", self.name))),
+            (State::Size, _) | (_, None) => Err(invalid(format!("{}: no size line", self.name))),
+            (State::Entries, Some(shape)) => {
+                if self.read != shape.nnz {
+                    return Err(invalid(format!("{}: expected {} entries, read {}", self.name, shape.nnz, self.read)));
+                }
+                Ok((shape, self.sorted))
+            }
+        }
+    }
+}
+
 /// Reads `matrix.mtx(.gz)` from a 10x directory: a `coordinate` `integer` or `real` `general`
 /// Matrix Market file. Entries are kept as stored, explicit zeros included; they are sorted into
 /// column-major order with increasing rows if the file has them in another order. Duplicate
-/// entries are an error.
+/// entries are an error. The text is read as a stream ([`read_mtx_stream`]).
 pub fn read_mtx(dir: &Path) -> io::Result<CscMatrix> {
-    let path = find(dir, "matrix.mtx")?;
-    let bytes = read_maybe_gz(&path)?;
-    let name = path.display().to_string();
-    let mut lines = bytes.split(|&b| b == b'\n');
-    let banner = lines.next().unwrap_or(b"");
-    let banner = String::from_utf8_lossy(banner);
-    let words: Vec<String> = banner.split_whitespace().map(|w| w.to_ascii_lowercase()).collect();
-    if words.len() < 5 || words[0] != "%%matrixmarket" || words[1] != "matrix" || words[2] != "coordinate"
-        || !(words[3] == "integer" || words[3] == "real") || words[4] != "general"
-    {
-        return Err(invalid(format!("{name}: unsupported header {banner:?}")));
-    }
-    let size = loop {
-        match lines.next() {
-            None => return Err(invalid(format!("{name}: no size line"))),
-            Some(l) if l.first() == Some(&b'%') => continue,
-            Some(l) => break l,
-        }
-    };
-    let dims: Vec<usize> = size.split(|c| c.is_ascii_whitespace()).filter(|t| !t.is_empty()).filter_map(parse_usize).collect();
-    if dims.len() != 3 {
-        return Err(invalid(format!("{name}: bad size line")));
-    }
-    let (nrow, ncol, nnz) = (dims[0], dims[1], dims[2]);
-    if nrow > u32::MAX as usize {
-        return Err(invalid(format!("{name}: too many rows")));
-    }
-    let mut rows: Vec<u32> = Vec::with_capacity(nnz);
-    let mut cols: Vec<u32> = Vec::with_capacity(nnz);
-    let mut vals: Vec<f64> = Vec::with_capacity(nnz);
-    let mut sorted = true;
-    let (mut prev_r, mut prev_c) = (0usize, 0usize);
-    for line in lines {
-        let mut toks = line.split(|c| c.is_ascii_whitespace()).filter(|t| !t.is_empty());
-        let Some(t0) = toks.next() else { continue };
-        let (Some(t1), Some(t2)) = (toks.next(), toks.next()) else {
-            return Err(invalid(format!("{name}: short entry line")));
+    let name = find(dir, "matrix.mtx")?.display().to_string();
+    let mut rows: Vec<u32> = Vec::new();
+    let mut cols: Vec<u32> = Vec::new();
+    let mut vals: Vec<f64> = Vec::new();
+    let (shape, sorted) = {
+        let nnz = std::cell::Cell::new(0usize);
+        let mut on_shape = |s: &MtxShape| {
+            nnz.set(s.nnz);
+            Ok(())
         };
-        let r = parse_usize(t0).ok_or_else(|| invalid(format!("{name}: bad row index")))?;
-        let c = parse_usize(t1).ok_or_else(|| invalid(format!("{name}: bad column index")))?;
-        let v = parse_value(t2).ok_or_else(|| invalid(format!("{name}: bad value")))?;
-        if r == 0 || r > nrow || c == 0 || c > ncol {
-            return Err(invalid(format!("{name}: entry ({r}, {c}) out of range")));
-        }
-        if !rows.is_empty() && (c < prev_c || (c == prev_c && r <= prev_r)) {
-            sorted = false;
-        }
-        prev_r = r;
-        prev_c = c;
-        rows.push((r - 1) as u32);
-        cols.push((c - 1) as u32);
-        vals.push(v);
-    }
-    if rows.len() != nnz {
-        return Err(invalid(format!("{name}: expected {nnz} entries, read {}", rows.len())));
-    }
+        let mut on_entry = |r: u32, c: u32, v: f64| {
+            if rows.capacity() == 0 {
+                // the size line's count, which the entries are checked against at the end
+                rows.reserve_exact(nnz.get());
+                cols.reserve_exact(nnz.get());
+                vals.reserve_exact(nnz.get());
+            }
+            rows.push(r);
+            cols.push(c);
+            vals.push(v);
+        };
+        read_mtx_stream(dir, &mut on_shape, &mut on_entry)?
+    };
+    let MtxShape { nrow, ncol, nnz } = shape;
     if !sorted {
         let mut idx: Vec<usize> = (0..nnz).collect();
         idx.sort_by_key(|&k| (cols[k], rows[k]));
@@ -304,4 +434,34 @@ mod tests {
         // soupx_tenx_test stores 2,686 explicit zeros (docs/validation/doubletfinder_m2.md)
         assert_eq!(a.x.iter().filter(|&&v| v == 0.0).count(), 2686);
     }
+
+    /// The parser reads the same entries whichever way the text is cut into pieces, with the
+    /// file's checks: lines spanning pieces, comment lines, a last line without a newline.
+    #[test]
+    fn parses_text_cut_anywhere() {
+        let text = b"%%MatrixMarket matrix coordinate real general\n%comment\n%another\n3 2 4\n1 1 1.5\n3 1 0\n2 2 7\n3 2 -2.25e-3";
+        let parse = |cuts: &[usize]| -> io::Result<(Vec<(u32, u32, f64)>, MtxShape, bool)> {
+            let mut entries = Vec::new();
+            let (mut on_shape, mut on_entry) = (|_: &MtxShape| Ok(()), |r: u32, c: u32, v: f64| entries.push((r, c, v)));
+            let mut p = MtxParser { name: "t", state: State::Banner, carry: Vec::new(), shape: None, read: 0, sorted: true, prev: (0, 0), on_shape: &mut on_shape, on_entry: &mut on_entry, error: None };
+            let mut at = 0;
+            for &c in cuts.iter().chain([text.len()].iter()) {
+                p.feed(&text[at..c]);
+                at = c;
+            }
+            let (shape, sorted) = p.finish()?;
+            Ok((entries, shape, sorted))
+        };
+        let whole = parse(&[]).unwrap();
+        assert_eq!(whole.0, vec![(0, 0, 1.5), (2, 0, 0.0), (1, 1, 7.0), (2, 1, -2.25e-3)]);
+        assert_eq!((whole.1, whole.2), (MtxShape { nrow: 3, ncol: 2, nnz: 4 }, true));
+        for step in 1..12 {
+            let cuts: Vec<usize> = (step..text.len()).step_by(step).collect();
+            assert_eq!(parse(&cuts).unwrap(), whole, "pieces of {step}");
+        }
+        for k in 0..text.len() {
+            assert_eq!(parse(&[k]).unwrap(), whole, "cut at {k}");
+        }
+    }
+
 }

@@ -181,7 +181,7 @@ fn the_export_reproduces_r_s_corrected_counts() {
         rcompat::blas::require_fixture_kernel(&reference(object), "scrust cluster --export (K10)");
         let out = tmp(object);
         export(object, &out, "2", &[]);
-        let summary = Json::parse(&std::fs::read_to_string(out.join("summary.json")).unwrap()).unwrap();
+        let summary = Json::parse(&scio::tenx::read_text(out.join("summary.json")).unwrap()).unwrap();
         let corrected = summary.get("result").and_then(|r| r.get("sctransform")).and_then(|s| s.get("corrected")).cloned().expect("result.sctransform.corrected");
         check_k10(object, &out.join("sct"), &corrected);
         // nCount_SCT and nFeature_SCT against R's metadata.tsv, after nFeature_RNA
@@ -201,7 +201,7 @@ fn the_export_reproduces_r_s_corrected_counts() {
         assert_eq!(m.entry("counts/matrix.mtx.gz").unwrap().scale, "raw_counts");
         let input = &m.provenance.inputs[0];
         assert_eq!(input.files.iter().map(|f| f.sha256.clone()).collect::<Vec<_>>(), ["matrix.mtx.gz", "barcodes.tsv.gz", "features.tsv.gz"].iter().map(|f| m.entry(&format!("counts/{f}")).unwrap().sha256.clone().unwrap()).collect::<Vec<_>>());
-        assert!(std::fs::read_to_string(out.join("README.txt")).unwrap().contains("THE ONLY RAW COUNTS ARE IN counts/"));
+        assert!(scio::tenx::read_text(out.join("README.txt")).unwrap().contains("THE ONLY RAW COUNTS ARE IN counts/"));
         check_naming(&out);
         let v = scrust(&["validate", "manifest", "--dir", &out.display().to_string()]);
         assert!(v.status.success(), "{}", String::from_utf8_lossy(&v.stderr));
@@ -234,7 +234,7 @@ fn the_export_does_not_depend_on_the_thread_count() {
     assert_eq!(ma.entries, mb.entries);
     assert_eq!(ma.provenance.command, mb.provenance.command);
     assert_ne!(ma.provenance.command_line, mb.provenance.command_line);
-    let result = |d: &Path| scio::json::to_file_text(Json::parse(&std::fs::read_to_string(d.join("summary.json")).unwrap()).unwrap().get("result").unwrap());
+    let result = |d: &Path| scio::json::to_file_text(Json::parse(&scio::tenx::read_text(d.join("summary.json")).unwrap()).unwrap().get("result").unwrap());
     assert_eq!(result(&a), result(&b));
     // the stage dumps hold K10 in R's layout
     let st = scio::stages::StageDir::open(&c.join("stages")).unwrap();
@@ -267,7 +267,7 @@ fn sctransform_writes_the_sct_part() {
     let out = tmp("sctransform_corrected");
     let r = scrust(&["sctransform", "--counts", &c, "--seed", "12345", "--corrected-counts", "--out", &out.display().to_string(), "--threads", "2"]);
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-    let summary = Json::parse(&std::fs::read_to_string(out.join("summary.json")).unwrap()).unwrap();
+    let summary = Json::parse(&scio::tenx::read_text(out.join("summary.json")).unwrap()).unwrap();
     check_k10(object, &out, summary.get("result").unwrap().get("corrected").unwrap());
     let m = Manifest::read(&out).unwrap();
     assert!(m.check(&out, true).unwrap().is_empty(), "{:?}", m.check(&out, true).unwrap());

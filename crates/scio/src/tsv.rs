@@ -13,9 +13,11 @@ pub struct Table {
 }
 
 impl Table {
+    /// Reads a table, gzipped or not; when `path` does not exist, `path.gz`
+    /// ([`crate::tenx::read_maybe_gz`]).
     pub fn read(path: &Path) -> io::Result<Table> {
-        let text = fs::read_to_string(path)
-            .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
+        let text = String::from_utf8(crate::tenx::read_maybe_gz(path)?)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, format!("{}: not UTF-8", path.display())))?;
         Table::parse(&text).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, format!("{}: empty table", path.display())))
     }
 

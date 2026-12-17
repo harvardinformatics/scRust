@@ -6,12 +6,11 @@
 
 use pca::{irlba, IrlbaParams, Products};
 use rcompat::RRng;
-use std::fs;
 use std::path::PathBuf;
 
 fn fixture(name: &str) -> Vec<Vec<String>> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/pca").join(name);
-    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let text = scio::tenx::read_text(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     text.lines().filter(|l| !l.starts_with('#')).map(|l| l.split('\t').map(str::to_owned).collect()).collect()
 }
 

@@ -49,7 +49,7 @@ fn counts(run: &str) -> String {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("m36_inputs").join(run);
     if !dir.join("matrix.mtx.gz").exists() {
         let input = scio::Counts::read(&fixtures().join("emptydrops/test/input")).unwrap();
-        let cells = std::fs::read_to_string(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
+        let cells = scio::tenx::read_text(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
         let want: std::collections::HashSet<&str> = cells.lines().collect();
         let keep: Vec<bool> = input.barcodes.iter().map(|b| want.contains(b.as_str())).collect();
         let tmp = dir.with_extension(format!("tmp{}", std::process::id()));
@@ -103,7 +103,7 @@ fn settled(j: &Json, path: &str) -> Json {
 }
 
 fn read_json(p: &Path) -> Json {
-    Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    Json::parse(&scio::tenx::read_text(p).unwrap()).unwrap()
 }
 
 /// The same files under `a` and `b`, byte for byte, but `summary.json` files, compared as JSON without the
@@ -128,7 +128,7 @@ fn assert_same_tree(a: &Path, b: &Path, skip_a: &[&str], skip_summary: &[&str]) 
 
 /// A labels table (header, then barcode and label) as barcode -> label, in order.
 fn label_rows(path: &Path) -> Vec<(String, String)> {
-    std::fs::read_to_string(path).unwrap().lines().skip(1).map(|l| {
+    scio::tenx::read_text(path).unwrap().lines().skip(1).map(|l| {
         let mut f = l.split('\t');
         (f.next().unwrap().to_string(), f.next().unwrap().to_string())
     }).collect()
@@ -196,7 +196,7 @@ fn cluster_in_process_is_the_two_command_route() {
         assert_eq!(without(&top), without(&read_json(&two.join("run/summary.json"))), "the result beyond result.cluster");
         let m = scio::manifest::Manifest::read(&one.join("run")).unwrap();
         assert_eq!(m.entry("decontaminated_clusters/summary.json").map(|e| e.role.as_str()), Some(scio::manifest::NESTED_OUTPUT));
-        let meta = std::fs::read_to_string(one.join("run/decontaminated_clusters/metadata.tsv")).unwrap();
+        let meta = scio::tenx::read_text(one.join("run/decontaminated_clusters/metadata.tsv")).unwrap();
         let header: Vec<&str> = meta.lines().next().unwrap().split('\t').collect();
         assert_eq!(&header[..4], ["barcode", "nCount_RNA", "nFeature_RNA", "percent.mt"]);
     }
@@ -213,7 +213,7 @@ fn cluster_is_the_saved_objects() {
         let saved = fixtures().join(format!("doubletfinder/decontx_raw_{run}/input"));
         let ours = d.join("run/decontaminated_clusters");
         assert_eq!(label_rows(&ours.join("seurat_clusters.tsv")), label_rows(&saved.join("seurat_clusters.tsv")), "{run}: the clusters are not the saved object's");
-        assert_eq!(std::fs::read_to_string(ours.join("seurat_clusters_levels.txt")).unwrap(), std::fs::read_to_string(saved.join("seurat_clusters_levels.txt")).unwrap(), "{run}: the levels");
+        assert_eq!(scio::tenx::read_text(ours.join("seurat_clusters_levels.txt")).unwrap(), scio::tenx::read_text(saved.join("seurat_clusters_levels.txt")).unwrap(), "{run}: the levels");
     }
 }
 
