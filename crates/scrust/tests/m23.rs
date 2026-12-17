@@ -46,7 +46,7 @@ fn scdblfinder(input: &Path, out: &Path, extra: &[&str]) {
 }
 
 fn summary_line(path: &Path, key: &str) -> Option<String> {
-    let s = std::fs::read_to_string(path).unwrap();
+    let s = scio::tenx::read_text(path).unwrap();
     s.lines().find(|l| l.trim_start().starts_with(&format!("\"{key}\""))).map(|l| l.trim().trim_end_matches(',').split_once(':').unwrap().1.trim().to_string())
 }
 
@@ -70,7 +70,7 @@ fn scdblfinder_reproduces_r_on_tier_t() {
         let saved = fixtures().join("scdblfinder").join(obj).join("saved");
         let cells = scio::Table::read(&out.join("cells.tsv")).unwrap();
         let called: Vec<&str> = cells.rows.iter().filter(|r| r[1] == "doublet").map(|r| r[0].as_str()).collect();
-        let doublets = std::fs::read_to_string(saved.join("doublets.txt")).unwrap();
+        let doublets = scio::tenx::read_text(saved.join("doublets.txt")).unwrap();
         let mut want: Vec<&str> = doublets.lines().filter(|l| !l.is_empty()).collect();
         let mut got = called.clone();
         want.sort_unstable();

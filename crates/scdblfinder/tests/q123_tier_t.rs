@@ -63,7 +63,7 @@ fn sha_i32(x: impl Iterator<Item = i32>) -> String {
 }
 
 fn rng_at(stages: &Path, label: &str) -> Vec<i32> {
-    let labels = std::fs::read_to_string(stages.join("rng.tsv")).unwrap();
+    let labels = scio::tenx::read_text(stages.join("rng.tsv")).unwrap();
     let row = labels
         .lines()
         .skip(1)
@@ -77,7 +77,7 @@ fn rng_at(stages: &Path, label: &str) -> Vec<i32> {
 }
 
 fn scalars(stages: &Path) -> Json {
-    let t = std::fs::read_to_string(stages.join("stages.json")).unwrap();
+    let t = scio::tenx::read_text(stages.join("stages.json")).unwrap();
     Json::parse(&t).unwrap().get("scalars").unwrap().clone()
 }
 
@@ -130,7 +130,7 @@ fn check_q5(stages: &Path, pca: &[f64], n: usize, ks: &[usize], is_doublet: &[bo
         }
     }
     same(&k.distance, &dcol, &format!("{what}: knn distance"));
-    let t = std::fs::read_to_string(stages.join("q5_table.tsv")).unwrap();
+    let t = scio::tenx::read_text(stages.join("q5_table.tsv")).unwrap();
     let mut lines = t.lines();
     let head: Vec<&str> = lines.next().unwrap().split('\t').collect();
     let rows: Vec<Vec<&str>> = lines.map(|l| l.split('\t').collect()).collect();
@@ -229,7 +229,7 @@ fn check_run(stages: &Path, counts: &CscMatrix) -> usize {
     same(&c.score, &f64s(&npy(stages, "q3_cxds_score")), &format!("{what}: cxds score"));
     // the sizes, against the training features R built from them (q6_preds: lsizes, nfeatures, nAbove2)
     let sz = cxds::sizes(&e);
-    let cols = std::fs::read_to_string(stages.join("q6_preds_columns.txt")).unwrap();
+    let cols = scio::tenx::read_text(stages.join("q6_preds_columns.txt")).unwrap();
     let cols: Vec<&str> = cols.lines().collect();
     let preds = npy(stages, "q6_preds");
     for (name, v) in [("lsizes", &sz.lsizes), ("nfeatures", &sz.nfeatures), ("nAbove2", &sz.n_above2)] {
@@ -245,7 +245,7 @@ fn check_run(stages: &Path, counts: &CscMatrix) -> usize {
     check_q5(stages, &col_major(&pr_r), n_all, &ks, &is_doublet, 1, &format!("{what} (R's PCs)"));
 
     // Q4, chained from Q2's RNG state (bpstart draws nothing), under the run's own kernel only
-    let summary = Json::parse(&std::fs::read_to_string(stages.join("../summary.json")).unwrap()).unwrap();
+    let summary = Json::parse(&scio::tenx::read_text(stages.join("../summary.json")).unwrap()).unwrap();
     let run_core = summary.get("run").and_then(|r| r.get("fingerprint")).and_then(|f| f.get("openblas_corename"))
         .and_then(|c| c.as_str()).unwrap().to_string();
     if run_core != rcompat::blas::corename() {

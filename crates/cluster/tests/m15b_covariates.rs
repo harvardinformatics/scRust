@@ -40,7 +40,7 @@ fn bits(v: &[f64]) -> Vec<u64> {
 
 #[test]
 fn make_unique_as_r() {
-    let text = std::fs::read_to_string(dir().join("make_unique.tsv")).unwrap();
+    let text = scio::tenx::read_text(dir().join("make_unique.tsv")).unwrap();
     let mut n = 0;
     for l in text.lines().filter(|l| !l.starts_with('#')) {
         let f: Vec<&str> = l.split('\t').collect();
@@ -52,12 +52,12 @@ fn make_unique_as_r() {
 
 #[test]
 fn percent_mt_as_seurat_computes_it() {
-    let expected = std::fs::read_to_string(dir().join("expected.tsv")).unwrap();
+    let expected = scio::tenx::read_text(dir().join("expected.tsv")).unwrap();
     let rows: Vec<Vec<&str>> = expected.lines().filter(|l| !l.starts_with('#')).map(|l| l.split('\t').collect()).collect();
     assert_eq!(rows.len(), 6);
-    let want_names: Vec<String> = std::fs::read_to_string(dir().join("seurat_names.txt")).unwrap().lines().map(str::to_owned).collect();
+    let want_names: Vec<String> = scio::tenx::read_text(dir().join("seurat_names.txt")).unwrap().lines().map(str::to_owned).collect();
     let ids_file = dir().join("mt_genes.txt");
-    let ids_text = std::fs::read_to_string(&ids_file).unwrap();
+    let ids_text = scio::tenx::read_text(&ids_file).unwrap();
     for kind in ["integer", "real"] {
         let c = scio::Counts::read(&dir().join(kind)).unwrap();
         assert_eq!(c.seurat_names(), want_names, "{kind}: Seurat's row names");

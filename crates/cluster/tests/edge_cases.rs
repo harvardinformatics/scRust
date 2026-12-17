@@ -22,7 +22,7 @@ fn fixture() -> PathBuf {
 }
 
 fn tsv(p: &Path) -> Vec<BTreeMap<String, String>> {
-    let text = std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let text = scio::tenx::read_text(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let mut lines = text.lines();
     let header: Vec<String> = lines.next().unwrap().split('\t').map(String::from).collect();
     lines.map(|l| header.iter().cloned().zip(l.split('\t').map(String::from)).collect()).collect()

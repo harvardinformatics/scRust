@@ -40,7 +40,7 @@ fn ints(a: &Npy) -> Vec<usize> {
 }
 
 fn rng_at(stages: &Path, label: &str) -> Vec<i32> {
-    let labels = std::fs::read_to_string(stages.join("rng.tsv")).unwrap();
+    let labels = scio::tenx::read_text(stages.join("rng.tsv")).unwrap();
     let row = labels.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).find(|f| f[1] == label).unwrap_or_else(|| panic!("rng.tsv: no {label}"))[0].parse::<usize>().unwrap();
     let a = npy(stages, "rng");
     (0..a.ncol()).map(|j| a.get_i32(row, j)).collect()
@@ -56,11 +56,11 @@ fn same(a: &[f64], b: &[f64], what: &str) {
 fn check_run(run: &Path, jobs: usize) {
     let stages = run.join("stages");
     let what = format!("{} ({jobs} jobs)", run.display());
-    let sc: Json = Json::parse(&std::fs::read_to_string(stages.join("stages.json")).unwrap()).unwrap().get("scalars").unwrap().clone();
+    let sc: Json = Json::parse(&scio::tenx::read_text(stages.join("stages.json")).unwrap()).unwrap().get("scalars").unwrap().clone();
     let pa = npy(&stages, "q6_preds");
     let (n, m) = (pa.nrow(), pa.ncol());
     let preds = pa.f64s();
-    let names: Vec<String> = std::fs::read_to_string(stages.join("q6_preds_columns.txt")).unwrap().lines().map(str::to_string).collect();
+    let names: Vec<String> = scio::tenx::read_text(stages.join("q6_preds_columns.txt")).unwrap().lines().map(str::to_string).collect();
     assert_eq!(names.len(), m);
     let col = |name: &str| -> Vec<f64> {
         let j = names.iter().position(|c| c == name).unwrap_or_else(|| panic!("{what}: no column {name}"));
@@ -103,7 +103,7 @@ fn check_run(run: &Path, jobs: usize) {
     assert_eq!(fmt17(s.threshold), th_r, "{what}: threshold");
     assert_eq!(rng.random_seed(), rng_at(&stages, "xgbtrain3.exit"), "{what}: .Random.seed after the rounds");
     // the table R returned: include.in.training, score, class
-    let t = std::fs::read_to_string(stages.join("q8_table.tsv")).unwrap();
+    let t = scio::tenx::read_text(stages.join("q8_table.tsv")).unwrap();
     let mut lines = t.lines();
     let head: Vec<&str> = lines.next().unwrap().split('\t').collect();
     let j = |c: &str| head.iter().position(|h| *h == c).unwrap_or_else(|| panic!("{what}: q8_table has no {c}"));

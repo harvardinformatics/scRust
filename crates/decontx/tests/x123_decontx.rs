@@ -88,7 +88,7 @@ fn assert_bits(got: &[f64], want: &[f64], what: &str) {
 }
 
 fn json(p: &Path) -> Json {
-    Json::parse(&fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))).unwrap()
+    Json::parse(&scio::tenx::read_text(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))).unwrap()
 }
 
 fn text(p: &Path) -> String {
@@ -123,7 +123,7 @@ fn inputs(run: &Path, own: bool, filtered: &Counts) -> (Counts, Vec<String>) {
         let z = i32s(&npy(&run.join("stages/x1_labels.npy")));
         return (filtered.clone(), z.iter().map(|v| v.to_string()).collect());
     }
-    let t = fs::read_to_string(run.parent().unwrap().parent().unwrap().join("export/base/labels.tsv")).unwrap();
+    let t = scio::tenx::read_text(run.parent().unwrap().parent().unwrap().join("export/base/labels.tsv")).unwrap();
     let base: HashMap<&str, &str> = t.lines().skip(1).map(|l| l.split_once('\t').unwrap()).collect();
     let keep: Vec<bool> = filtered.barcodes.iter().map(|b| base.contains_key(b.as_str())).collect();
     let cells = filtered.clone().keep_cells(&keep);
@@ -185,7 +185,7 @@ fn check_run(run: &Path) -> (usize, usize) {
     assert_bits(&phi0.x, &matrix(&st.join("x1_phi0.npy")).0, &format!("{name}: phi0"));
     assert_bits(&eta0.x, &matrix(&st.join("x1_eta0.npy")).0, &format!("{name}: eta0"));
     let eta = if nobg { eta0.clone() } else { Profile::repeated(&profile, k) };
-    let ll_text = fs::read_to_string(st.join("x2_loglik.tsv")).unwrap();
+    let ll_text = scio::tenx::read_text(st.join("x2_loglik.tsv")).unwrap();
     let ll_r: Vec<f64> = ll_text.lines().skip(1).map(|l| l.split('\t').nth(1).unwrap().parse().unwrap()).collect();
     assert_bits(&[em::loglik(&cells.matrix, &theta0, &eta, &phi0, &z)], &ll_r[..1], &format!("{name}: llRound"));
 
@@ -235,10 +235,10 @@ fn check_run(run: &Path) -> (usize, usize) {
         assert_bits(&rec.delta[it], &delta_r[2 * it..2 * it + 2], &format!("{what}: delta"));
     }
     assert_bits(&rec.divergence, &f64s(&npy(&st.join("x2_divergence.npy"))), &format!("{name}: divergence"));
-    let sha_r: Vec<String> = fs::read_to_string(st.join("x2_phi_sha256.txt")).unwrap().lines().map(str::to_string).collect();
+    let sha_r: Vec<String> = scio::tenx::read_text(st.join("x2_phi_sha256.txt")).unwrap().lines().map(str::to_string).collect();
     assert_eq!(rec.phi_sha, sha_r, "{name}: phi's SHA-256 per iteration");
     if nobg {
-        let sha_r: Vec<String> = fs::read_to_string(st.join("x2_eta_sha256.txt")).unwrap().lines().map(str::to_string).collect();
+        let sha_r: Vec<String> = scio::tenx::read_text(st.join("x2_eta_sha256.txt")).unwrap().lines().map(str::to_string).collect();
         assert_eq!(rec.eta_sha, sha_r, "{name}: eta's SHA-256 per iteration");
         assert_bits(&d.eta.x, &matrix(&st.join(format!("x2_eta_{iters}.npy"))).0, &format!("{name}: the last eta"));
         assert!(d.background.is_none(), "{name}: a background without --raw");

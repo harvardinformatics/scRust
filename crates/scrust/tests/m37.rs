@@ -31,7 +31,7 @@ fn counts(run: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("m37_inputs").join(run);
     if !dir.join("matrix.mtx.gz").exists() {
         let input = scio::Counts::read(&fixtures().join("emptydrops/test/input")).unwrap();
-        let cells = std::fs::read_to_string(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
+        let cells = scio::tenx::read_text(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
         let want: std::collections::HashSet<&str> = cells.lines().collect();
         let keep: Vec<bool> = input.barcodes.iter().map(|b| want.contains(b.as_str())).collect();
         let tmp = dir.with_extension(format!("tmp{}", std::process::id()));
@@ -58,9 +58,9 @@ fn umap_is_r_on_tier_t() {
         run(r, &with, &["--umap", "--threads", "1"]);
         run(r, &with5, &["--umap", "--threads", "5"]);
         run(r, &without, &[]);
-        let ours = std::fs::read_to_string(with.join("umap.tsv")).unwrap();
-        assert!(ours == std::fs::read_to_string(reference.join("umap.tsv")).unwrap(), "{r}: umap.tsv differs from R's");
-        assert!(ours == std::fs::read_to_string(with5.join("umap.tsv")).unwrap(), "{r}: umap.tsv depends on --threads");
+        let ours = scio::tenx::read_text(with.join("umap.tsv")).unwrap();
+        assert!(ours == scio::tenx::read_text(reference.join("umap.tsv")).unwrap(), "{r}: umap.tsv differs from R's");
+        assert!(ours == scio::tenx::read_text(with5.join("umap.tsv")).unwrap(), "{r}: umap.tsv depends on --threads");
         for f in ["contamination.tsv", "phi.tsv.gz", "eta.tsv.gz", "loglik.txt", "decontaminated/matrix.mtx.gz", "decontaminated_unrounded/matrix.mtx.gz"] {
             assert!(std::fs::read(with.join(f)).unwrap() == std::fs::read(without.join(f)).unwrap(), "{r}: {f} depends on --umap");
         }

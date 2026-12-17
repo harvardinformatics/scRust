@@ -100,7 +100,7 @@ fn the_chain_from_the_counts_is_r_s() {
         let r = run(object, &dir, 3);
         // metadata.tsv: the labels, the counts' columns, every silhouette width bitwise
         let want = Table::parse(&gz_text(&rdir.join("metadata.tsv"))).unwrap();
-        let got = Table::parse(&std::fs::read_to_string(dir.join("metadata.tsv")).unwrap()).unwrap();
+        let got = Table::parse(&scio::tenx::read_text(dir.join("metadata.tsv")).unwrap()).unwrap();
         assert_eq!(want.rows.len(), got.rows.len(), "{object}: cells");
         for col in ["barcode", "nCount_RNA", "nFeature_RNA", "SCT_snn_res.0.8", "seurat_clusters", "silhouette_width"] {
             let (a, b) = (want.col(col).unwrap(), got.col(col).unwrap_or_else(|| panic!("{object}: no {col}")));
@@ -109,11 +109,11 @@ fn the_chain_from_the_counts_is_r_s() {
         }
         // the levels and the workflow's files
         for f in ["seurat_clusters_levels.txt", "SCT_snn_res.0.8_levels.txt", "cluster_ids.txt", "nclusters.txt"] {
-            assert_eq!(std::fs::read_to_string(rdir.join(f)).unwrap(), std::fs::read_to_string(dir.join(f)).unwrap(), "{object}: {f}");
+            assert_eq!(scio::tenx::read_text(rdir.join(f)).unwrap(), scio::tenx::read_text(dir.join(f)).unwrap(), "{object}: {f}");
         }
         // the scalars R's hooks recorded: SCTransform's, irlba's, Annoy's, the optimizer's
         let rs = Json::parse(&gz_text(&rdir.join("stages/stages.json"))).unwrap();
-        let cs = Json::parse(&std::fs::read_to_string(dir.join("stages/stages.json")).unwrap()).unwrap();
+        let cs = Json::parse(&scio::tenx::read_text(dir.join("stages/stages.json")).unwrap()).unwrap();
         let (rs, cs) = (rs.get("scalars").unwrap().get("chain").unwrap(), cs.get("scalars").unwrap().get("chain").unwrap());
         let mut compared = 0;
         for key in [
@@ -200,7 +200,7 @@ fn silhouette_teacher_forced_on_r_s_embeddings() {
         let e = npy(&rdir.join("pca/embeddings.npy"));
         let (n, ncol) = (e.nrow(), e.ncol());
         let meta = Table::parse(&gz_text(&rdir.join("metadata.tsv"))).unwrap();
-        let levels: Vec<String> = std::fs::read_to_string(rdir.join("seurat_clusters_levels.txt")).unwrap().lines().map(String::from).collect();
+        let levels: Vec<String> = scio::tenx::read_text(rdir.join("seurat_clusters_levels.txt")).unwrap().lines().map(String::from).collect();
         let c = meta.col("seurat_clusters").unwrap();
         let codes: Vec<u32> = meta.rows.iter().map(|r| levels.iter().position(|l| *l == r[c]).unwrap() as u32).collect();
         let f = Factor { name: "seurat_clusters".into(), levels, codes };

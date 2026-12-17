@@ -30,13 +30,40 @@ pub fn input_files(dir: &Path) -> io::Result<[PathBuf; 3]> {
     Ok([find(dir, "matrix.mtx")?, find(dir, "barcodes.tsv")?, find(dir, "features.tsv")?])
 }
 
-/// The bytes of a file, decompressed if it is gzipped.
+/// The bytes of a file, decompressed if it is gzipped; when `path` does not exist, those of
+/// `path.gz` ([`read_or_gz`]).
 pub fn read_maybe_gz(path: &Path) -> io::Result<Vec<u8>> {
-    let bytes = fs::read(path).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
+    let (path, bytes) = read_or_gz(path)?;
     if gz::is_gzip(&bytes) {
         gz::gunzip(&bytes).map_err(|e| invalid(format!("{}: {e}", path.display())))
     } else {
         Ok(bytes)
+    }
+}
+
+/// The text of a file, decompressed if it is gzipped; when `path` does not exist, that of `path.gz`
+/// ([`read_maybe_gz`]): `std::fs::read_to_string` for files that may be stored gzipped (the committed
+/// fixtures, M40).
+pub fn read_text(path: impl AsRef<Path>) -> io::Result<String> {
+    let path = path.as_ref();
+    String::from_utf8(read_maybe_gz(path)?).map_err(|_| invalid(format!("{}: not UTF-8", path.display())))
+}
+
+/// The bytes of `path`, or, when it does not exist, of `path` with `.gz` appended (the committed test
+/// fixtures are stored gzipped, M40), with the path read. A missing file names the path asked for.
+pub fn read_or_gz(path: &Path) -> io::Result<(PathBuf, Vec<u8>)> {
+    match fs::read(path) {
+        Ok(b) => Ok((path.to_path_buf(), b)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let mut gzp = path.as_os_str().to_owned();
+            gzp.push(".gz");
+            let gzp = PathBuf::from(gzp);
+            match fs::read(&gzp) {
+                Ok(b) => Ok((gzp, b)),
+                Err(_) => Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
+            }
+        }
+        Err(e) => Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
     }
 }
 

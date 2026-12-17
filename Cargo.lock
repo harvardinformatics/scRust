@@ -80,6 +80,9 @@ dependencies = [
 [[package]]
 name = "rcompat"
 version = "0.1.0"
+dependencies = [
+ "scio",
+]
 
 [[package]]
 name = "scdblfinder"

@@ -3,7 +3,6 @@
 //! entries, from the R env's g++ (validation/cxx/q6_std_sort.cc; tests/fixtures/rcompat/cxx_sort.tsv).
 
 use rcompat::cxx::{heap_sort_by, sort_by, Mt19937};
-use std::fs;
 
 #[derive(Clone, Copy)]
 struct Entry {
@@ -40,7 +39,7 @@ fn value(kind: u32, i: u32, n: u32, g: &mut Mt19937) -> f32 {
 #[test]
 fn std_sort_vectors() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/rcompat/cxx_sort.tsv");
-    let text = fs::read_to_string(path).unwrap();
+    let text = String::from_utf8(scio::tenx::read_maybe_gz(std::path::Path::new(path)).unwrap()).unwrap();
     let mut cases = 0;
     for line in text.lines().filter(|l| !l.starts_with('#') && !l.starts_with("case")) {
         let c: Vec<&str> = line.split('\t').collect();

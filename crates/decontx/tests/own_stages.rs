@@ -5,7 +5,6 @@
 //! (`instrumented-own-portable-c1`, tiers T and P) when present.
 
 use decontx::own::{self, dbscan};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
@@ -14,7 +13,7 @@ fn root() -> PathBuf {
 
 /// R's UMAP (`umap.tsv`, %.17g) as `n x 2` column-major, and the barcodes.
 fn umap(dir: &Path) -> (Vec<String>, Vec<f64>) {
-    let t = fs::read_to_string(dir.join("umap.tsv")).unwrap();
+    let t = scio::tenx::read_text(dir.join("umap.tsv")).unwrap();
     let mut b = Vec::new();
     let (mut x, mut y) = (Vec::new(), Vec::new());
     for l in t.lines().skip(1) {
@@ -29,7 +28,7 @@ fn umap(dir: &Path) -> (Vec<String>, Vec<f64>) {
 
 /// `z_dbscan.tsv`: each call's `eps` (as R formats it, %.17g) and labels.
 fn dumps(path: &Path) -> (Vec<String>, Vec<(String, Vec<i32>)>) {
-    let t = fs::read_to_string(path).unwrap();
+    let t = scio::tenx::read_text(path).unwrap();
     let mut lines = t.lines();
     let head: Vec<&str> = lines.next().unwrap().split('\t').collect();
     let mut cols: Vec<(String, Vec<i32>)> = head[1..].iter().map(|h| (h.trim_start_matches("eps_").to_string(), Vec::new())).collect();

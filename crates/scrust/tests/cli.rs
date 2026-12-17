@@ -43,8 +43,8 @@ fn doubletfinder_runs_every_stage_from_the_counts() {
     for file in ["cells.tsv", "sweep_stats.tsv", "bcmvn.tsv"] {
         assert!(std::fs::read(f.join("reference").join(file)).unwrap() == std::fs::read(dir.join(file)).unwrap(), "{file}");
     }
-    let summary = std::fs::read_to_string(dir.join("summary.json")).unwrap();
-    let want = std::fs::read_to_string(f.join("reference/summary.json")).unwrap();
+    let summary = scio::tenx::read_text(dir.join("summary.json")).unwrap();
+    let want = scio::tenx::read_text(f.join("reference/summary.json")).unwrap();
     let digest = |s: &str| s.lines().find(|l| l.contains("\"rng_end_sha256\"")).map(str::trim).map(String::from);
     assert_eq!(digest(&summary), digest(&want), "the final .Random.seed differs from R's");
     // the manifest (M13): every file, singlets/ as raw counts, the stage dumps
@@ -61,7 +61,7 @@ fn doubletfinder_runs_every_stage_from_the_counts() {
         "--candidate", &dir.display().to_string(), "--json", &report.display().to_string(),
     ]);
     assert!(v.status.success(), "{}", String::from_utf8_lossy(&v.stderr));
-    let r = scio::Json::parse(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    let r = scio::Json::parse(&scio::tenx::read_text(&report).unwrap()).unwrap();
     assert_eq!(r.get("pass"), Some(&scio::Json::Bool(true)));
     let Some(scio::Json::List(by_stage)) = r.get("by_stage") else { panic!("no by_stage") };
     for stage in ["S1", "S2a", "S2b", "S2c", "S2d", "S3", "S4", "S5", "S6", "S7", "saved"] {
@@ -92,13 +92,13 @@ fn doubletfinder_runs_every_stage_from_the_counts() {
         "--reference-stages", &f.join("stages").display().to_string(), "--candidate", &other.display().to_string(), "--json", &report2.display().to_string(),
     ]);
     assert!(v.status.success(), "{}", String::from_utf8_lossy(&v.stderr));
-    let text = std::fs::read_to_string(&report2).unwrap();
+    let text = scio::tenx::read_text(&report2).unwrap();
     assert!(text.contains("\"mode\": \"tolerance\""), "tolerance mode");
     assert!(text.contains("the reference recorded OpenBLAS kernel Haswell, the candidate SapphireRapids"), "the reason");
     assert!(text.contains("\"class\": \"BLAS-dependent\"") && text.contains("\"class\": \"BLAS-free\""), "classes");
     assert!(String::from_utf8_lossy(&v.stderr).contains("grading: tolerance mode"));
     // singlets/: the saved output's kept cells, a 10x directory any reader takes
-    let kept: Vec<String> = std::fs::read_to_string(f.join("saved/cells.tsv")).unwrap().lines().skip(1).map(|l| l.split('\t').next().unwrap().to_string()).collect();
+    let kept: Vec<String> = scio::tenx::read_text(f.join("saved/cells.tsv")).unwrap().lines().skip(1).map(|l| l.split('\t').next().unwrap().to_string()).collect();
     let singlets = dir.join("singlets");
     assert_eq!(scio::tenx::read_barcodes(&singlets).unwrap(), kept);
     let m = scio::sparse::read_mtx(&singlets).unwrap();
@@ -142,7 +142,7 @@ fn doubletfinder_reproduces_a_reference_run() {
     for file in ["cells.tsv", "sweep_stats.tsv", "bcmvn.tsv"] {
         assert!(std::fs::read(f.join("reference").join(file)).unwrap() == std::fs::read(dir.join(file)).unwrap(), "{file}");
     }
-    let summary = std::fs::read_to_string(dir.join("summary.json")).unwrap();
+    let summary = scio::tenx::read_text(dir.join("summary.json")).unwrap();
     assert!(summary.contains("\"pANN_column\": \"pANN_0.25_0.28_30\""));
     let report = dir.join("validate.json");
     let v = scrust(&[
@@ -151,7 +151,7 @@ fn doubletfinder_reproduces_a_reference_run() {
         "--candidate", &dir.display().to_string(), "--json", &report.display().to_string(),
     ]);
     assert!(v.status.success(), "{}", String::from_utf8_lossy(&v.stderr));
-    assert!(std::fs::read_to_string(&report).unwrap().contains("\"pass\": true"));
+    assert!(scio::tenx::read_text(&report).unwrap().contains("\"pass\": true"));
     // a second run into the same directory is refused
     let again = scrust(&[
         "doubletfinder", "--counts", &f.join("input").display().to_string(),
@@ -235,7 +235,7 @@ fn sctransform_matches_r_byte_for_byte() {
         let want = std::fs::read(reference.join(f)).unwrap();
         assert!(got == want, "{f} differs from R's");
     }
-    let digest = std::fs::read_to_string(reference.join("scale_data.npy.sha256")).unwrap();
+    let digest = scio::tenx::read_text(reference.join("scale_data.npy.sha256")).unwrap();
     assert_eq!(sha256_hex(&std::fs::read(out.join("scale_data.npy")).unwrap()), digest.trim(), "scale_data.npy differs from R's");
     assert!(out.join("summary.json").is_file());
     let m = manifest_ok(&out);
@@ -263,7 +263,7 @@ fn pca_matches_r_byte_for_byte() {
         let got = std::fs::read(out.join("stdev.tsv")).unwrap();
         assert!(got == std::fs::read(reference.join("stdev.tsv")).unwrap(), "stdev.tsv differs from R's");
         for f in ["embeddings.tsv", "loadings.tsv", "random_seed.txt"] {
-            let digest = std::fs::read_to_string(reference.join(format!("{f}.sha256"))).unwrap();
+            let digest = scio::tenx::read_text(reference.join(format!("{f}.sha256"))).unwrap();
             assert_eq!(sha256_hex(&std::fs::read(out.join(f)).unwrap()), digest.trim(), "{f} differs from R's ({threads} threads)");
         }
         assert!(out.join("summary.json").is_file());
@@ -294,13 +294,13 @@ fn neighbors_match_r_and_validate() {
             "--json", &report.display().to_string(),
         ]);
         assert!(v.status.success(), "{}", String::from_utf8_lossy(&v.stderr));
-        let r = scio::Json::parse(&std::fs::read_to_string(&report).unwrap()).unwrap();
+        let r = scio::Json::parse(&scio::tenx::read_text(&report).unwrap()).unwrap();
         assert_eq!(r.get("pass"), Some(&scio::Json::Bool(true)));
-        let text = std::fs::read_to_string(&report).unwrap();
+        let text = scio::tenx::read_text(&report).unwrap();
         for stage in ["\"K3\"", "\"K4\"", "\"K5\"", "\"K6\""] {
             assert!(text.contains(stage), "{stage} not checked");
         }
-        let ids = std::fs::read_to_string(out.join("knn_index.tsv")).unwrap();
+        let ids = scio::tenx::read_text(out.join("knn_index.tsv")).unwrap();
         assert!(ids.starts_with("barcode\tnn_1\t"));
         assert_eq!(ids.lines().count(), 268);
     }
@@ -349,7 +349,7 @@ fn cluster_matches_r_and_validates() {
         "--optimizer", &base.join("optimizer").display().to_string(), "--json", &report.display().to_string(),
     ]);
     assert!(v.status.success(), "{}", String::from_utf8_lossy(&v.stderr));
-    let text = std::fs::read_to_string(&report).unwrap();
+    let text = scio::tenx::read_text(&report).unwrap();
     assert!(text.contains("\"pass\": true"));
     for check in ["optimizer ids", "final ids", "labels", "levels", "every start (iterations, modularity)", "every start's partition", "cluster_ids.txt", "nclusters.txt"] {
         assert!(text.contains(check), "{check} not checked");
@@ -357,7 +357,7 @@ fn cluster_matches_r_and_validates() {
     for f in ["seurat_clusters.tsv", "seurat_clusters_levels.txt", "cluster_ids.txt", "nclusters.txt", "SCT_snn_res.0.8_levels.txt"] {
         assert!(out.join(f).is_file(), "{f}");
     }
-    let sc = std::fs::read_to_string(out.join("seurat_clusters.tsv")).unwrap();
+    let sc = scio::tenx::read_text(out.join("seurat_clusters.tsv")).unwrap();
     assert!(sc.starts_with("barcode\tseurat_clusters\n"));
     assert_eq!(sc.lines().count(), 301);
     // five resolutions, at one and at four threads: the same files
@@ -375,7 +375,7 @@ fn cluster_matches_r_and_validates() {
         assert!(std::fs::read(dir("1").join(f)).unwrap() == std::fs::read(dir("4").join(f)).unwrap(), "{f} depends on the thread count");
     }
     let result = |t: &str| {
-        let s = scio::Json::parse(&std::fs::read_to_string(dir(t).join("summary.json")).unwrap()).unwrap();
+        let s = scio::Json::parse(&scio::tenx::read_text(dir(t).join("summary.json")).unwrap()).unwrap();
         scio::json::to_file_text(s.get("result").unwrap())
     };
     assert_eq!(result("1"), result("4"));
@@ -469,7 +469,7 @@ fn cluster_routes_agree_byte_for_byte() {
         }
     }
     // the clustering and the scores in summary.json's result section, by every route
-    let result = |d: &Path| scio::Json::parse(&std::fs::read_to_string(d.join("summary.json")).unwrap()).unwrap().get("result").cloned().unwrap();
+    let result = |d: &Path| scio::Json::parse(&scio::tenx::read_text(d.join("summary.json")).unwrap()).unwrap().get("result").cloned().unwrap();
     let r1 = result(&one);
     for d in [&from_sct, &from_pca, &from_snn] {
         let r = result(d);
@@ -481,7 +481,7 @@ fn cluster_routes_agree_byte_for_byte() {
     assert!(r1.get("rng_after_sha256").and_then(|x| x.get("RunPCA")).and_then(|x| x.as_str()).is_some());
     // the run record's phases, in order, on one clock
     for (d, want) in [(&one, "load sctransform pca neighbors cluster silhouette purity write manifest"), (&from_sct, "load pca neighbors cluster silhouette purity write manifest"), (&from_pca, "load neighbors cluster silhouette purity write manifest"), (&from_snn, "load cluster silhouette purity write manifest")] {
-        let s = scio::Json::parse(&std::fs::read_to_string(d.join("summary.json")).unwrap()).unwrap();
+        let s = scio::Json::parse(&scio::tenx::read_text(d.join("summary.json")).unwrap()).unwrap();
         let Some(scio::Json::Object(phases)) = s.get("run").and_then(|r| r.get("phases")) else { panic!("{}: no run.phases", d.display()) };
         let names: Vec<&str> = phases.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(names.join(" "), want, "{}", d.display());
@@ -504,14 +504,14 @@ fn cluster_parameters_and_refusals() {
     let r = scrust(&["cluster", "--counts", &counts, "--params", toml.to_str().unwrap(), "--trees", "30", "--out", out.to_str().unwrap()]);
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     assert!(!String::from_utf8_lossy(&r.stderr).contains("not computed"), "purity not asked for");
-    let s = scio::Json::parse(&std::fs::read_to_string(out.join("summary.json")).unwrap()).unwrap();
+    let s = scio::Json::parse(&scio::tenx::read_text(out.join("summary.json")).unwrap()).unwrap();
     let p = s.get("run").unwrap().get("parameters").unwrap();
     assert_eq!(p.get("preset").and_then(|v| v.as_str()), Some("workflow"));
     let nb = p.get("neighbors").unwrap();
     assert_eq!(nb.get("k_param").and_then(|v| v.as_f64()), Some(15.0));
     assert_eq!(nb.get("n_trees").and_then(|v| v.as_f64()), Some(30.0), "the flag after the file");
     assert_eq!(p.get("sctransform").unwrap().get("seed_use").and_then(|v| v.as_f64()), Some(12345.0));
-    let clusters = std::fs::read_to_string(out.join("clusters.tsv")).unwrap();
+    let clusters = scio::tenx::read_text(out.join("clusters.tsv")).unwrap();
     assert!(clusters.starts_with("barcode\tSCT_snn_res.0.4\tSCT_snn_res.0.8\n"));
     // refusals: other code paths, a stage dump without the counts, two starting points
     let refused = |extra: &[&str], needle: &str| {
@@ -561,7 +561,7 @@ fn cluster_validate_without_a_recorded_kernel_is_not_exact() {
     let report = out.join("validate.json");
     let v = scrust(&["validate", "cluster", "--reference", reference.to_str().unwrap(), "--candidate", out.to_str().unwrap(), "--json", report.to_str().unwrap()]);
     assert!(v.status.success(), "{}", String::from_utf8_lossy(&v.stderr));
-    let text = std::fs::read_to_string(&report).unwrap();
+    let text = scio::tenx::read_text(&report).unwrap();
     assert!(text.contains("\"mode\": \"tolerance\"") && text.contains("the reference records no OpenBLAS kernel"));
     assert!(!text.contains("\"status\": \"within floor\"") && !text.contains("\"status\": \"differ\""), "everything identical");
     // an odd number of cells (267): the median cell and its 50th neighbour lie on the radius, and

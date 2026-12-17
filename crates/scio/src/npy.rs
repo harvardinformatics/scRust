@@ -77,8 +77,10 @@ fn header_field<'a>(header: &'a str, key: &str) -> Option<&'a str> {
 }
 
 impl Npy {
+    /// Reads a `.npy` file, gzipped or not; when `path` does not exist, `path.gz`
+    /// ([`crate::tenx::read_maybe_gz`]).
     pub fn read(path: &Path) -> Result<Npy, NpyError> {
-        let bytes = fs::read(path).map_err(|e| NpyError::Format(format!("{}: {e}", path.display())))?;
+        let bytes = crate::tenx::read_maybe_gz(path).map_err(|e| NpyError::Format(e.to_string()))?;
         Npy::parse(&bytes).map_err(|m| bad(path, &m))
     }
 

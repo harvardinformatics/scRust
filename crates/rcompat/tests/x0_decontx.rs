@@ -96,7 +96,7 @@ fn check_run(run: &Path) -> (usize, usize) {
     let contamination = f64s(&c);
     let delta = f64s(&npy(&st.join("x2_delta.npy")));
     assert_eq!(delta.len(), 2 * iters, "{name}: x2_delta");
-    let text = fs::read_to_string(st.join("x2_fit_dirichlet.tsv")).unwrap();
+    let text = scio::tenx::read_text(st.join("x2_fit_dirichlet.tsv")).unwrap();
     let rows: Vec<Vec<&str>> = text.lines().skip(1).map(|l| l.split('\t').collect()).collect();
     assert_eq!(rows.len(), iters, "{name}: one fit_dirichlet call per iteration");
     let mut fp_steps = 0;

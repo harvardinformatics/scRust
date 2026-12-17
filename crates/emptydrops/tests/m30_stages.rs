@@ -21,7 +21,6 @@ use scio::json::Json;
 use scio::npy::Npy;
 use scio::Counts;
 use std::borrow::Cow;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -44,7 +43,7 @@ fn i32s(a: &Npy) -> Vec<i32> {
 }
 
 fn json(path: &Path) -> Json {
-    Json::parse(&fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()
+    Json::parse(&scio::tenx::read_text(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()
 }
 
 fn same(got: &[f64], want: &[f64], what: &str) {
@@ -126,10 +125,10 @@ fn chained(obj: &str, nthreads: usize) {
         }
         let want = String::from_utf8(scio::tenx::read_maybe_gz(&d.join("emptydrops.tsv.gz")).unwrap()).unwrap();
         assert!(table == want, "{obj} ({profile}): emptydrops.tsv.gz differs at {}", first_diff(&table, &want));
-        let want = fs::read_to_string(d.join("ambient.tsv")).unwrap();
+        let want = scio::tenx::read_text(d.join("ambient.tsv")).unwrap();
         assert!(ambient == want, "{obj} ({profile}): ambient.tsv differs at {}", first_diff(&ambient, &want));
-        assert_eq!(cells3, fs::read_to_string(d.join("cells_fdr0.001.txt")).unwrap(), "{obj} ({profile}): cells at FDR < 0.001");
-        assert_eq!(cells2, fs::read_to_string(d.join("cells_fdr0.01.txt")).unwrap(), "{obj} ({profile}): cells at FDR < 0.01");
+        assert_eq!(cells3, scio::tenx::read_text(d.join("cells_fdr0.001.txt")).unwrap(), "{obj} ({profile}): cells at FDR < 0.001");
+        assert_eq!(cells2, scio::tenx::read_text(d.join("cells_fdr0.01.txt")).unwrap(), "{obj} ({profile}): cells at FDR < 0.01");
         let rc = Counts::read(&d.join("cells")).unwrap();
         assert_eq!(c.cells.barcodes, rc.barcodes, "{obj} ({profile}): cells/ barcodes");
         assert_eq!(c.cells.feature_lines, rc.feature_lines, "{obj} ({profile}): cells/ features");

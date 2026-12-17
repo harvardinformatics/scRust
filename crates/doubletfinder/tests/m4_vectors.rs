@@ -6,11 +6,10 @@
 use doubletfinder::sct::sct_input;
 use scio::CscMatrix;
 use sctransform::setup::{row_gmean, row_var};
-use std::fs;
 
 fn fixture(name: &str) -> Vec<Vec<String>> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/sctransform/").to_string() + name;
-    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let text = scio::tenx::read_text(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     text.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).map(|l| l.split('\t').map(str::to_string).collect()).collect()
 }
 

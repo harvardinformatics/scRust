@@ -117,7 +117,7 @@ fn settled(j: &Json, path: &str) -> Json {
 }
 
 fn read_json(p: &Path) -> Json {
-    Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap()
+    Json::parse(&scio::tenx::read_text(p).unwrap()).unwrap()
 }
 
 /// The same files under `a` and `b`, byte for byte, but the `summary.json` files, which must
@@ -209,7 +209,7 @@ fn doubletfinder_clusters_its_own_input() {
         assert!(hook.join("clusters").join(file).is_file(), "clusters/{file}");
     }
     assert!(!hook.join("clusters/pca").exists() && !hook.join("clusters/neighbors").exists(), "only the labels are kept");
-    let meta = std::fs::read_to_string(hook.join("clusters/metadata.tsv")).unwrap();
+    let meta = scio::tenx::read_text(hook.join("clusters/metadata.tsv")).unwrap();
     assert!(meta.starts_with("barcode\tnCount_RNA\tnFeature_RNA\tSCT_snn_res.0.8\tseurat_clusters\tsilhouette_width\tsilhouette_other\tneighborhood_purity\tpurity_maximum\n"), "{}", &meta[..120]);
     // the same run given those labels: DoubletFinder's files and result, byte for byte
     let labels = hook.join("clusters/seurat_clusters.tsv").display().to_string();
@@ -227,7 +227,7 @@ fn doubletfinder_clusters_its_own_input() {
     let clustering = h.iter().find(|(k, _)| k == "clustering").map(|(_, v)| v).expect("result.clustering");
     let Json::Object(fields) = clustering else { panic!("result.clustering") };
     assert_eq!(fields.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["dir", "n_cells", "n_clusters", "seurat_clusters_levels"], "a few fields");
-    let levels: Vec<String> = std::fs::read_to_string(hook.join("clusters/seurat_clusters_levels.txt")).unwrap().lines().map(String::from).collect();
+    let levels: Vec<String> = scio::tenx::read_text(hook.join("clusters/seurat_clusters_levels.txt")).unwrap().lines().map(String::from).collect();
     assert_eq!(clustering.get("dir").and_then(|v| v.as_str()), Some("clusters"));
     assert_eq!(clustering.get("n_clusters").and_then(|v| v.as_f64()), Some(levels.len() as f64));
     assert_eq!(clustering.get("n_cells").and_then(|v| v.as_f64()), Some(scio::tenx::read_barcodes(&f.join("input")).unwrap().len() as f64));
@@ -261,7 +261,7 @@ fn doubletfinder_clusters_its_own_input() {
     let v = scrust_in(&d, &["validate", "manifest", "--dir", hook.to_str().unwrap()]);
     assert!(!v.status.success() && String::from_utf8_lossy(&v.stderr).contains("clusters/: stray.txt: in the directory, not in the manifest"), "{}", String::from_utf8_lossy(&v.stderr));
     std::fs::remove_file(hook.join("clusters/stray.txt")).unwrap();
-    let text = std::fs::read_to_string(hook.join("summary.json")).unwrap();
+    let text = scio::tenx::read_text(hook.join("summary.json")).unwrap();
     assert_eq!(text.matches("\"clusters/summary.json\"").count(), 1);
     std::fs::write(hook.join("summary.json"), text.replace("\"clusters/summary.json\"", "\"../hook/clusters/summary.json\"")).unwrap();
     let v = scrust_in(&d, &["validate", "manifest", "--dir", hook.to_str().unwrap()]);

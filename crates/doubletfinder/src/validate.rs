@@ -434,8 +434,8 @@ fn compare_stage_blocks(rs: &StageDir, cs: &StageDir, checks: &mut Vec<Check>, g
     files.sort();
     files.dedup();
     for file in &files {
-        let ra = if rs.dir.join(file).is_file() { Some(rs.read(file)?) } else { None };
-        let ca = if cs.dir.join(file).is_file() { Some(cs.read(file)?) } else { None };
+        let ra = if rs.holds(file) { Some(rs.read(file)?) } else { None };
+        let ca = if cs.holds(file) { Some(cs.read(file)?) } else { None };
         let mut agg: Option<Gathered> = None;
         for rb in rs.blocks_of(file) {
             let array = array_name(file, &rb.ctx);

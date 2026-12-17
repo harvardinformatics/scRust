@@ -9,11 +9,11 @@ use rcompat::order::order;
 use rcompat::rng::RRng;
 use rcompat::sample::{sample_int, sample_int_weighted};
 use rcompat::summary::{mean, sd, sum, var};
-use std::fs;
 
 fn fixture(name: &str) -> Vec<Vec<String>> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/rcompat/").to_string() + name;
-    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    // the committed fixtures are gzipped (M40): read_maybe_gz reads path.gz
+    let text = String::from_utf8(scio::tenx::read_maybe_gz(std::path::Path::new(&path)).unwrap_or_else(|e| panic!("{path}: {e}"))).unwrap();
     let rows: Vec<Vec<String>> = text
         .lines()
         .filter(|l| !l.starts_with('#') && !l.is_empty())
