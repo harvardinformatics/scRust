@@ -210,7 +210,7 @@ Exact matching depends on copying R's behaviour in these places. Each is unit-te
   - xgboost (Apache-2.0);
   - CellBender (BSD-3-Clause);
   - R (GPL ≥ 2).
-- SoupX is GPL-2-only, which is incompatible with GPL-3. It will get its own binary (it can stay in this repo), or an implementation written from the paper.
+- SoupX is GPL-2-only, which is incompatible with GPL-3. It gets its own GPL-2-only binary, `scrust-soupx`, in this repo, while its author is asked for permission to use it under GPL-3 (G-1, decided by the user on 2026-12-17).
 
 ### A7. Tools and order
 
@@ -1883,7 +1883,7 @@ As in Steps 1–4, the parts that use no BLAS are checked on R's own inputs firs
 
 ## Part G: Step 6, SoupX
 
-SoupX 1.6.2 as the workflow's `soupx.R` calls it, on the 60 outputs of the rules `soupx` (Cell Ranger's filtered matrix) and `soupx_emptydrops` (emptyDrops' called cells). Status: **draft (2026-12-17), for the user's review**. Sources: `third_party/fetch_sources.sh` fetches SoupX 1.6.2 (pure R, no compiled code; `License: GPL-2`). Every other package on the path is already fetched.
+SoupX 1.6.2 as the workflow's `soupx.R` calls it, on the 60 outputs of the rules `soupx` (Cell Ranger's filtered matrix) and `soupx_emptydrops` (emptyDrops' called cells). Status: **planned (2026-12-17); G-1 to G-3 decided by the user on 2026-12-17, and M41's new R runs approved**. Sources: `third_party/fetch_sources.sh` fetches SoupX 1.6.2 (pure R, no compiled code; `License: GPL-2`). Every other package on the path is already fetched.
 
 ### G1. Reference behaviour
 
@@ -2013,7 +2013,7 @@ scrust-soupx --counts <10x filtered dir> --raw <10x raw dir> --out <dir>
 ```
 (`scrust soupx` under licence route (b).) The script's fallback, `forceAccept` on any error of the first attempt, is the default. `--rho` sets the fraction by hand, as `setContaminationFraction`.
 
-**Library entry point** (A3): `soupx::run(counts, raw: Option<SoupProfile or a stream>, labels, &Params, rng, observer) -> Adjusted`. `Adjusted` holds every output the files hold. There is no file I/O inside.
+**Library entry point** (A3): `soupx::run(counts, raw: Option<SoupProfile or a stream>, labels, &Params, rng, observer) -> Corrected`. `Corrected` holds every output the files hold. There is no file I/O inside.
 
 **Outputs** (every output of the original, and the counts; decision G-2):
 - `soup_profile.tsv`: each gene's ID, symbol, `est` and `counts`;
@@ -2022,19 +2022,17 @@ scrust-soupx --counts <10x filtered dir> --raw <10x raw dir> --out <dir>
 - `posterior.tsv`: `rho` on the grid, the posterior and the prior (the plot's data);
 - `metadata.tsv`: per cell, `nUMIs`, the cluster and `rho`;
 - `summary.json`: `rhoEst`, `rhoFWHM`, the counts of markers and estimates, the warnings and whether `forceAccept` was used, the soup's barcodes and total, the parameters, the versions, the seed, the digest of `.Random.seed` after the rounding, the timings, the peak RSS and the manifest;
-- `adjusted/` (A3, the bold matrix): the rounded counts, what the saved object's RNA counts hold, and what the doublet callers read on this arm;
-- `adjusted_unrounded/`, under G-2 (a): `adjustCounts`' result before the rounding (the MTX header's `real` field, `%.17g`);
+- `corrected/` (A3, the bold matrix): the rounded counts, what the saved object's RNA counts hold, and what the doublet callers read on this arm;
+- `corrected_unrounded/` (G-2): `adjustCounts`' result before the rounding (the MTX header's `real` field, `%.17g`);
 - with clusters computed on the fly: `clusters/`;
-- with `--cluster`: `adjusted_clusters/` (C3f, C3h).
+- with `--cluster`: `corrected_clusters/` (C3f, C3h).
 
 **`scrust-soupx validate`:** compares the stage dumps and outputs with R's (G5). Nothing before the chain uses BLAS.
 
-**Decisions for the user:**
-- **G-1, the licence route.** The proposal: (a) and (b) together. Build the GPL-2-only `scrust-soupx`, and ask SoupX's author meanwhile; if the author agrees, fold it into `scrust`. (a) also needs the copyright holder's consent to offer `scio` and the nmath part of `rcompat` under GPL-2.0-or-later as well.
-- **G-2, the unrounded counts:**
-  - (a) write both `adjusted_unrounded/` and `adjusted/`, as F-2 decided for decontX. The unrounded counts are what `adjustCounts` returns without `roundToInt`. They also check the subtraction before the random rounding, which hides small differences. They need roles in `docs/output_manifest.md` (a schema change, as M35's);
-  - (b) only `adjusted/`.
-- **G-3, the directory names:** `adjusted/` (SoupX's `adjustCounts`), or `corrected/` (the workflow's `corrected_counts`).
+**Decisions** (all three decided by the user on 2026-12-17):
+- **G-1, the licence route: (a) and (b) together, the user's decision of 2026-12-17** (the user's words: "Separate binary + ask author"). The GPL-2-only `scrust-soupx` is built now (route (a)), and SoupX's author is asked meanwhile for permission to use SoupX's code under GPL-3 (route (b)); if granted, the port folds into `scrust`. Route (a) needs `scio` and the nmath part of `rcompat` offered under GPL-2.0-or-later as well (M42 audits them for ported code and records their licences). The alternatives, not chosen: the separate binary without asking the author; waiting for the author before writing Rust.
+- **G-2, the unrounded counts: write both, the user's decision of 2026-12-17** (the user's words: "Write both"). `corrected_unrounded/` (what `adjustCounts` returns without `roundToInt`) and `corrected/` (the workflow's rounded counts). Both stay on the raw count scale (A3). Like decontX's (M35), the unrounded counts get roles in `docs/output_manifest.md` (scale `raw_counts`, file names a 10x reader finds). The alternative, not chosen: only the rounded counts.
+- **G-3, the directory names: `corrected/`, the user's decision of 2026-12-17** (after the workflow's `corrected_counts`): `corrected/`, `corrected_unrounded/`, `corrected_clusters/`. The alternative, not chosen: `adjusted/` (after SoupX's `adjustCounts`).
 
 ### G4. Validation data
 
@@ -2089,7 +2087,7 @@ R is not re-run for the panel.
 | S2 estimate | `estimateNonExpressingCells`; `fit$dd`; the posterior; `rhoEst`, `rhoFWHM`; the stops, warnings and fallback | exact |
 | S3 counts | each `alloc`; the unrounded counts; the rounded counts and `.Random.seed` after | exact |
 | Outputs | every file against the direct runs' | identical on any kernel |
-| Saved outputs (T, P and the panel) | `adjusted/` against the saved objects' RNA counts | identical |
+| Saved outputs (T, P and the panel) | `corrected/` against the saved objects' RNA counts | identical |
 | Clustering | `--cluster` against the saved objects (K12) and the two commands; on the fly against the base labels | as K12 |
 | In memory | the library's output written, against the command's files | byte-identical |
 | Threads | outputs at 1 and many `--threads` | byte-identical |
@@ -2099,10 +2097,10 @@ R is not re-run for the panel.
 
 | ID | Content | Done when |
 |---|---|---|
-| M41 | Sources (fetched while planning), the panel table, and reference data:<br>- **probes:** that the installed functions are the tarball's (as D's P1); that nothing draws before the rounding, and `rbinom` only for fractional entries; the stored pattern (explicit zeros) of `adjustCounts`' result and of the saved counts; which locale's collation production ran with, and whether C and en_US collation change any output on T and P; that `soup_channel$tod <- raw` changes nothing;<br>- `export_soupx.R` for T, P and the 60;<br>- direct runs on T and P in both profiles, instrumented runs in one, and the `forceAccept` and `clusters = FALSE` runs on T (**new R runs: the user's approval needed**);<br>- R's memory and time, per phase | every direct run reproduces its saved counts and clustering; SoupX's files the same under both kernels; the probes recorded; fixtures in the manifest |
+| M41 | Sources (fetched while planning), the panel table, and reference data:<br>- **probes:** that the installed functions are the tarball's (as D's P1); that nothing draws before the rounding, and `rbinom` only for fractional entries; the stored pattern (explicit zeros) of `adjustCounts`' result and of the saved counts; which locale's collation production ran with, and whether C and en_US collation change any output on T and P; that `soup_channel$tod <- raw` changes nothing;<br>- `export_soupx.R` for T, P and the 60;<br>- direct runs on T and P in both profiles, instrumented runs in one, and the `forceAccept` and `clusters = FALSE` runs on T (**new R runs: approved by the user on 2026-12-17**, the user's words: "Approve M41 runs");<br>- R's memory and time, per phase | every direct run reproduces its saved counts and clustering; SoupX's files the same under both kernels; the probes recorded; fixtures in the manifest |
 | M42 | The licence route's groundwork (G-1): the crate split and the licence audit of `scio` and `rcompat`; `rcompat` additions (S0) and their vectors | S0 exact; the crates' licences recorded in `NOTICE` |
 | M43 | The soup profile (streamed), `quickMarkers`, the marker filter, `estimateNonExpressingCells`, the posterior, `setContaminationFraction` | S1–S2 exact on T and P |
-| M44 | `adjustCounts` (subtraction through the clusters and per cell), the rounding; the command, the outputs, the library entry point (A3), validation | S3 exact; every file identical to the direct runs'; `adjusted/` identical to the saved counts on T and P; the in-memory test in `cargo test`; independent of `--threads` |
+| M44 | `adjustCounts` (subtraction through the clusters and per cell), the rounding; the command, the outputs, the library entry point (A3), validation | S3 exact; every file identical to the direct runs'; `corrected/` identical to the saved counts on T and P; the in-memory test in `cargo test`; independent of `--threads` |
 | M45 | `--cluster` and clustering on the fly (as the licence route allows) | the clustering's checks on T and P in both profiles; on the fly gives the base labels |
 | M46 | Full panel (60 runs, production profile), the benchmark (A7 step 6) and the guide (A7 step 7) | all 60 identical; the rows in `docs/benchmarks.md`; the guide checked |
 
