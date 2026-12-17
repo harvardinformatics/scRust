@@ -62,6 +62,13 @@ The benchmark's harness (docs/benchmarks.md describes the method; this file is a
   - `--umap` adds 9–57 s at one thread, and 400 s on sscovelli (79,409 cells).
   - At 32 threads `d` uses 3.1–6.5× its one-thread CPU time and finishes only 1.4–2.8× sooner.
 
+- **M40: the writer's pool and streamed reading** (`decontx` and `emptydrops` re-run with `VARIANTS`, `scrust-2b7ba1a`; docs/benchmarks.md has the tables, `data/m40/compare.tsv` the medians before and after by `m40_compare.py`):
+  - Every Rust variant of both benchmarks was re-run in place; the earlier records were copied first to `data/m40/before/runs/`, and the manifest's entries for them point there. Every run's files are byte for byte the earlier binary's.
+  - At 32 threads: kernel time 0.3–8 s against 10–1,765 s, context switches 1,500–47,000 against 0.17–20 million. `d` uses 1.01–1.02× its one-thread CPU time (3.1–6.6× before), the other variants 1.00–1.26× (up to 13×). The extra CPU time of M32 and M39 was the parallel writer's, as the first benchmark's `sys_write_s` suggested.
+  - `d`'s peak at one thread is 1.4–3.6× lower with the raw matrix streamed (amellifera 5.17 → 2.30 GiB); `e`'s 1.4–1.5×.
+  - At one thread writing still takes most of `d`'s wall time (148 of 215 s on amellifera): the encoder, whose bytes must not change, bounds it.
+  - Compare variants on the same node: opatagonica's one-thread `c`, `u` and `p` took 1.03–1.25× longer than before, on another node, and its earlier repeats spread as widely.
+
 ### What each side runs (like for like)
 
 - **R** runs the preprocessing workflow's own scripts as its jobs run them. The scripts are copies with phase-marker lines added and nothing else changed: `validation/benchmark/workflow/scripts/`, made by `make_workflow_copies.py`, which checks that removing the markers gives back each source byte for byte. The sources are the pipeline repo's `workflow/scripts/` at HEAD `ea053fa` (clean); each one's git blob id is in `validation/benchmark/workflow/SOURCES.tsv`.
