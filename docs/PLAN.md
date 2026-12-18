@@ -2110,6 +2110,8 @@ R is not re-run for the panel.
 
 **Status (2026-12-18): M43 met** ([docs/validation/soupx.md](validation/soupx.md), M43): the crate `soupx` (GPL-2.0-only), with the soup profile streamed from the raw matrix, `quickMarkers` and the marker filter, `estimateNonExpressingCells`, the estimates, the posterior, `rho` and `setContaminationFraction` with the workflow's fallback to `forceAccept`. S1–S2 are exact against M41's ten instrumented runs, every stage and output (139,111,362 checks), and tier T's two `forceAccept` runs (16,674); CI checks tier T from committed fixtures. No new R runs.
 
+**Status (2026-12-18): M44 met** ([docs/validation/soupx.md](validation/soupx.md), M44): `adjustCounts` (through the clusters with `alloc` and `expandClusters`, and cell by cell), the rounding, the library entry point (`soupx::run`, A3), the outputs, and the GPL-2.0-only program `scrust-soupx` with `validate`; the roles of the unrounded corrected counts in `docs/output_manifest.md` (G-2). S3 is exact against M41's direct runs in both profiles (every table byte for byte, both count directories entry for entry, R's stream after the rounding; 510,135,886 checks per profile), the instrumented runs' stages (768,971,127) and tier T's `forceAccept` and cell-level runs; the command on T and P validates against the direct runs and the saved counts on all 10, at 8 and 1 threads alike, at 0.30–3.73 GiB (R: 1.6–15.5 GiB to SoupX's end). CI checks tier T from committed fixtures. No new R runs.
+
 **What belongs in Step 6, and what can follow:**
 - **In Step 6:** M41–M46.
 - **Can follow:**

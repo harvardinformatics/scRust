@@ -151,3 +151,49 @@ Messages and warnings are kept in the order R emits them, and a `stop` returns R
 Every `rho` matches the workflow's log: from 0.011 (`emptydrops_10xmousebrain`) to 0.498 (`tenx_ghirsutum1`), and 0.279 from `tenx_amellifera`'s single estimate. The committed fixtures grow by 0.61 MB, with the references gzipped by M40's rule.
 
 `cargo test --workspace` in debug and release, with the tests on R's own data required (`SCRUST_S0_RUNS=all SCRUST_S12_RUNS=all`; [`m43_cargo_tests.sbatch`](../../validation/slurm/m43_cargo_tests.sbatch), job 3492073): **433 passed, 0 failed, 5 ignored, 0 warnings** in each profile.
+
+## M44: the correction and the command (S3)
+
+M44 adds the rest of SoupX's call and the program:
+- **`adjust.rs`:** `adjustCounts`:
+  - through the clusters: the cluster sums with their `nUMIs` and `rho` (long-double `sum`s), the subtraction at cluster level with `alloc`, and each cluster's soup spread over its cells' entries by `expandClusters`;
+  - cell by cell, as with `clusters = FALSE`;
+  - the rounding: `floor` plus `rbinom` from the stream `set.seed` left, over the stored entries in column order.
+- **`run.rs`:** the library entry point (A3), from the counts, the soup profile and the clusters in memory to every output in memory.
+- **`output.rs`:** the tables as the reference script writes them, and the two 10x directories (decision G-2: `corrected_unrounded/` and `corrected/`).
+- **The command:** `scrust-soupx`, a separate GPL-2.0-only crate. It is a thin read–call–write layer with its own small helpers, never `scrust`'s GPL-3 code. It reads the raw matrix as a stream and needs a cluster for every cell.
+- **`scrust-soupx validate`:** checks an output directory against an R run (the tables byte for byte, both 10x directories entry for entry) and against a saved object's counts.
+- **The output manifest:** `docs/output_manifest.md` adds the roles of the unrounded corrected counts and of SoupX's tables.
+
+| Check | Runs | Result |
+|---|---|---|
+| M41's direct runs, the file route (`crates/soupx/tests/s3_runs.rs`): every table byte for byte, `corrected_unrounded/` and `corrected/` entry for entry, `.Random.seed` after the rounding | 10 × 2 profiles | **exact** (510,135,886 checks per profile) |
+| M41's instrumented runs: each cluster's `nUMIs` and `rho`, the cluster level's corrected sums, each cell's soup, and the above | 10 | **exact** (768,971,127 checks) |
+| Tier T's `forceAccept` and cell-level runs, both profiles | 4 × 2 | **exact** (1,023,260 checks) |
+| The command on T and P ([`m44_tiers.sbatch`](../../validation/slurm/m44_tiers.sbatch), `scrust-soupx-3274b28`): `validate` against the direct runs, and `corrected/` against the saved objects' RNA counts | 10 | **identical** |
+| The same runs at 8 and at 1 thread | 10 | **identical** files |
+| In CI (tier T, committed fixtures): the tables byte for byte and the counts' and the stream's SHA-256 as R recorded them (`s3_tier_t.rs`); the command's files equal to the in-process route's, at 1 and 3 threads; `validate`; the refusals (`crates/scrust-soupx/tests/cli.rs`) | 2 | **exact** |
+
+The command on tier P, against R's direct run. R's time is from reading through SoupX, before its writing and chain (M41).
+
+| Run | Cells | `rho` | scrust-soupx: 8 threads, 1 thread | Peak (port) | R: read + SoupX; peak to SoupX's end |
+|---|---|---|---|---|---|
+| tenx_SRR18256555 | 3,108 | 0.031 | 3.3 s, 8.0 s | 0.30 GiB | 27 s; 1.64 GiB |
+| emptydrops_10xmousebrain | 12,289 | 0.011 | 28 s, 99 s | 2.15 GiB | 214 s; 8.91 GiB |
+| emptydrops_sscovelli | 79,409 | 0.050 | 52 s, 166 s | 3.53 GiB | 374 s; 12.35 GiB |
+| tenx_amellifera | 29,235 | 0.279 | 63 s, 191 s | 3.73 GiB | 442 s; 15.54 GiB |
+| tenx_ghirsutum2 | 6,777 | 0.250 | 25 s, 58 s | 1.39 GiB | 220 s; 6.30 GiB |
+| tenx_ghirsutum1 | 6,821 | 0.498 | 19 s, 42 s | 1.10 GiB | 186 s; 5.17 GiB |
+| emptydrops_sc109 | 1,122 | 0.012 | 10 s, 24 s | 0.57 GiB | 75 s; 3.33 GiB |
+| emptydrops_chickenamygdala | 47,621 | 0.341 | 17 s, 52 s | 1.30 GiB | 140 s; 5.59 GiB |
+
+**How these were measured:**
+- The port's times include writing both 10x directories.
+- R's SoupX time includes two `adjustCounts` calls, the reference's unrounded one and the workflow's rounded one.
+- A proper benchmark with the harness's method is M46's.
+
+**Explicit zeros:** the corrected counts keep the input's stored pattern, explicit zeros included (from 809 on `emptydrops_test` to 20.6 million on `tenx_amellifera`), as the saved objects do.
+
+`cargo test --workspace` in debug and release, with the tests on R's own data required (`SCRUST_S0_RUNS=all SCRUST_S12_RUNS=all`; [`m44_cargo_tests.sbatch`](../../validation/slurm/m44_cargo_tests.sbatch), job 3523189): **439 passed, 0 failed, 5 ignored, 0 warnings** in each profile (433 before M44).
+
+**What comes next:** clustering the corrected counts (`--cluster`) and clustering on the fly are M45's.

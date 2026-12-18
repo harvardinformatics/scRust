@@ -280,3 +280,11 @@ Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M43).
 
 - [`m43_cargo_tests.sbatch`](m43_cargo_tests.sbatch): `cargo test --workspace`, debug and release, with `SCRUST_S0_RUNS=all SCRUST_S12_RUNS=all` (S1–S2 on M41's instrumented and `forceAccept` runs, reading the raw matrices; give it `--mem=64G`); into `data/m43/cargo_tests/<job id>/`.
 - [`../python/m43_manifest.py`](../python/m43_manifest.py): the manifest's M43 section.
+
+## SoupX's S3 and scrust-soupx (M44)
+
+Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M44).
+
+- [`m44_tiers.sbatch`](m44_tiers.sbatch) (`--array=1-10`, `SCRUST_SOUPX_BIN=<pinned copy>`; `--mem=96G` covers every run): `scrust-soupx` on tiers T and P at 8 and 1 threads, `scrust-soupx validate` against M41's direct runs and the saved counts; into `data/soupx/m44/tiers/<run>/`.
+- [`m44_cargo_tests.sbatch`](m44_cargo_tests.sbatch): `cargo test --workspace`, debug and release, with `SCRUST_S0_RUNS=all SCRUST_S12_RUNS=all` (S3 reads the raw matrices; give it `--mem=96G`); into `data/m44/cargo_tests/<job id>/`.
+- [`../python/m44_manifest.py`](../python/m44_manifest.py): the manifest's M44 section.
