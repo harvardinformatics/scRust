@@ -6,6 +6,7 @@ Instructions for AI coding agents working in scRust; a summary for human contrib
 
 - Standalone Rust reimplementations of the tools in the scRNA-seq preprocessing workflow. They are validated against the original tools, not against a rebuilt workflow.
 - One binary, `scrust <tool>`. GPL-3.0 ([LICENSE](LICENSE)), except `crates/rcompat/src/dqrng.rs` (AGPL-3.0, so the binary is also under AGPL-3.0 section 13); upstream licenses in [NOTICE](NOTICE).
+- SoupX (GPL-2-only) gets its own binary, `scrust-soupx`, under GPL-2.0-only (PLAN G-1). It may link only GPL-2-compatible crates: `nmath`, `rcollate` and `scio` are GPL-2.0-or-later (M42), and `crates/rcollate/tests/licences.rs` fails if its dependency tree reaches another licence. Never add a GPL-3 or AGPL-3 dependency to those crates.
 - Status and the order of the tools: [README.md](README.md) and PLAN A7.
 
 ## Reading order for a task

@@ -51,7 +51,7 @@ The steps:
 - Plan and validation framework: [docs/PLAN.md](docs/PLAN.md)
 - Working in this repository (AI agents and contributors): [AGENTS.md](AGENTS.md)
 - R vs Rust benchmarks (CPU time, peak memory, file I/O), updated with each port: [docs/benchmarks.md](docs/benchmarks.md)
-- License: GPL-3.0 ([LICENSE](LICENSE)), except `crates/rcompat/src/dqrng.rs`, ported from dqrng under the AGPL-3.0 ([third_party/licenses/AGPL-3.0.txt](third_party/licenses/AGPL-3.0.txt)). The scrust binary, as a combination, is also subject to the AGPL-3.0's section 13 (source for users over a network). Acknowledgements and upstream licenses: [NOTICE](NOTICE)
+- License: GPL-3.0 ([LICENSE](LICENSE)), except `crates/rcompat/src/dqrng.rs`, ported from dqrng under the AGPL-3.0 ([third_party/licenses/AGPL-3.0.txt](third_party/licenses/AGPL-3.0.txt)). The scrust binary, as a combination, is also subject to the AGPL-3.0's section 13 (source for users over a network). `crates/nmath`, `crates/rcollate` and `crates/scio` are GPL-2.0-or-later ([third_party/licenses/GPL-2.0.txt](third_party/licenses/GPL-2.0.txt)), so that SoupX's port, a separate GPL-2-only program, can link them. Acknowledgements and upstream licenses: [NOTICE](NOTICE)
 
 ## Running DoubletFinder
 

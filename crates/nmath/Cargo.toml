@@ -1,0 +1,17 @@
+[package]
+name = "nmath"
+description = "R's random numbers, distributions and long-double arithmetic, as R computes them"
+version.workspace = true
+edition.workspace = true
+# GPL-2.0-or-later (G-1, the user's decision of 2026-12-17): R's own code (GPL-2 | GPL-3), glibc's
+# (LGPL-2.1-or-later) and scRust's own, so that the GPL-2-only scrust-soupx (Part G) can link it as
+# well as the GPL-3 scrust. NOTICE lists what each module ports.
+license = "GPL-2.0-or-later"
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+scio.workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "rcollate"
+description = "R's collation of character vectors (Scollate through ICU), for sort(), order() and factor levels"
+version.workspace = true
+edition.workspace = true
+# GPL-2.0-or-later (G-1, the user's decision of 2026-12-17): R's Scollate (GPL-2 | GPL-3) and scRust's own
+# code, linking ICU 78.3 (Unicode-3.0), so that the GPL-2-only scrust-soupx can link it.
+license = "GPL-2.0-or-later"
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+links = "icui18n"
+
+[dependencies]
+
+[dev-dependencies]
+scio.workspace = true

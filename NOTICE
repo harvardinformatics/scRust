@@ -14,6 +14,17 @@ scrust binary, and any program built with crates/rcompat) is also subject to
 section 13 of the AGPL-3.0: if you modify it and let users interact with it
 over a network, you must offer them its source code.
 
+Three crates are licensed under the GNU General Public License, version 2 or
+(at your option) any later version (SPDX: GPL-2.0-or-later), so that the
+GPL-2-only scrust-soupx (SoupX's port, docs/PLAN.md Part G, decision G-1 of
+2026-12-17) can link them as well as the GPL-3 scrust: crates/nmath (R's own
+code, GPL-2 | GPL-3, glibc's, LGPL-2.1-or-later, and scRust's own; moved out
+of crates/rcompat in M42, which re-exports it), crates/rcollate (R's Scollate
+over ICU) and crates/scio (scRust's own code, R's make.unique and Seurat's
+feature naming, MIT). The copyright holder's consent to this licence was
+given on 2026-12-17. GPL-2.0-or-later code combines with the GPL-3.0 code of
+scrust under the GPL-3.0.
+
 scRust reimplements in Rust the algorithms of the software listed below.
 Where a reimplementation is ported from the original source code, it is a
 derivative of that software and is distributed under the GPL-3.0 as permitted
@@ -517,12 +528,38 @@ statement by statement:
   range (annkFRSearch2 and ann_FR_search, src/ANN/kd_fix_rad_search.cpp), on
   the kd-tree of fnn.rs built with buckets of 10, in dbscan.rs.
 
-Planned, with licensing to be handled when the work starts
-----------------------------------------------------------
+SoupX's primitives in crates/nmath and crates/rcollate (milestone M42) port,
+from R 4.5.3 (GPL-2 | GPL-3), each statement by statement:
+
+- src/nmath/pnorm.c (pnorm5, pnorm_both), in crates/nmath/src/pnorm.rs;
+- src/nmath/bd0.c's ebd0 with its bd0_scale table (Morten Welinder's accurate
+  deviance; the table generated from the C source's float literals),
+  dpois.c's dpois_raw, dgamma.c, pgamma.c (pgamma_smallx, pd_upper_series,
+  pd_lower_cf, pd_lower_series, dpnorm, ppois_asymp, pgamma_raw), ppois.c and
+  qgamma.c (qchisq_appr, qgamma), in crates/nmath/src/gammadist.rs;
+- src/nmath/dbinom.c (pow1p, dbinom_raw), dhyper.c and phyper.c (pdhyper,
+  with its long-double sum through crates/nmath's x87 emulation), in
+  crates/nmath/src/hyper.rs;
+- src/nmath/rbinom.c (BTPE and inversion, with nmath's static state) and
+  src/library/stats/src/random.c's random2, in crates/nmath/src/rbinom.rs;
+- src/main/summary.c's which.max and which.min (do_first_min), in
+  crates/nmath/src/which.rs;
+- src/main/util.c's Scollate as R built with ICU uses it (uloc_setDefault of
+  the collation locale, ucol_open, a UTF-8 comparison), in
+  crates/rcollate/src/lib.rs, which links ICU 78.3 (Copyright Unicode, Inc.;
+  Unicode License V3, a permissive licence compatible with the GPL; the R
+  reference env's exact build, envs/rust-dev.yml).
+
+Planned
+-------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with
-                                       GPL-3, so a SoupX reimplementation will be
-                                       built and distributed as a separate
-                                       program (or written from the published
-                                       method rather than ported).
+                                       GPL-3, so its port is built and
+                                       distributed as a separate GPL-2-only
+                                       program, scrust-soupx, linking only
+                                       GPL-2-compatible crates (G-1; the
+                                       licence test crates/rcollate/tests/
+                                       licences.rs checks it), while SoupX's
+                                       author is asked for permission to use
+                                       it under the GPL-3.
 CellBender                             BSD-3-Clause (to be confirmed for the
                                        version used).

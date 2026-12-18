@@ -29,3 +29,6 @@ dependencies:
   - libblas=3.11.0=12_h4a7cf45_openblas
   - libcblas=3.11.0=12_h0358290_openblas
   - liblapack=3.11.0=12_h47877c9_openblas
+  # ICU, the R reference env's exact build (M42): R collates character vectors (sort, order,
+  # factor levels) with ICU's root collator, so scrust-soupx calls the same library through FFI.
+  - icu=78.3=py310h44b86e0_2

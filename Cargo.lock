@@ -70,6 +70,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nmath"
+version = "0.1.0"
+dependencies = [
+ "scio",
+]
+
+[[package]]
 name = "pca"
 version = "0.1.0"
 dependencies = [
@@ -78,9 +85,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcollate"
+version = "0.1.0"
+dependencies = [
+ "scio",
+]
+
+[[package]]
 name = "rcompat"
 version = "0.1.0"
 dependencies = [
+ "nmath",
  "scio",
 ]
 

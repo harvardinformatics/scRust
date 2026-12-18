@@ -55,7 +55,7 @@ Tier T: `rho` 0.053 (`tenx_test`) and 0.016 (`emptydrops_test`), both with SoupX
 - **Gene order:** the factor's gene order differs between the two on 8 of the 10 runs.
 - **What stays the same:** the markers used, `rho`, and both count matrices are the same under both on all 10.
 - **What changes:** only `markers.tsv`'s row order (`fit$markersUsed`, where ties in tf-idf fall in the genes' order), and only on `emptydrops_sscovelli`.
-- **For the port:** its `markers.tsv` must follow en_US.UTF-8, the production locale (G7: glibc's `strcoll`). It must never fall back to C.
+- **For the port:** its `markers.tsv` must follow en_US.UTF-8, the production locale. It must never fall back to C. (M42 found that R compares en_US.UTF-8 strings through ICU 78.3's root collator, not glibc's `strcoll` as written here first: [below](#m42-the-licence-routes-groundwork-and-s0).)
 
 ### Memory and time
 
@@ -79,3 +79,50 @@ The production direct runs, one CPU. R's time per phase:
 - **`adjustCounts` dominates SoupX's own time:** `alloc` runs once per gene and cluster in `expandClusters`, 168,045 to 899,480 calls on tier P.
 - **R's peak:** up to SoupX's end it comes from the raw matrix held whole and `adjustCounts`' copies (15.5 GiB on `tenx_amellifera`, the largest raw matrix). The whole run's peak comes from the chain (62.7 GiB on `sscovelli`).
 - **The workflow's jobs** peaked at 1.5–62.1 GiB (`soupx_panel.tsv`).
+
+## M42: the licence route's groundwork and S0
+
+M42 prepares the GPL-2-only `scrust-soupx` (G-1) and ports SoupX's primitives (S0; PLAN G5, G6). The user consented, as copyright holder, to the new licences on 2026-12-17, and approved the plan the same day. No new R reference runs: the vectors read no `.rds`.
+
+### The crate split
+
+| Crate | Licence | What it holds |
+|---|---|---|
+| `nmath` (new) | GPL-2.0-or-later | the 13 `rcompat` modules ported from R's own code (GPL-2 \| GPL-3) or glibc's, or written here: `rng`, `normal`, `libm`, `summary`, `arith`, `ldouble`, `order`, `padjust`, `quantile`, `gamma`, `nbinom`, `toms708`, `binom`; and S0's additions |
+| `rcollate` (new) | GPL-2.0-or-later | R's `Scollate` over ICU 78.3 |
+| `scio` | GPL-2.0-or-later (was GPL-3.0-only) | scRust's own I/O, R's `make.unique`, Seurat's feature naming (MIT) |
+| `rcompat` | GPL-3.0-only AND AGPL-3.0-only (unchanged) | the rest (dqrng, MCMCprecision, libstdc++'s random numbers, OpenBLAS and the other ports); it re-exports `nmath`, so every `rcompat::` path still works and no other crate changed |
+
+`crates/rcollate/tests/licences.rs` reads every workspace crate's licence and follows the normal dependencies of the crates `scrust-soupx` builds on. These are `nmath`, `rcollate` and `scio` now, and `soupx` and `scrust-soupx` once they exist. The test fails if any of them reaches a licence other than GPL-2.0-or-later, GPL-2.0-only or MIT. The workspace has no crate from outside the repository. The GPL-2's text is in `third_party/licenses/GPL-2.0.txt`.
+
+### S0
+
+| Check | Cases | Result |
+|---|---|---|
+| R 4.5.3's vectors ([`s0_vectors.R`](../../validation/R/s0_vectors.R), [`m42_vectors.sbatch`](../../validation/slurm/m42_vectors.sbatch); `crates/nmath/tests/s0_vectors.rs`): `dgamma`, `pgamma`, `ppois`, `qgamma`, `pnorm`, `dbinom`, `dhyper` and `phyper`, `which.max`, `rbinom` with `.Random.seed` after each case | 46,025 | **exact** |
+| M41's ten instrumented runs, every stage recomputed from its inputs (`crates/nmath/tests/s0_soupx.rs`): `estimateNonExpressingCells`' `ppois` and BH; `autoEstCont`'s `pp`, `qq`, the `qgamma` intervals, the grid, the posterior and its `which.max`; `quickMarkers`' `phyper` q-values | 39,351,052 values | **exact** |
+| Collation: R's `levels(factor())` of every feature name `Read10X` gives, on the 62 runs (`crates/rcollate/tests/s0_collation.rs`) | 2,297,584 names | **identical** |
+
+What M42 ported, each statement by statement (NOTICE has the list):
+- `pnorm`;
+- the gamma and Poisson family: `ebd0` with its table, generated from the C source's `float` literals, `dpois_raw`, `dgamma`, `pgamma` with every helper, `ppois`, `qchisq_appr` and `qgamma` with R's Newton steps;
+- `pow1p`, `dbinom_raw`, `dhyper`, and `phyper` with `pdhyper`'s long-double sum (through the x87 emulation);
+- `rbinom` (inversion and BTPE, nmath's static state);
+- `which.max`.
+
+### Collation, corrected
+
+Part G assumed that R sorts strings with glibc's `strcoll`. R built with ICU, as the workflow's R is (`capabilities("ICU")`), compares through an ICU collator instead, unless `LC_ALL` or `LC_COLLATE` is C. On its first comparison R sets ICU's default locale from `LC_COLLATE`. Under en_US.UTF-8 that collator uses ICU 78.3's root rules (`icuGetCollate("actual")` is `"root"`).
+
+So M41's probe compared C with ICU root, not with glibc's en_US. Its finding stands: C changes only `markers.tsv`'s order, on one of ten runs.
+
+The user chose on 2026-12-17 to link the same library ("Link ICU 78.3"):
+- `envs/rust-dev.yml` and its pin file add the R env's exact ICU build (`icu=78.3=py310h44b86e0_2`);
+- `rcollate` calls `uloc_setDefault` and `ucol_open(NULL)` as R does, then compares the strings' UTF-8 with `ucol_strcollUTF8`;
+- ties fall back to position, as R's `order()` breaks them.
+
+The `scrust` binary does not link ICU; only `scrust-soupx` will.
+
+### Tests
+
+`cargo test --workspace` in debug and release, with the S0 tests on R's own data required (`SCRUST_S0_RUNS=all`; [`m42_cargo_tests.sbatch`](../../validation/slurm/m42_cargo_tests.sbatch)): **430 passed, 0 failed, 5 ignored, 0 warnings** in each profile (job 3325950; 414 before M42). The committed fixtures grow by 0.57 MB (`tests/fixtures/nmath/`, gzipped), to about 20.0 MB.
