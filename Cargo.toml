@@ -22,6 +22,7 @@ members = [
     "crates/emptydrops",
     "crates/decontx",
     "crates/soupx",
+    "crates/scrust-soupx",
     "crates/scrust",
 ]
 

@@ -1,0 +1,23 @@
+[package]
+name = "scrust-soupx"
+description = "SoupX 1.6.2's ambient RNA correction, as the workflow's soupx.R calls it (docs/PLAN.md Part G)"
+version.workspace = true
+edition.workspace = true
+# GPL-2.0-only (G-1): this program contains a port of SoupX 1.6.2 (GPL-2). It links only GPL-2-compatible
+# crates (crates/rcollate/tests/licences.rs checks it) and never scrust's GPL-3 code.
+license = "GPL-2.0-only"
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "scrust-soupx"
+path = "src/main.rs"
+
+[dependencies]
+nmath.workspace = true
+rcollate.workspace = true
+scio.workspace = true
+soupx.workspace = true
+
+[dev-dependencies]
