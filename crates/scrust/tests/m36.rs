@@ -52,9 +52,13 @@ fn counts(run: &str) -> String {
         let cells = scio::tenx::read_text(fixtures().join("emptydrops/test/reference/cells_fdr0.001.txt")).unwrap();
         let want: std::collections::HashSet<&str> = cells.lines().collect();
         let keep: Vec<bool> = input.barcodes.iter().map(|b| want.contains(b.as_str())).collect();
-        let tmp = dir.with_extension(format!("tmp{}", std::process::id()));
+        // unique per thread: the tests of this file run in one process, and several build this input at once
+        let tmp = dir.with_extension(format!("tmp{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
         input.keep_cells(&keep).write(&tmp, "scrust m36 test", 1).unwrap();
-        let _ = std::fs::rename(&tmp, &dir);
+        if std::fs::rename(&tmp, &dir).is_err() {
+            // another thread's copy is already in place (the rename is atomic: a directory is complete or absent)
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
     }
     dir.display().to_string()
 }
