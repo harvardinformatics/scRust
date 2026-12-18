@@ -273,3 +273,10 @@ Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M42).
 - [`m42_vectors.sbatch`](m42_vectors.sbatch): `../R/s0_vectors.R`, R's vectors for `crates/nmath`'s S0 functions into `tests/fixtures/nmath/s0_*` (then `gzip -9n`), and R's `levels(factor())` of every run's feature names into `data/soupx/s0/collation/`, under `LC_COLLATE` en_US.UTF-8 (R compares through ICU 78.3). Reads no `.rds`.
 - [`m42_cargo_tests.sbatch`](m42_cargo_tests.sbatch): `cargo test --workspace`, debug and release, with `SCRUST_S0_RUNS=all` (the S0 tests on M41's instrumented runs and on the 62 runs' collation must find their data); into `data/m42/cargo_tests/<job id>/`.
 - [`../python/m42_manifest.py`](../python/m42_manifest.py): the manifest's M42 section.
+
+## SoupX's S1–S2 (M43)
+
+Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M43).
+
+- [`m43_cargo_tests.sbatch`](m43_cargo_tests.sbatch): `cargo test --workspace`, debug and release, with `SCRUST_S0_RUNS=all SCRUST_S12_RUNS=all` (S1–S2 on M41's instrumented and `forceAccept` runs, reading the raw matrices; give it `--mem=64G`); into `data/m43/cargo_tests/<job id>/`.
+- [`../python/m43_manifest.py`](../python/m43_manifest.py): the manifest's M43 section.

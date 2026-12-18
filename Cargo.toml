@@ -21,6 +21,7 @@ members = [
     "crates/scdblfinder",
     "crates/emptydrops",
     "crates/decontx",
+    "crates/soupx",
     "crates/scrust",
 ]
 
@@ -37,6 +38,7 @@ publish = false
 [workspace.dependencies]
 nmath = { path = "crates/nmath" }
 rcollate = { path = "crates/rcollate" }
+soupx = { path = "crates/soupx" }
 rcompat = { path = "crates/rcompat" }
 scio = { path = "crates/scio" }
 sctransform = { path = "crates/sctransform" }

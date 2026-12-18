@@ -126,3 +126,28 @@ The `scrust` binary does not link ICU; only `scrust-soupx` will.
 ### Tests
 
 `cargo test --workspace` in debug and release, with the S0 tests on R's own data required (`SCRUST_S0_RUNS=all`; [`m42_cargo_tests.sbatch`](../../validation/slurm/m42_cargo_tests.sbatch)): **430 passed, 0 failed, 5 ignored, 0 warnings** in each profile (job 3325950; 414 before M42). The committed fixtures grow by 0.57 MB (`tests/fixtures/nmath/`, gzipped), to about 20.0 MB.
+
+## M43: the soup profile and the contamination estimate (S1–S2)
+
+M43 starts the port: the crate `soupx` (GPL-2.0-only, G-1, linking only `nmath`, `rcollate` and `scio`; `crates/rcollate/tests/licences.rs` checks it). It holds SoupX's estimation, as the workflow calls it:
+- [`profile.rs`](../../crates/soupx/src/profile.rs): the soup profile (`estimateSoup`, droplets with 0 < total < 100), streamed from the raw matrix. Each droplet's entries are kept only until its total is known, so the raw matrix is never held whole.
+- [`markers.rs`](../../crates/soupx/src/markers.rs): `quickMarkers`, with the genes and clusters in R's collation through `rcollate`, then `autoEstCont`'s marker filter (`order` by gene, then `−tfidf`, then position, as R's `listgreater` orders).
+- [`estimate.rs`](../../crates/soupx/src/estimate.rs) runs `autoEstCont`:
+  - the cluster sums and the soup cut (`quantile`);
+  - `estimateNonExpressingCells`;
+  - the estimates (`ppois`, BH, `qgamma`'s intervals);
+  - the posterior over the grid, `which.max` and the half-maximum range;
+  - `setContaminationFraction` (the stops, warnings and messages, `forceAccept`);
+  - the workflow's fallback: `autoEstCont` again with `forceAccept = TRUE` after any error, with `soupx.R`'s message.
+
+Messages and warnings are kept in the order R emits them, and a `stop` returns R's text as an error. The correction (`adjustCounts`), the command and the outputs' files are M44's.
+
+| Check (`crates/soupx/tests/s12_runs.rs`) | Runs | Result |
+|---|---|---|
+| Against M41's instrumented runs: the streamed soup profile; `quickMarkers`' factor levels and tables (`nObs`, tf, ntf, idf, score, q-values, the second best and its name) and its table; `soupMin` and the targets; `estimateNonExpressingCells`' `cnts`, `exp`, p-values before and after BH, the clusters' minima and the cells' flags; `ute`, `expCnts`, `obsCnts`, `pp`, `qq`, `rhos`, `rhoIdx`; the posterior, prior and window; every output (`soup_profile.tsv`, `markers.tsv`, `estimates.tsv`, `posterior.tsv`, `metadata.tsv`), `rhoFWHM`, and the messages and warnings in order | 10 (T and P) | **exact** (139,111,362 checks) |
+| Tier T's `forceAccept` runs: the first attempt's stop ("Extremely high contamination estimated (0.6)…"), the fallback's messages, `rho` 0.6 | 2 | **exact** (16,674 checks) |
+| In CI, from the committed fixtures (`tests/fixtures/soupx/`: the filtered counts, the base labels, R's soup profile, and R's outputs of the direct and the force runs) | 2 × 2 | **exact** (33,348 checks) |
+
+Every `rho` matches the workflow's log: from 0.011 (`emptydrops_10xmousebrain`) to 0.498 (`tenx_ghirsutum1`), and 0.279 from `tenx_amellifera`'s single estimate. The committed fixtures grow by 0.61 MB, with the references gzipped by M40's rule.
+
+`cargo test --workspace` in debug and release, with the tests on R's own data required (`SCRUST_S0_RUNS=all SCRUST_S12_RUNS=all`; [`m43_cargo_tests.sbatch`](../../validation/slurm/m43_cargo_tests.sbatch), job 3492073): **433 passed, 0 failed, 5 ignored, 0 warnings** in each profile.
