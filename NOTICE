@@ -550,6 +550,17 @@ from R 4.5.3 (GPL-2 | GPL-3), each statement by statement:
   Unicode License V3, a permissive licence compatible with the GPL; the R
   reference env's exact build, envs/rust-dev.yml).
 
+crates/soupx (milestones M43 on) is a port of SoupX 1.6.2 (Matthew Young;
+GPL-2), and is distributed under the GPL-2.0 only (SPDX: GPL-2.0-only;
+third_party/licenses/GPL-2.0.txt), as part of the separate program
+scrust-soupx, never of scrust. M43 translates statement by statement:
+estimateSoup (R/estimateSoup.R, as SoupChannel calls it, the raw matrix read
+as a stream), quickMarkers (R/quickMarkers.R), autoEstCont
+(R/autoEstCont.R), estimateNonExpressingCells (R/estimateNonExpressingCells.R)
+and setContaminationFraction (R/setProperties.R), in crates/soupx/src/
+profile.rs, markers.rs and estimate.rs; and the workflow's fallback to
+forceAccept (scRNAseq-preprocessing, workflow/scripts/soupx.R).
+
 Planned
 -------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with

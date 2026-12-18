@@ -1812,3 +1812,19 @@ criterion = "identical"
 runs = 62
 names = 2297584
 icu = "78.3"
+
+# S1-S2 (G5; milestone M43): crates/soupx's soup profile (streamed from the raw matrix), quickMarkers, the marker
+# filter, estimateNonExpressingCells, the estimates, the posterior, rho and setContaminationFraction, bit for bit
+# (crates/soupx/tests/s12_runs.rs, SCRUST_S12_RUNS=all), against M41's ten instrumented runs of tiers T and P: every
+# stage's matrices (quickMarkers' tables and factor levels, nObs, tf, ntf, idf, score, q-values, the second best;
+# soupMin and the targets; cnts, exp, the ppois p-values before and after BH, the clusters' minima and flags; ute,
+# expCnts, obsCnts, pp, qq, rhos, rhoIdx; the posterior, the prior and the window) and every output (soup_profile.tsv,
+# markers.tsv, estimates.tsv, posterior.tsv, metadata.tsv, rhoFWHM, the messages and warnings in order):
+# 139,111,362 checks. And tier T's forceAccept runs (the first attempt's stop, the workflow's fallback): 16,674
+# checks; in CI, tier T from the committed fixtures (tests/fixtures/soupx/), both kinds: 33,348.
+[soupx.S1_S2]
+criterion = "exact"
+runs = 10
+checks = 139111362
+force_accept_runs = 2
+force_accept_checks = 16674

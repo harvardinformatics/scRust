@@ -1,0 +1,17 @@
+[package]
+name = "soupx"
+description = "SoupX 1.6.2's estimation and correction of ambient RNA, ported (docs/PLAN.md Part G)"
+version.workspace = true
+edition.workspace = true
+# GPL-2.0-only, as SoupX 1.6.2 (G-1, the user's decision of 2026-12-17): a port of SoupX's code is a
+# derivative of it. It links only GPL-2-compatible crates (crates/rcollate/tests/licences.rs checks it):
+# never add a GPL-3 or AGPL-3 dependency.
+license = "GPL-2.0-only"
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+nmath.workspace = true
+rcollate.workspace = true
+scio.workspace = true

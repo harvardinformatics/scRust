@@ -141,6 +141,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soupx"
+version = "0.1.0"
+dependencies = [
+ "nmath",
+ "rcollate",
+ "scio",
+]
+
+[[package]]
 name = "xgboost"
 version = "0.1.0"
 dependencies = [
