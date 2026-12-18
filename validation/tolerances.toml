@@ -1774,10 +1774,41 @@ panel_with_explicit_zeros = 60
 # the saved counts). factor(rownames(toc))'s gene order differs between C and en_US.UTF-8 on 8 of the 10 instrumented
 # runs; the markers used, rho and both count matrices are the same under both on all 10; markers.tsv's order
 # (fit$markersUsed: ties in tf-idf ordered by the genes' collation) differs on emptydrops_sscovelli. The port's
-# markers.tsv follows en_US.UTF-8 (glibc's strcoll).
+# markers.tsv follows R's en_US.UTF-8 collation: R built with ICU compares through ICU 78.3's root collator, not
+# glibc's strcoll (M42's correction; [soupx.S0_collation]).
 [soupx.collation]
 criterion = "recorded"
 locale = "en_US.UTF-8"
 gene_order_differs = 8
 markers_order_differs = 1
 outputs_otherwise_identical = 10
+
+# S0 primitives (G5; milestone M42): crates/nmath's additions for SoupX, every value bit for bit, against R 4.5.3
+# (validation/R/s0_vectors.R; crates/nmath/tests/s0_vectors.rs): dgamma (27,459 cases, both logs, shapes below, at and
+# above 1, SoupX's posterior terms), pgamma (13,572: every branch, both tails and logs), ppois (2,816), qgamma (674,
+# both tails, log.p), pnorm (420), dbinom (638), dhyper and phyper (426, SoupX-like tables and Gnumeric's cancellation
+# case), which.max (6), and rbinom (14 cases, 4,750 draws: inversion and BTPE, nmath's static state carried from case
+# to case, SoupX's rounding with integral entries among the fractional) with .Random.seed after each case.
+[soupx.S0]
+criterion = "exact"
+cases = 46025
+
+# S0 on R's own runs (crates/nmath/tests/s0_soupx.rs, SCRUST_S0_RUNS=all): on M41's ten instrumented runs, recomputed
+# from each stage's inputs and compared with what R computed there: estimateNonExpressingCells' ppois and BH,
+# autoEstCont's pp and qq, the qgamma intervals (rhoHigh, rhoLow), the grid, the posterior (mean of dgamma) and its
+# which.max (rhoEst), and quickMarkers' phyper q-values with BH by cluster: 39,351,052 values.
+[soupx.S0_runs]
+criterion = "exact"
+runs = 10
+values = 39351052
+
+# Collation (G7; M42): R built with ICU (the workflow's env) compares strings through ICU's collator unless the
+# collation locale is C; under LC_COLLATE en_US.UTF-8 that is ICU 78.3's root rules (icuGetCollate("actual") is
+# "root"), not glibc's strcoll. crates/rcollate links the same ICU 78.3 (the user's decision of 2026-12-17) and gives
+# R's levels(factor()) of every feature name Read10X gives on the 62 runs (tiers T, P and the panel):
+# 2,297,584 names (crates/rcollate/tests/s0_collation.rs).
+[soupx.S0_collation]
+criterion = "identical"
+runs = 62
+names = 2297584
+icu = "78.3"

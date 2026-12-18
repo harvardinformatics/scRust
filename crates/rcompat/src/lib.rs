@@ -57,14 +57,16 @@
 //!   (Rcpp sugar's `double` `sum`, `max`, `colSums` and `rowSums`), and base R's long-double
 //!   [`summary::row_sums`], [`summary::col_sums`] and [`summary::col_means`].
 //!
+//! Since M42 the modules R's own code gives ([`rng`], [`normal`], [`summary`], [`ldouble`], [`arith`],
+//! [`order`], [`padjust`], [`quantile`], [`gamma`], [`nbinom`], [`toms708`], [`binom`], [`libm`]) live in
+//! the crate `nmath` (GPL-2.0-or-later, Part G's licence route) and are re-exported here unchanged.
+//!
 //! Indices are 0-based throughout (R's minus one). Functions that call the C math library ([`libm`])
 //! use the system glibc, as R does.
 
 pub mod approx;
-pub mod arith;
 pub mod bandwidth;
 pub mod beta;
-pub mod binom;
 pub mod boost;
 pub mod blas;
 pub mod cxx;
@@ -75,30 +77,23 @@ pub mod exponential;
 pub mod fft;
 pub mod findinterval;
 pub mod format;
-pub mod gamma;
-pub mod ldouble;
-pub mod libm;
 pub mod linpack;
 pub mod matrixstats;
-pub mod nbinom;
-pub mod normal;
 pub mod optimize;
-pub mod order;
-pub mod padjust;
 pub mod pcg;
 pub mod poisson;
 pub mod port;
 mod powl10;
-pub mod quantile;
 pub mod rcpp;
 pub mod rle;
-pub mod rng;
 pub mod sample;
 pub mod smooth;
 pub mod strtod;
-pub mod summary;
-pub mod toms708;
 pub mod zeroin;
+
+// R's own random numbers, distributions and long-double arithmetic: the crate nmath since M42
+// (GPL-2.0-or-later, for scrust-soupx), re-exported so that every path stays `rcompat::<module>`.
+pub use nmath::{arith, binom, gamma, ldouble, libm, nbinom, normal, order, padjust, quantile, rng, summary, toms708};
 
 pub use arith::{r_pow, round, round_digits, seq_by, seq_length_out};
 pub use format::as_character;

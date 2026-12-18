@@ -6,6 +6,8 @@
 # envs/rust-dev.yml.
 resolver = "3"
 members = [
+    "crates/nmath",
+    "crates/rcollate",
     "crates/rcompat",
     "crates/scio",
     "crates/sctransform",
@@ -33,6 +35,8 @@ publish = false
 # Shared stages are library crates linked into every tool that needs them, never copied
 # (plan A1). Members depend on each other with `<name>.workspace = true`.
 [workspace.dependencies]
+nmath = { path = "crates/nmath" }
+rcollate = { path = "crates/rcollate" }
 rcompat = { path = "crates/rcompat" }
 scio = { path = "crates/scio" }
 sctransform = { path = "crates/sctransform" }

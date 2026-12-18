@@ -29,3 +29,4 @@ https://conda.anaconda.org/conda-forge/linux-64/libblas-3.11.0-12_h4a7cf45_openb
 https://conda.anaconda.org/conda-forge/linux-64/rust-1.99.1-h6344a40_1.conda#3b21c9a87004a5664c6543fec63e1b4e4c3449cd68eae058733d338c6defc392
 https://conda.anaconda.org/conda-forge/linux-64/libcblas-3.11.0-12_h0358290_openblas.conda#8ea7d98b71e1200e2e4141c1813d6950e6acc917d220bbf54058390d252460f8
 https://conda.anaconda.org/conda-forge/linux-64/liblapack-3.11.0-12_h47877c9_openblas.conda#f048e68a22fbdd927b8a7e007c3da19c6f1d2c08a9e4f6065af68f463c369f19
+https://conda.anaconda.org/conda-forge/linux-64/icu-78.3-py310h44b86e0_2.conda#9f07834f0c546ab14d885ce0366285f61f44e326c0edd1fc63b8294e113ae432

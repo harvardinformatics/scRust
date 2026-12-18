@@ -3,7 +3,10 @@ name = "scio"
 description = "Sparse matrix and table I/O for scRust's tools"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# GPL-2.0-or-later (G-1, the user's decision of 2026-12-17): scRust's own code, R's make.unique
+# (GPL-2 | GPL-3) and Seurat's feature naming (MIT), so that the GPL-2-only scrust-soupx (Part G) can
+# link it as well as the GPL-3 scrust.
+license = "GPL-2.0-or-later"
 repository.workspace = true
 rust-version.workspace = true
 publish.workspace = true

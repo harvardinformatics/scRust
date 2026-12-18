@@ -34,7 +34,17 @@ mod sys_int {
     use std::os::raw::c_int;
     extern "C" {
         pub fn ldexp(x: f64, e: c_int) -> f64;
+        pub fn frexp(x: f64, e: *mut c_int) -> f64;
     }
+}
+
+/// `frexp(x)`: `(r, e)` with `x = r * 2^e` and `r` in [0.5, 1) (milestone M42: R's `ebd0`).
+#[inline]
+pub fn frexp(x: f64) -> (f64, i32) {
+    let mut e: std::os::raw::c_int = 0;
+    // SAFETY: a pure C math function writing one int through a valid pointer.
+    let r = unsafe { sys_int::frexp(x, &mut e) };
+    (r, e)
 }
 
 /// `ldexp(x, e)`: `x * 2^e`, rounded once (exact unless the result is subnormal or overflows).
