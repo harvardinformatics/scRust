@@ -56,11 +56,16 @@ jobs:
       # A pinned release from GitHub, checked against its SHA-256: micro.mamba.pm's "latest" endpoint
       # returned HTTP 500 on 2026-12-10 and failed main's run before any test. (Rocky 8's curl 7.61 has no
       # --retry-all-errors.)
+      # On 2026-12-18 mamba-org rebuilt the 2.10.0-0 assets in place (micromamba-releases#114, #115): conda-forge's
+      # binary (micromamba-2.10.0-0.tar.bz2, sha256 9a979762...; its bin/micromamba was the old pin, 701f39c0...)
+      # with the build prefix's 33 occurrences rewritten to /opt/micromamba-unrelocated-prefix, NUL-padded, so that
+      # OpenSSL no longer reads its config from a path a local user could create. That rewrite of conda-forge's
+      # binary reproduces this hash exactly.
       - name: Install micromamba
         shell: bash
         env:
           MICROMAMBA_VERSION: 2.10.0-0
-          MICROMAMBA_SHA256: 701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd
+          MICROMAMBA_SHA256: 443d1d661dae658b6759b11202ab3f914678e4a0fff571d27c0d574182d1b520
         run: |
           mkdir -p /opt/micromamba/bin
           curl -fsSL --retry 5 --retry-connrefused -o /opt/micromamba/bin/micromamba \

@@ -288,3 +288,11 @@ Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M44).
 - [`m44_tiers.sbatch`](m44_tiers.sbatch) (`--array=1-10`, `SCRUST_SOUPX_BIN=<pinned copy>`; `--mem=96G` covers every run): `scrust-soupx` on tiers T and P at 8 and 1 threads, `scrust-soupx validate` against M41's direct runs and the saved counts; into `data/soupx/m44/tiers/<run>/`.
 - [`m44_cargo_tests.sbatch`](m44_cargo_tests.sbatch): `cargo test --workspace`, debug and release, with `SCRUST_S0_RUNS=all SCRUST_S12_RUNS=all` (S3 reads the raw matrices; give it `--mem=96G`); into `data/m44/cargo_tests/<job id>/`.
 - [`../python/m44_manifest.py`](../python/m44_manifest.py): the manifest's M44 section.
+
+## scrust-soupx's clustering chain (M45)
+
+Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M45).
+
+- [`m45_cluster.sbatch`](m45_cluster.sbatch) (`--array=1-10`, `portable` or `production`; `SCRUST_SOUPX_BIN` and `SCRUST_BIN`, pinned copies of both programs): `scrust-soupx` with clustering on the fly and `--cluster` (with and without `--cluster-export`) against the two-command route, M41's direct R runs of the profile, the saved objects and the base labels; into `data/soupx/m45/<profile>/<run>/`.
+- [`m45_cargo_tests.sbatch`](m45_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M44's; into `data/m45/cargo_tests/<job id>/`.
+- [`../python/m45_manifest.py`](../python/m45_manifest.py): the manifest's M45 section.
