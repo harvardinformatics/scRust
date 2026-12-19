@@ -54,6 +54,16 @@
 #     profile (M33's direct-production-c1, through scrust validate decontx); p's decontX files against d's, its
 #     decontaminated_clusters/ against c's. At 1 and 32 threads: variants d1, u1, c1, p1, d32, u32, c32, p32, in
 #     that order (VARIANTS as for doubletfinder_m15)
+#   SCRUST_SOUPX_BIN=<binary> SCRUST_BIN=<binary> sbatch --job-name=bench-rust-<tool> run_rust.sbatch soupx soupx_<run> <rep>
+#     milestone M46, with one pair of binaries (scrust-soupx runs scrust cluster as a separate program, found by
+#     --scrust), the filtered and raw matrices read in place with the base object's labels (M33's
+#     export/base/labels.tsv): s: scrust-soupx --counts <filtered> --clusters <labels> --raw <raw> (SoupX alone);
+#     c: scrust cluster --counts <s's corrected/> --preset workflow --percent-mt --export (the clustering soupx.R
+#     runs after SoupX); p: the whole rule in one command, scrust-soupx ... --cluster --cluster-export (its CPU time
+#     and peak include its scrust cluster child's: wait4's rusage). s's and p's files against R's direct run in the
+#     production profile (M41's direct-production-c1, through scrust-soupx validate --reference); p's SoupX files
+#     against s's, its corrected_clusters/ against c's. At 1 and 32 threads: variants s1, c1, p1, s32, c32, p32, in
+#     that order (VARIANTS as for doubletfinder_m15)
 #
 # Submit from the repository's top directory (the paths below are the repository's). The binary is
 # $SCRUST_BIN, by default main's code as verified for M13 (data/benchmarks/bin/scrust-b6f6e4e,
@@ -87,7 +97,7 @@ source /n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq-preprocessi
 model=$(lscpu | sed -n 's/^Model name: *//p')
 case $model in *8480CL*) ;; *) echo "$(hostname -s): CPU model '$model', not an 8480CL; not run" >&2; exit 3 ;; esac
 
-[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder|scdblfinder_xgb|emptydrops|decontx <object> <rep>" >&2; exit 2; }
+[ $# -eq 3 ] || { echo "usage: run_rust.sbatch cluster|cluster_regress|doubletfinder|doubletfinder_m15|scdblfinder|scdblfinder_xgb|emptydrops|decontx|soupx <object> <rep>" >&2; exit 2; }
 tool=$1 obj=$2 rep=$3
 S=$(realpath "${SCRUST_ROOT:-${SLURM_SUBMIT_DIR:-$PWD}}")  # the repository (submit from its top directory)
 B=$S/data/benchmarks
@@ -416,6 +426,66 @@ decontx)
             if want d && want c; then
                 same "p$t" "$out3" "$out" "${decontx_files[@]}"
                 same "p$t" "$out3/decontaminated_clusters" "$out2" "${clustering[@]}"
+            fi
+        fi
+        prune "$out"; prune "$out2"; prune "$out3"
+    done
+    ;;
+soupx)
+    r=${obj#soupx_}
+    col() { awk -F'\t' -v r="$r" -v c="$1" 'NR == 1 { for (k = 1; k <= NF; k++) n[$k] = k } $1 == r { print $(n[c]) }' "$S/validation/soupx_panel.tsv"; }
+    filtered=$(col filtered)
+    # the emptyDrops arm's filtered matrices are named relative to the pipeline's checkout (read in place)
+    case $filtered in /*) ;; *) filtered=/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocessing/scRNAseq-preprocessing/$filtered ;; esac
+    raw=$(col raw)
+    labels=$S/data/decontx/$r/export/base/labels.tsv
+    ref=$S/data/soupx/$r/runs/direct-production-c1
+    SOUPX=$(realpath "${SCRUST_SOUPX_BIN:?set SCRUST_SOUPX_BIN to the pinned scrust-soupx}")
+    SCRUST=$BIN
+    [ -d "$filtered" ] && [ -d "$raw" ] && [ -f "$labels" ] && [ -d "$ref" ] || { echo "$obj: no input, labels or R run" >&2; exit 2; }
+    echo "scrust-soupx=$SOUPX sha256=$(sha256sum "$SOUPX" | cut -c1-16) $("$SOUPX" --version 2>&1 | head -n 1)" >> "$run/env.txt"
+    VARIANTS=${VARIANTS:-s c p}
+    validate_ref() {
+        if "$SOUPX" validate --out "$2" --reference "$ref" > "$run/$1/validate.txt" 2>&1; then
+            echo "scrust-soupx validate --reference: identical" >> "$run/$1/same.txt"
+        else
+            echo "scrust-soupx validate --reference: DIFFERENT" >> "$run/$1/same.txt"
+            status=1
+        fi
+        echo "  vs $ref: $(tail -n 1 "$run/$1/same.txt")"
+    }
+    soupx_files=(soup_profile.tsv markers.tsv estimates.tsv posterior.tsv metadata.tsv corrected_unrounded/matrix.mtx.gz
+                 corrected/matrix.mtx.gz corrected/barcodes.tsv.gz corrected/features.tsv.gz)
+    clustering=(seurat_clusters.tsv seurat_clusters_levels.txt metadata.tsv nclusters.txt cluster_ids.txt pca/embeddings.tsv
+                neighbors/snn.mtx.gz sct/corrected_counts.mtx.gz sct/scale_data.npy counts/matrix.mtx.gz)
+    given=(--counts "$filtered" --clusters "$labels" --raw "$raw")
+    ins="$filtered;$raw;$labels"
+    for t in 1 32; do
+        out=$scratch/s$t
+        out2=$scratch/c$t
+        out3=$scratch/p$t
+        if want s; then
+            BIN=$SOUPX
+            measure "s$t" "$ins" "$out" -- "${given[@]}" --out "$out" --threads "$t"
+            BIN=$SCRUST
+            echo "variant_binary=$SOUPX" >> "$run/s$t/env.txt"
+            validate_ref "s$t" "$out"
+        fi
+        if want c; then
+            measure "c$t" "$out/corrected" "$out2" -- cluster --counts "$out/corrected" --preset workflow --percent-mt \
+                --export --out "$out2" --threads "$t"
+            cp "$out2/nclusters.txt" "$run/c$t/nclusters.txt" 2>/dev/null
+            cp "$out2/cluster_ids.txt" "$run/c$t/cluster_ids.txt" 2>/dev/null
+        fi
+        if want p; then
+            BIN=$SOUPX
+            measure "p$t" "$ins" "$out3" -- "${given[@]}" --cluster --cluster-export --scrust "$SCRUST" --out "$out3" --threads "$t"
+            BIN=$SCRUST
+            echo "variant_binary=$SOUPX (scrust cluster: $SCRUST)" >> "$run/p$t/env.txt"
+            validate_ref "p$t" "$out3"
+            if want s && want c; then
+                same "p$t" "$out3" "$out" "${soupx_files[@]}"
+                same "p$t" "$out3/corrected_clusters" "$out2" "${clustering[@]}"
             fi
         fi
         prune "$out"; prune "$out2"; prune "$out3"

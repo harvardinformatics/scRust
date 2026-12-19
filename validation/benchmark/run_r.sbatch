@@ -18,6 +18,10 @@
 # (validation/benchmark/workflow_decontx/, the pipeline at eafeafe; DECONTX_THREADS=1, as the rule's threads), and
 # checks the clusters against the numbers that job logged (validation/clustering_panel.tsv) and the cells dropped
 # after rounding against M33's record of the rerun (validation/decontx_panel.tsv).
+# Tool soupx (milestone M46) runs soupx.R as the workflow's rerun of 2026-12-03 ran it
+# (validation/benchmark/workflow_soupx/, the pipeline at eafeafe), and checks the clusters against the numbers that
+# job logged (validation/clustering_panel.tsv) and SoupX's messages (the markers, the estimates, rho, the fallback,
+# the expansion) against that job's log (validation/soupx_panel.tsv's log), in order.
 #
 #   sbatch --mem=<mem> --time=<time> --job-name=bench-r-<tool> run_r.sbatch <tool> <object> <rep>
 #   (submit_r.sh takes <mem> and <time> from r_runs.tsv)
@@ -76,6 +80,7 @@ wf=workflow
 [ "$tool" = scdblfinder ] && wf=workflow_scdblfinder
 [ "$tool" = emptydrops ] && wf=workflow_emptydrops
 [ "$tool" = decontx ] && wf=workflow_decontx
+[ "$tool" = soupx ] && wf=workflow_soupx
 ln -s "$S/validation/benchmark/$wf" "$run/work/workflow"
 args=${args//\{out\}/$run/out}
 
@@ -125,7 +130,7 @@ cat "$run/outputs.tsv"
 {
     ncl=$(cat "$run"/out/*_nclusters.txt 2>/dev/null)
     echo "nclusters=$ncl ids=$(paste -sd, "$run"/out/*_cluster_ids.txt 2>/dev/null)"
-    if [ "$tool" = cluster ] || [ "$tool" = emptydrops ] || [ "$tool" = decontx ]; then
+    if [ "$tool" = cluster ] || [ "$tool" = emptydrops ] || [ "$tool" = decontx ] || [ "$tool" = soupx ]; then
         want=$(awk -F'\t' -v o="$obj" 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $1 == o {print $c["log_final_clusters"]}' \
             $S/validation/clustering_panel.tsv)
         echo "workflow's final clusters (clustering_panel.tsv): $want"
@@ -172,6 +177,18 @@ print("scdblfinder messages: same" if i == len(want) else "scdblfinder messages:
             $S/validation/decontx_panel.tsv)
         echo "dropped cells: ${got:-0}; the rerun's (decontx_panel.tsv): $want"
         [ "${got:-0}" = "$want" ] && echo "dropped: same" || echo "dropped: DIFFERENT"
+    fi
+    if [ "$tool" = soupx ]; then
+        # SoupX's own messages, in order, against the rerun's job log (the markers, the estimates, rho, the fallback
+        # to forceAccept, the expansion to cells)
+        log=$(awk -F'\t' -v r="${obj#soupx_}" 'NR == 1 {for (i = 1; i <= NF; i++) c[$i] = i; next} $1 == r {print $c["log"]}' \
+            $S/validation/soupx_panel.tsv)
+        pat='genes passed tf-idf cut-off|independent estimates of rho|^Estimated global rho|^autoEstCont failed|^Expanding counts from'
+        want=$(grep -E "$pat" "/n/holylfs05/LABS/informatics/Lab/projects/afreedman/scRNAseq_preprocessing/scRNAseq-preprocessing/$log")
+        got=$(grep -E "$pat" "$run/stderr.txt")
+        echo "soupx messages ($(printf '%s\n' "$want" | grep -c .) in the rerun's log $log):"
+        printf '%s\n' "$got"
+        [ -n "$want" ] && [ "$got" = "$want" ] && echo "soupx messages: same" || echo "soupx messages: DIFFERENT"
     fi
 } > "$run/check.txt" 2>&1
 cat "$run/check.txt"
