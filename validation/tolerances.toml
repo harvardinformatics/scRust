@@ -1828,3 +1828,25 @@ runs = 10
 checks = 139111362
 force_accept_runs = 2
 force_accept_checks = 16674
+
+# S3 and the outputs (G5; milestone M44): crates/soupx's adjustCounts (through the clusters: alloc and
+# expandClusters; and cell by cell), the rounding (floor + rbinom from set.seed's stream) and every file, bit for
+# bit and byte for byte (crates/soupx/tests/s3_runs.rs, SCRUST_S12_RUNS=all), against M41's runs: the direct runs
+# of tiers T and P in both profiles, every table byte for byte, corrected_unrounded/ and corrected/ entry for entry,
+# .Random.seed after the rounding (510,135,886 checks per profile); the instrumented runs' stages (each cluster's
+# nUMIs and rho, the cluster level's corrected sums, each cell's soup; 768,971,127 checks); tier T's forceAccept and
+# cell-level runs, both profiles (1,023,260). In CI, tier T from the committed fixtures (crates/soupx/tests/
+# s3_tier_t.rs: the tables, and the counts' and the stream's SHA-256 as R recorded them).
+[soupx.S3]
+criterion = "exact"
+runs = 10
+checks_per_profile = 510135886
+stage_checks = 768971127
+
+# The command on tiers T and P (validation/slurm/m44_tiers.sbatch, scrust-soupx-3274b28): scrust-soupx validate finds
+# every file identical to M41's direct runs and corrected/ identical to the saved objects' RNA counts (entries,
+# barcodes, row names after make.unique and Seurat's replacement) on all 10; the files at 8 and at 1 thread
+# identical on all 10; the in-process route's files equal the command's (crates/scrust-soupx/tests/cli.rs).
+[soupx.M44_tiers]
+criterion = "identical"
+runs = 10

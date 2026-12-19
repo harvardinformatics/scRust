@@ -559,7 +559,11 @@ as a stream), quickMarkers (R/quickMarkers.R), autoEstCont
 (R/autoEstCont.R), estimateNonExpressingCells (R/estimateNonExpressingCells.R)
 and setContaminationFraction (R/setProperties.R), in crates/soupx/src/
 profile.rs, markers.rs and estimate.rs; and the workflow's fallback to
-forceAccept (scRNAseq-preprocessing, workflow/scripts/soupx.R).
+forceAccept (scRNAseq-preprocessing, workflow/scripts/soupx.R). M44 adds
+adjustCounts (R/adjustCounts.R, method "subtraction", through the clusters
+and cell by cell, with roundToInt) and alloc and expandClusters (R/utils.R),
+in crates/soupx/src/adjust.rs. The program scrust-soupx (crates/scrust-soupx,
+GPL-2.0-only) is a command over crates/soupx, nmath, rcollate and scio.
 
 Planned
 -------

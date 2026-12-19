@@ -9,6 +9,9 @@
 //!
 //! M43 ports these (S1-S2); the correction (`adjustCounts`) and the command are M44's.
 
+pub mod adjust;
 pub mod estimate;
 pub mod markers;
+pub mod output;
 pub mod profile;
+pub mod run;

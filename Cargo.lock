@@ -133,6 +133,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "scrust-soupx"
+version = "0.1.0"
+dependencies = [
+ "nmath",
+ "rcollate",
+ "scio",
+ "soupx",
+]
+
+[[package]]
 name = "sctransform"
 version = "0.1.0"
 dependencies = [
