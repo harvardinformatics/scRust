@@ -197,3 +197,51 @@ The command on tier P, against R's direct run. R's time is from reading through 
 `cargo test --workspace` in debug and release, with the tests on R's own data required (`SCRUST_S0_RUNS=all SCRUST_S12_RUNS=all`; [`m44_cargo_tests.sbatch`](../../validation/slurm/m44_cargo_tests.sbatch), job 3523189): **439 passed, 0 failed, 5 ignored, 0 warnings** in each profile (433 before M44).
 
 **What comes next:** clustering the corrected counts (`--cluster`) and clustering on the fly are M45's.
+
+## M45: the clustering chain
+
+M45 adds the clustering chain (PLAN C3h) to `scrust-soupx`, in its two places (G3):
+
+- **Clustering on the fly** (without `--clusters`). The cells are first clustered as the workflow's `tenx2seuratrds.R` and `emptydrops.R` clustered the base objects whose `Idents` `soupx.R` takes: `scrust cluster --counts <counts> --preset workflow --percent-mt --stats none`, into `clusters/`. SoupX then reads the labels from `clusters/seurat_clusters.tsv`. The scores are computed only if a `--cluster-params` file sets `stats`.
+- **`--cluster`** (with `--cluster-export`, `--cluster-preset`, `--cluster-params`, `--cluster-metadata`, `--mt-genes`). The corrected cells are clustered as `soupx.R` clusters them before saving: `scrust cluster --counts <out>/corrected --preset workflow --percent-mt [--export]`, into `corrected_clusters/`.
+
+**Separate programs (licence route (a)).** SoupX's port is GPL-2-only and the clustering crates are GPL-3, so `scrust-soupx` cannot link them. It runs `scrust cluster` as a separate program and the two share only files (an aggregate). A3's in-memory hand-off bends here, as G3 planned. `scrust` is found next to `scrust-soupx`, else on `PATH`, or given by `--scrust`. The summary records its path, version and SHA-256 and the exact arguments of each call. Both directories are nested outputs: `scrust cluster`'s own files, `summary.json` and manifest, listed by the parent's manifest with the role `nested_output`. Clustering on the fly runs before `scrust-soupx` reads anything, and `--cluster` after it has written `corrected/` and freed its data, so the programs' peaks do not add up.
+
+### Outcome
+
+All checks hold on tiers T and P (10 runs) in both profiles ([`m45_cluster.sbatch`](../../validation/slurm/m45_cluster.sbatch), `scrust-soupx-18403aa` with `scrust-18403aa`; arrays 3602327 production and 3602349 portable; `data/soupx/m45/<profile>/<run>/`):
+
+| Check | Production | Portable |
+|---|---|---|
+| (a) `--cluster` against the two-command route (`scrust-soupx --clusters`, then `scrust cluster`), with and without the export; every manifest, the nested ones included | 10 of 10 identical | 10 of 10 identical |
+| (f) clustering on the fly: SoupX's files against the run given the base labels; `clusters/` against `scrust cluster --stats none`'s output | 10 of 10 identical | 10 of 10 identical |
+| (r) `corrected_clusters/` against M41's direct R run of the same profile: labels and levels, silhouette widths, purities, the RNA (`percent.mt` included) and SCT columns | 10 of 10 identical | 10 of 10 identical |
+| (b) `corrected_clusters/` against the saved object (and, on P, the numbers the workflow's job logged) | 10 of 10 identical | clusters identical; silhouette widths differ in the last bits on all 10, purities on 1–2 cells of 3 runs |
+| clustering on the fly against the base objects' labels | 10 of 10 identical | 10 of 10 identical |
+
+The portable profile's differences from the saved objects are Part C's floor: the saved objects were made under the production kernel, and the port equals R's own portable runs (r).
+
+**Memory and time** (production profile, 8 threads; GiB, wall time). "Both" is `scrust-soupx` with clustering on the fly and `--cluster`, the three programs in turn. Its peak is the largest program's:
+
+| Run | Both: peak, time | `scrust-soupx` alone | on the fly (`scrust cluster`) | `--cluster` (`scrust cluster`) |
+|---|---|---|---|---|
+| tenx_test | 0.05, 0.8 s | 0.03, 0.2 s | 0.04, 0.3 s | 0.05, 0.3 s |
+| emptydrops_test | 0.05, 0.7 s | 0.03, 0.2 s | 0.05, 0.2 s | 0.05, 0.2 s |
+| tenx_SRR18256555 | 0.30, 9 s | 0.30, 3 s | 0.18, 3 s | 0.18, 3 s |
+| emptydrops_10xmousebrain | 2.15, 63 s | 2.15, 28 s | 1.44, 15 s | 1.45, 17 s |
+| emptydrops_sscovelli | 3.52, 195 s | 3.53, 44 s | 3.16, 68 s | 3.16, 80 s |
+| tenx_amellifera | 3.73, 122 s | 3.72, 62 s | 2.67, 27 s | 2.67, 29 s |
+| tenx_ghirsutum2 | 1.39, 57 s | 1.39, 52 s | 0.72, 41 s | 0.72, 44 s |
+| tenx_ghirsutum1 | 1.10, 45 s | 1.10, 19 s | 0.56, 10 s | 0.56, 11 s |
+| emptydrops_sc109 | 0.57, 18 s | 0.57, 11 s | 0.31, 4 s | 0.31, 4 s |
+| emptydrops_chickenamygdala | 1.71, 107 s | 1.30, 16 s | 1.70, 40 s | 1.70, 46 s |
+
+**`cargo test`** ([`crates/scrust-soupx/tests/cluster.rs`](../../crates/scrust-soupx/tests/cluster.rs), tier T from the committed fixtures, with the `scrust` that `cargo test --workspace` builds next to `scrust-soupx`):
+- (a) and (f), with and without the export;
+- the manifests;
+- the base labels, under the fixtures' kernel;
+- the refusals.
+
+`cargo test --workspace` in debug and release, with the tests on R's own data required ([`m45_cargo_tests.sbatch`](../../validation/slurm/m45_cargo_tests.sbatch), job 3602354): **441 passed, 0 failed, 5 ignored, 0 warnings** in each profile (439 before M45).
+
+**What comes next:** the full panel of 60, the benchmark and the guide are M46's.

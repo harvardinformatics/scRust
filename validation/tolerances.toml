@@ -1850,3 +1850,21 @@ stage_checks = 768971127
 [soupx.M44_tiers]
 criterion = "identical"
 runs = 10
+
+# scrust-soupx's clustering chain (G3, G5; milestone M45), scrust cluster run as a separate program (licence route
+# (a)); validation/slurm/m45_cluster.sbatch, scrust-soupx-18403aa and scrust-18403aa, arrays 3602327 (production)
+# and 3602349 (portable), tiers T and P (10 runs). In both profiles on all 10: --cluster's corrected_clusters/
+# equals the two-command route's (scrust-soupx --clusters, then scrust cluster --counts <out>/corrected --preset
+# workflow --percent-mt [--export]), with and without the export; clustering on the fly leaves SoupX's files those of
+# the run given the base labels, and clusters/ equals scrust cluster --stats none's output; every manifest checks;
+# corrected_clusters/ equals M41's direct R run of the same profile (labels, levels, silhouette widths, purities, the
+# RNA and SCT columns). Against the saved objects: identical on all 10 in the production profile (and the workflow's
+# logged numbers on the 8 of tier P); in the portable profile the clusters are identical while silhouette widths
+# (and purities on 3 runs, 1-2 cells) differ in the last bits, Part C's floor, as R's own portable runs do (M41).
+# Clustering on the fly gives the base objects' labels on all 10 in both profiles.
+[soupx.M45_clustering]
+criterion = "identical"
+runs = 10
+profiles = ["portable", "production"]
+saved_identical_in = "production"
+base_labels_identical = 20

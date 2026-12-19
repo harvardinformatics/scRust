@@ -190,7 +190,7 @@ The scale tells a loader which slot a matrix may go into. Only `raw_counts` is r
 | `ambient_profile` | `ambient.tsv` (`emptydrops`, M30): the ambient proportions, one row per kept gene: index (its row in the input, 1-based), id, symbol, name (`make.unique` of the symbols), proportion | tsv | features (`name`) |
 | `doublet_sweep_stats`, `doublet_bcmvn` | `sweep_stats.tsv`, `bcmvn.tsv` (`doubletfinder`) | tsv | |
 | `stage_dump`, `stage_index`, `stage_scalars`, `start_partitions` | `stages/` (`--dump-stages`, `--keep-stages`): the instrumented R runs' layout, for validation | npy, tsv, json | |
-| `nested_output` | `clusters/summary.json`, `singlets_clusters/summary.json` (`doubletfinder`, M15; `scdblfinder`, M24): a nested scrust output's own summary, whose manifest lists its files ([Nested outputs](#nested-outputs-m15)) | json, `none` | |
+| `nested_output` | `clusters/summary.json`, `singlets_clusters/summary.json` (`doubletfinder`, M15; `scdblfinder`, M24; `clusters/` and `corrected_clusters/` of `scrust-soupx`, M45, written by `scrust cluster` run as a separate program): a nested scrust output's own summary, whose manifest lists its files ([Nested outputs](#nested-outputs-m15)) | json, `none` | |
 
 In `scrust cluster`'s output these files sit under `sct/`, `pca/` and `neighbors/` as listed; in `scrust sctransform`'s, `scrust pca`'s and `scrust neighbors`' outputs, at the top. A `path` is always the full relative path.
 
