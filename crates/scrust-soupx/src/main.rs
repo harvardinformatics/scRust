@@ -2,10 +2,13 @@
 //! separate GPL-2-only program (decision G-1). A thin layer: it reads the inputs, calls [`soupx::run::run`] and
 //! writes [`soupx::output`]'s files and `summary.json` with the output manifest (docs/output_manifest.md).
 //!
-//!   scrust-soupx --counts <10x filtered dir> --raw <10x raw dir> --clusters <labels.tsv> --out <dir> [options]
+//!   scrust-soupx --counts <10x filtered dir> --raw <10x raw dir> [--clusters <labels.tsv>] --out <dir> [options]
 //!   scrust-soupx validate --out <dir> [--reference <R run dir>] [--saved <10x dir>]
+//!
+//! Without `--clusters`, and with `--cluster`, it runs `scrust cluster` as a separate program ([`cluster`], M45).
 
 mod args;
+mod cluster;
 mod validate;
 
 use std::collections::HashMap;
@@ -25,7 +28,7 @@ use args::{Args, Phases};
 const USAGE: &str = "\
 scrust-soupx: SoupX 1.6.2's ambient RNA correction, as the workflow's soupx.R calls it (GPL-2.0-only)
 
-  scrust-soupx --counts <dir> --raw <dir> --clusters <file> --out <dir> [options]
+  scrust-soupx --counts <dir> --raw <dir> [--clusters <file>] --out <dir> [options]
   scrust-soupx validate --out <dir> [--reference <R run dir>] [--saved <10x dir>]
 
 Inputs:
@@ -33,7 +36,8 @@ Inputs:
   --raw <dir>            the raw droplets: a 10x directory with the same features; read as a stream, never
                          held whole, for the soup profile (droplets with a total in --soup-range)
   --clusters <file>      every cell's cluster: barcode<TAB>label with a header line (scrust cluster's
-                         seurat_clusters.tsv, or the base object's labels)
+                         seurat_clusters.tsv, or the base object's labels). Without it, the cells are
+                         clustered on the fly (below)
 Contamination (autoEstCont, then the workflow's fallback to forceAccept after any error):
   --tfidf-min 1  --soup-quantile 0.9  --max-markers 100  --contamination-range 0.01,0.8
   --rho-max-fdr 0.2  --prior-rho 0.05  --prior-rho-sd 0.1
@@ -45,12 +49,28 @@ Correction (adjustCounts, method subtraction):
   --soup-range 0,100     the soup droplets' totals (open interval)
   --collate en_US.UTF-8  the R session's LC_COLLATE to reproduce (C: byte order)
   --threads N            for writing (default: SLURM_CPUS_PER_TASK or 1); the files do not depend on it
+Clustering (the workflow's chain, run by scrust cluster as a separate program: SoupX is GPL-2-only, the
+clustering GPL-3, so the two programs share only files):
+  clustering on the fly (without --clusters): the cells are clustered first, as the workflow's base objects
+                         were (scrust cluster --counts <counts> --preset workflow --percent-mt --stats none);
+                         clusters/ holds scrust cluster's output, and SoupX takes its seurat_clusters.tsv.
+                         The scores are computed only if a --cluster-params file sets stats
+  --cluster              cluster the corrected cells, as soupx.R does before saving: corrected_clusters/
+                         holds scrust cluster --counts <out>/corrected --preset workflow --percent-mt
+  --cluster-export       with --cluster: scrust cluster's --export (the loaders' export)
+  --cluster-preset <p>   the chain's preset (default: the --cluster-params file's, else workflow)
+  --cluster-params <f>   the chain's parameter file (scrust cluster --params)
+  --cluster-metadata <f> per-cell columns to regress (scrust cluster --metadata)
+  --mt-genes <file>      percent.mt's features by id (scrust cluster --mt-genes)
+  --scrust <path>        the scrust program (default: scrust next to scrust-soupx, else on PATH)
 Outputs in --out: soup_profile.tsv, markers.tsv, estimates.tsv, posterior.tsv (with autoEstCont),
 metadata.tsv, corrected_unrounded/ (adjustCounts without rounding: real values), corrected/ (rounded: the
-workflow's corrected counts), summary.json (the result, the run, and the files' manifest).
+workflow's corrected counts), summary.json (the result, the run, and the files' manifest); clustered on the
+fly, clusters/; with --cluster, corrected_clusters/ (nested scrust cluster outputs, with their own
+summary.json).
 ";
 
-const SWITCHES: [&str; 1] = ["force-accept"];
+const SWITCHES: [&str; 3] = ["force-accept", "cluster", "cluster-export"];
 
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
@@ -267,13 +287,17 @@ fn main_run(argv: &[String]) -> Result<(), String> {
     let args = Args::parse(argv, &SWITCHES)?;
     args.only(&[
         "counts", "raw", "clusters", "out", "tfidf-min", "soup-quantile", "max-markers", "contamination-range", "rho-max-fdr", "prior-rho", "prior-rho-sd", "rho",
-        "force-accept", "adjust", "seed", "soup-range", "collate", "threads",
+        "force-accept", "adjust", "seed", "soup-range", "collate", "threads", "cluster", "cluster-export", "cluster-preset", "cluster-params", "cluster-metadata",
+        "mt-genes", "scrust",
     ])?;
     let mut phases = Phases::new();
     let start_time = args::utc_now();
     let counts_dir = args.path("counts")?;
     let raw_dir = args.path("raw")?;
-    let clusters_path = args.path("clusters")?;
+    let given_clusters = args.get("clusters").map(std::path::PathBuf::from);
+    let on_the_fly = given_clusters.is_none();
+    let recluster = args.flag("cluster");
+    let chain = cluster::Chain::from_args(&args, on_the_fly, recluster)?;
     let out = args.path("out")?;
     let threads = args.threads()?;
     let p = params(&args)?;
@@ -283,18 +307,32 @@ fn main_run(argv: &[String]) -> Result<(), String> {
     };
     // the output directory: new or empty of our files
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    for f in [SOUP_PROFILE, MARKERS, ESTIMATES, POSTERIOR, METADATA, UNROUNDED, CORRECTED, "summary.json"] {
+    for f in [SOUP_PROFILE, MARKERS, ESTIMATES, POSTERIOR, METADATA, UNROUNDED, CORRECTED, cluster::CLUSTERS, cluster::CORRECTED_CLUSTERS, "summary.json"] {
         if out.join(f).exists() {
             return Err(format!("{}: already holds {f}; use an empty --out", out.display()));
         }
     }
+    let scrust = if on_the_fly || recluster { Some(cluster::Scrust::find(args.get("scrust"))?) } else { None };
+    let mut commands: Vec<Json> = Vec::new();
+    // clustering on the fly, before anything is read, so that the two programs' peaks do not add up
+    let clusters_path = match &given_clusters {
+        Some(p) => p.clone(),
+        None => {
+            let a = chain.arguments(&counts_dir, &out.join(cluster::CLUSTERS), true, threads);
+            cluster::run(scrust.as_ref().unwrap(), &a, "clustering on the fly")?;
+            commands.push(Json::strs(&a));
+            phases.mark("cluster_on_the_fly");
+            out.join(cluster::CLUSTERS).join("seurat_clusters.tsv")
+        }
+    };
     // read
     let counts = Counts::read(&counts_dir).map_err(|e| format!("--counts {}: {e}", counts_dir.display()))?;
     let labels = read_labels(&clusters_path)?;
     let missing: Vec<&String> = counts.barcodes.iter().filter(|b| !labels.contains_key(*b)).collect();
     if !missing.is_empty() {
         return Err(format!(
-            "--clusters: {} of {} cells have no cluster (e.g. {}); SoupX's setClusters needs one for every cell",
+            "{}: {} of {} cells have no cluster (e.g. {}); SoupX's setClusters needs one for every cell",
+            if on_the_fly { "clusters/" } else { "--clusters" },
             missing.len(),
             counts.n_cells(),
             missing[0]
@@ -312,16 +350,46 @@ fn main_run(argv: &[String]) -> Result<(), String> {
     let software = format!("scrust-soupx {}", env!("CARGO_PKG_VERSION"));
     let (_, written) = output::write(&c, &out, &software, threads).map_err(|e| e.to_string())?;
     phases.mark("write");
+    let mut result = result_json(&c, &written.unrounded, &written.corrected);
+    let (n_cells, rho, n_soup) = (c.barcodes.len(), c.rho, c.soup.droplets);
+    let fa = c.estimate.as_ref().map(|e| e.first_error.is_some()).unwrap_or(false);
+    let has_estimate = c.estimate.is_some();
+    drop(c);
+    // --cluster: the corrected cells, as soupx.R clusters them before saving
+    if recluster {
+        let a = chain.arguments(&out.join(CORRECTED), &out.join(cluster::CORRECTED_CLUSTERS), false, threads);
+        cluster::run(scrust.as_ref().unwrap(), &a, "--cluster")?;
+        commands.push(Json::strs(&a));
+        phases.mark("cluster");
+    }
+    if let Json::Object(items) = &mut result {
+        let source = match &given_clusters {
+            Some(_) => Json::obj(vec![("source", Json::Str("given (--clusters)".into()))]),
+            None => {
+                let mut n = cluster::nested_result(&out, cluster::CLUSTERS)?;
+                if let Json::Object(m) = &mut n {
+                    m.insert(0, ("source".into(), Json::Str("clustered on the fly (clusters/)".into())));
+                }
+                n
+            }
+        };
+        items.push(("clusters".into(), source));
+        if recluster {
+            items.push(("corrected_clusters".into(), cluster::nested_result(&out, cluster::CORRECTED_CLUSTERS)?));
+        }
+    }
     // the manifest (C3f)
     let digest_dir = |option: &str, dir: &Path| -> Result<ProvInput, String> {
         let files = scio::tenx::input_files(dir).map_err(|e| e.to_string())?;
         ProvInput::digest(option, dir, &files.iter().map(|p| p.as_path()).collect::<Vec<_>>()).map_err(|e| e.to_string())
     };
-    let inputs = vec![
-        digest_dir("counts", &counts_dir)?,
-        digest_dir("raw", &raw_dir)?,
-        ProvInput::digest("clusters", clusters_path.parent().unwrap_or(Path::new("")), &[clusters_path.as_path()]).map_err(|e| e.to_string())?,
-    ];
+    let mut inputs = vec![digest_dir("counts", &counts_dir)?, digest_dir("raw", &raw_dir)?];
+    if let Some(p) = &given_clusters {
+        inputs.push(ProvInput::digest("clusters", p.parent().unwrap_or(Path::new("")), &[p.as_path()]).map_err(|e| e.to_string())?);
+    }
+    if on_the_fly || recluster {
+        inputs.extend(chain.inputs()?);
+    }
     let mut command_line = vec!["scrust-soupx".to_string()];
     command_line.extend(argv.iter().cloned());
     let mut m = Manifest::new(
@@ -329,13 +397,23 @@ fn main_run(argv: &[String]) -> Result<(), String> {
         Provenance {
             scrust_version: env!("CARGO_PKG_VERSION").into(),
             command_line,
-            command: scio::manifest::canonical_command("soupx", argv, &["out", "threads"], &SWITCHES),
+            command: scio::manifest::canonical_command("soupx", argv, &["out", "threads", "scrust"], &SWITCHES),
             inputs,
             reproduces: vec![
                 "SoupX 1.6.2 (SoupChannel, setClusters, autoEstCont, adjustCounts(roundToInt = TRUE)), as scRNAseq-preprocessing's workflow/scripts/soupx.R calls it".into(),
                 "R 4.5.3 (nmath; collation through ICU 78.3)".into(),
             ],
-            parameters: params_json(&p, soup_range),
+            parameters: {
+                let mut j = params_json(&p, soup_range);
+                if let Json::Object(m) = &mut j {
+                    m.push(("clusters".into(), Json::Str(if on_the_fly { "clustered on the fly" } else { "given" }.into())));
+                    m.push(("cluster".into(), Json::Bool(recluster)));
+                    if on_the_fly || recluster {
+                        m.push(("chain".into(), chain.parameters_json()));
+                    }
+                }
+                j
+            },
             seeds: Json::obj(vec![("set.seed before autoEstCont; the rounding's rbinom draws from it", Json::Int(p.seed as i64))]),
         },
     );
@@ -345,7 +423,7 @@ fn main_run(argv: &[String]) -> Result<(), String> {
             .header(true)
             .rows(Ids::named("features", SOUP_PROFILE, "id")),
     );
-    if c.estimate.is_some() {
+    if has_estimate {
         m.push(Entry::new(MARKERS, "soupx_markers", "none", "tsv", "autoEstCont's markers (fit$markersUsed)").header(true));
         m.push(Entry::new(ESTIMATES, "soupx_estimates", "none", "tsv", "autoEstCont's estimates (fit$dd), one row per marker and cluster").header(true));
         m.push(Entry::new(POSTERIOR, "soupx_posterior", "none", "tsv", "the contamination fraction's grid, posterior and prior").header(true));
@@ -375,13 +453,18 @@ fn main_run(argv: &[String]) -> Result<(), String> {
         scio::manifest::RAW_ROLES,
         "the corrected counts as the workflow keeps them: adjustCounts(roundToInt = TRUE), the stored entries rounded at random (floor + rbinom); integers on the raw count scale (the saved object's RNA counts)",
     );
+    if on_the_fly {
+        m.push(Entry::new(&format!("{}/summary.json", cluster::CLUSTERS), scio::manifest::NESTED_OUTPUT, "none", "json", "clustering on the fly: scrust cluster's output on the input cells (a nested output, with its own manifest); SoupX's clusters are its seurat_clusters.tsv"));
+    }
+    if recluster {
+        m.push(Entry::new(&format!("{}/summary.json", cluster::CORRECTED_CLUSTERS), scio::manifest::NESTED_OUTPUT, "none", "json", "--cluster: scrust cluster's output on corrected/ (a nested output, with its own manifest)"));
+    }
     m.fill_shapes(&out).map_err(|e| e.to_string())?;
     m.fill_digests(&out, threads).map_err(|e| e.to_string())?;
     let problems = m.check(&out, false).map_err(|e| e.to_string())?;
     if !problems.is_empty() {
         return Err(format!("the output manifest does not describe {}: {}", out.display(), problems.join("; ")));
     }
-    let result = result_json(&c, &written.unrounded, &written.corrected);
     let run_info = Json::obj(vec![
         ("program", Json::Str(format!("scrust-soupx {}", env!("CARGO_PKG_VERSION")))),
         ("start_time", Json::Str(start_time)),
@@ -391,16 +474,17 @@ fn main_run(argv: &[String]) -> Result<(), String> {
         ("phases", phases.to_json()),
         ("peak_rss_kib", args::peak_rss_kib().map(|v| Json::Int(v as i64)).unwrap_or(Json::Null)),
         ("fingerprint", args::fingerprint()),
+        ("scrust", scrust.as_ref().map(|s| s.json()).unwrap_or(Json::Null)),
+        ("scrust_commands", Json::Vector(commands)),
     ]);
     let summary = Json::obj(vec![("result", result), ("run", run_info), ("files", m.to_json())]);
     std::fs::write(out.join("summary.json"), scio::json::to_file_text(&summary)).map_err(|e| e.to_string())?;
-    let fa = c.estimate.as_ref().map(|e| e.first_error.is_some()).unwrap_or(false);
     eprintln!(
         "scrust-soupx: {} cells, rho {}{}; {} soup droplets; {:.1} s, {} threads, peak RSS {:.2} GiB",
-        c.barcodes.len(),
-        fmt17(c.rho),
+        n_cells,
+        fmt17(rho),
         if fa { " (forceAccept)" } else { "" },
-        c.soup.droplets,
+        n_soup,
         phases.elapsed(),
         threads,
         args::peak_rss_kib().unwrap_or(0) as f64 / 1048576.0
