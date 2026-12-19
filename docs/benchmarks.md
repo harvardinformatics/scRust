@@ -4,9 +4,9 @@ This page compares each Rust port with the workflow's R step it replaces. It rep
 
 It grows with the ports. Each new tool adds its rows, with the same method and columns, and the findings are updated (docs/PLAN.md, A7's cycle, step 6).
 
-**Last updated:** 2026-12-17. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule. On 2026-12-10, scDblFinder alone again, with xgboost's training on `--threads`. M32 added emptyDrops (Step 4), alone and its whole rule. M39 added decontX (Step 5), alone, with its UMAP, and its whole rule. M40 re-measured decontX's and emptyDrops' Rust runs with the writer's worker pool and the streamed raw matrix.
+**Last updated:** 2026-12-19. The first benchmark covers DoubletFinder (Step 1) and the clustering chain (M11–M13). M15 added DoubletFinder clustering its own input, and its whole rule in one process. M15b added the chain with SCTransform's `vars.to.regress`. M26 added scDblFinder (Step 3), alone and its whole rule. On 2026-12-10, scDblFinder alone again, with xgboost's training on `--threads`. M32 added emptyDrops (Step 4), alone and its whole rule. M39 added decontX (Step 5), alone, with its UMAP, and its whole rule. M40 re-measured decontX's and emptyDrops' Rust runs with the writer's worker pool and the streamed raw matrix. M46 added SoupX (Step 6), alone and its whole rule, in two commands and in one.
 
-## Findings (2026-11-19; scDblFinder 2026-12-09 and 2026-12-10; emptyDrops 2026-12-12; decontX 2026-12-16; M40 2026-12-17)
+## Findings (2026-11-19; scDblFinder 2026-12-09 and 2026-12-10; emptyDrops 2026-12-12; decontX 2026-12-16; M40 2026-12-17; SoupX 2026-12-19)
 
 - **CPU time:** at one thread, Rust uses 2.1–7.1× less CPU time than R:
   - the clustering chain: 2.6–7.1× without `--export`, 2.1–4.6× with it;
@@ -44,26 +44,31 @@ It grows with the ports. Each new tool adds its rows, with the same method and c
   - **The whole rule** (decontX, then the decontaminated counts' clustering), in one process: 1.4–3.7× less CPU time at one thread, 3.4–24× less memory, and 4.2–9.5× sooner at 32 threads. R peaks at 2.9–62 GiB, Rust at 0.28–5.2 GiB.
   - **In one process** the whole rule takes the two commands' CPU time (0.96–1.01×) and peak (1.0×).
   - **Writing and the raw matrix (M40):** writing took 48–71% of `scrust decontx`'s wall time at one thread (95–160 s on the four largest objects), almost all of it the unrounded counts as gzipped `%.17g` text, and on amellifera reading the raw matrix whole set Rust's peak. M40 streams the raw matrix: decontX's peak falls 1.4–3.6× (5.17 → 2.30 GiB on amellifera). Writing takes 7–14% less time at one thread (five of six objects) and 4–6× less at 32 threads; at one thread it is bound by the encoder, whose bytes must not change ([below](#m40-the-writers-pool-and-streamed-reading)).
+- **SoupX (M46):** against `soupx.R` as the workflow ran it at `eafeafe` ([below](#soupx-m46)):
+  - **SoupX alone:** 1.6–3.9× less CPU time than R at one thread, and 3.7–8.3× less memory; 7.5–11× sooner at 32 threads.
+  - **The whole rule** (SoupX, then the corrected counts' clustering), in one command: 1.7–3.1× less CPU time at one thread, 5.2–20× less memory, and 8.4–11× sooner at 32 threads. R peaks at 2.8–62 GiB, Rust at 0.23–3.7 GiB.
+  - **In one command** (`scrust-soupx --cluster`, which runs `scrust cluster` as a separate program) the whole rule takes the two commands' CPU time (0.99–1.02×) and peak (1.0×).
+  - **Where Rust's time goes:** at one thread, writing takes 65–83% of `scrust-soupx`'s wall time (5.6–147 s), most of it `corrected_unrounded/` as gzipped `%.17g` text, as for decontX. At 32 threads the writer's pool brings it to 0.6–5.9 s, and `scrust-soupx` finishes 2.5–4.8× sooner than at one thread for 1.00–1.01× its CPU time.
 - **The chain with `vars.to.regress` (M15b):** against R's scripts as they ran with the regression, Rust takes 2.7–6.7× less CPU time at one thread (2.1–3.7× with `--export`), 8.8–44× less memory, and finishes 14–20× sooner at 32 threads. The regression costs Rust nothing measurable (0.98–1.01× on the same node) and raises R's peak by up to 12%.
 
 ## Method
 
-- **R** runs copies of the workflow's own scripts, with phase-marker lines added and nothing else changed (checked byte for byte; sources at pipeline commit `ea053fa`; for M15b's rows, at `8d34de1^`, when they still regressed `percent.mt`; for M26's, `scdblfinder.R` and its two helpers at `eafeafe`, as the workflow's rerun after its fix ran them; for M32's, `emptydrops.R` and its two helpers at `eafeafe`, as the rerun of 2026-12-03 ran them; for M39's, `decontx.R` and its two helpers at `eafeafe`).
+- **R** runs copies of the workflow's own scripts, with phase-marker lines added and nothing else changed (checked byte for byte; sources at pipeline commit `ea053fa`; for M15b's rows, at `8d34de1^`, when they still regressed `percent.mt`; for M26's, `scdblfinder.R` and its two helpers at `eafeafe`, as the workflow's rerun after its fix ran them; for M32's, `emptydrops.R` and its two helpers at `eafeafe`, as the rerun of 2026-12-03 ran them; for M39's, `decontx.R` and its two helpers at `eafeafe`; for M46's, `soupx.R` and its two helpers at `eafeafe`).
   - It runs as the workflow's jobs do: 1 CPU, the six `*_NUM_THREADS` set to 1, the production R env, seed 12345, the production inputs.
-  - Steps not yet ported are timed but left out of the comparison: SoupX and RunUMAP (emptyDrops with `logNormCounts` and `as.Seurat` until M32). Their cost is in the [last table](#workflow-steps-not-yet-ported).
-- **Rust** runs `scrust` (binary built from `b6f6e4e`; M15's rows, `8ab8fc8` and `49e8be7`, [below](#doubletfinder-clustering-its-own-input-and-the-whole-rule-in-one-process-m15); M15b's, `25fe846`, [below](#the-chain-with-sctransforms-varstoregress-m15b); M26's, `a92100a`, [below](#scdblfinder-m26); xgboost's training on `--threads`, `436f7fd` against `a92100a`, [below](#scdblfinder-xgboosts-training-on---threads-2026-12-10); M32's, `7a78e77`, [below](#emptydrops-m32); M39's, `88316f3`, [below](#decontx-m39)) in the production profile, at `--threads 1` and `--threads 32`.
+  - Steps not yet ported are timed but left out of the comparison: RunUMAP (SoupX until M46; emptyDrops with `logNormCounts` and `as.Seurat` until M32). Their cost is in the [last table](#workflow-steps-not-yet-ported).
+- **Rust** runs `scrust` (binary built from `b6f6e4e`; M15's rows, `8ab8fc8` and `49e8be7`, [below](#doubletfinder-clustering-its-own-input-and-the-whole-rule-in-one-process-m15); M15b's, `25fe846`, [below](#the-chain-with-sctransforms-varstoregress-m15b); M26's, `a92100a`, [below](#scdblfinder-m26); xgboost's training on `--threads`, `436f7fd` against `a92100a`, [below](#scdblfinder-xgboosts-training-on---threads-2026-12-10); M32's, `7a78e77`, [below](#emptydrops-m32); M39's, `88316f3`, [below](#decontx-m39); M46's, `scrust-soupx` and `scrust` from `18403aa`, [below](#soupx-m46)) in the production profile, at `--threads 1` and `--threads 32`.
 - **Repeats and nodes:** each case runs 3 times, and the tables give the median. All runs are on Xeon Platinum 8480CL nodes of the `sapphire` partition.
   - Inputs are evicted from the page cache before each run, so every read is cold.
   - Most R runs shared a node with other benchmark runs, as the workflow's 1-CPU jobs do. Repeats vary by up to 25% in CPU time for R and 13% for Rust.
 - **Checks:** every run was checked before it was counted.
   - Every Rust output is byte-identical to the reference runs.
-  - Every R run reproduces the workflow's number of clusters, and its `.rds` is within 10 bytes of the workflow's saved one. M15b's R runs, which have no saved object, reproduce the clusters and cluster ids of M15b's R reference runs of the same chain. M26's R runs also reproduce scDblFinder's messages in the rerun's job log, line for line (so its doublets), and their `.rds` is within 3 bytes of the rerun's.
+  - Every R run reproduces the workflow's number of clusters, and its `.rds` is within 10 bytes of the workflow's saved one (M46's within 12). M15b's R runs, which have no saved object, reproduce the clusters and cluster ids of M15b's R reference runs of the same chain. M26's R runs also reproduce scDblFinder's messages in the rerun's job log, line for line (so its doublets), and their `.rds` is within 3 bytes of the rerun's. M46's R runs reproduce SoupX's messages in the rerun's job log (markers, estimates, rho, the expansion), line for line.
   - `checks.tsv`'s rows of the earlier runs are kept as they were made: the workflow's rerun has since rewritten the saved objects their `.rds` sizes were compared with.
 - **The harness** is in [`validation/benchmark/`](../validation/benchmark/README.md) (since M15): the sampler `procmon.py`, the R script copies, the jobs (`run_r.sbatch`, `run_rust.sbatch`, with the binary as `SCRUST_BIN`), and the analysis and report scripts. Moved from `data/benchmarks/scripts/` and run again over the first benchmark's runs, it gives the first tables, `checks.tsv` and `benchmark.md`'s tables byte for byte (the notes `report.py` appends are now the harness's README); the copy in `data/benchmarks/scripts/` is kept as it ran.
 - **Data** are in `data/benchmarks/`, which is not in git:
   - `benchmark.md`: the full tables, with ranges, the read and write parts and the 32-thread columns;
   - `benchmark_table.tsv`, `benchmark_runs.tsv` and `benchmark_kinds.tsv`: the numbers;
-  - `checks.tsv`: the checks;
+  - `checks.tsv`: the checks (M46's SoupX rows in `checks_soupx.tsv`);
   - `runs/`: every run's records, and `bin/`: the binaries.
 
 ## How to read the tables
@@ -346,6 +351,62 @@ At 32 threads (CPU s / wall s / peak GiB):
 - **At 32 threads** `scrust decontx` finishes 1.4–2.8× sooner than at one thread, and uses 3.1–6.5× its CPU time: the EM and the writer split their work, while reading the raw matrix stays serial. As with emptyDrops, the CPU growth was a thing to look into: it was the writer's kernel time, fixed in M40, after which `scrust decontx` uses 1.01–1.02× its one-thread CPU time at 32 threads and finishes 2.5–4.2× sooner ([below](#m40-the-writers-pool-and-streamed-reading)).
 - **In one process** the whole rule takes the two commands' CPU time (0.96–1.01×) and peak (1.0×): the hand-off saves the second command's start and its reading of `decontaminated/`.
 
+### SoupX (M46)
+
+R runs `soupx.R` as the workflow runs it at `eafeafe` (`Read10X` of the filtered and raw matrices, `readRDS` of the base object for its clusters, `SoupChannel`, the labels, `set.seed` and `autoEstCont`, `adjustCounts`, `CreateSeuratObject`, `add_percent_mt`, the chain, `saveRDS` and the cluster metadata), on 1 CPU, on the eight tier-P runs of the panel (four from each of the `tenx` and `emptydrops` arms). Rust runs two binaries built from one commit, `scrust-soupx-18403aa` and `scrust-18403aa` (the same Rust sources as main at `ac90bdd`):
+
+- **SoupX alone:** R's startup, the three reads, `SoupChannel`, the labels, `autoEstCont` and `adjustCounts`, against `scrust-soupx --counts <filtered> --clusters <the base's labels> --raw <raw>`. R writes nothing in this part; Rust writes its files (`corrected/` and `corrected_unrounded/` among them).
+- **Rule, two commands:** `scrust-soupx`, then `scrust cluster --counts <its corrected/> --preset workflow --percent-mt --export`. CPU times are added; the peak is the larger of the two.
+- **Rule, one command:** `scrust-soupx --cluster --cluster-export`, which runs `scrust cluster` on its corrected counts as a separate program (`scrust-soupx` is GPL-2.0-only; PLAN G-1). The rusage counts the child's CPU time and peak. Against R's whole script without RunUMAP.
+
+Every R run reproduces the workflow's number of clusters and SoupX's messages in the rerun's job log, in order, and its `.rds` is within 12 bytes of the rerun's (24 runs). Every Rust run's SoupX files equal R's production direct runs (`scrust-soupx validate`), and the one command's files equal the two commands' (144 runs, 1,008 checks, all identical). Table by `validation/benchmark/soupx_bench.py`, in `data/benchmarks/soupx.tsv`.
+
+CPU s / wall s / peak GiB at one thread:
+
+| object | cells | R: SoupX | Rust: SoupX | R ÷ Rust: CPU · peak |
+|---|---|---|---|---|
+| soupx_emptydrops_sc109 | 1,122 | 68.3 / 69.1 / 4.16 | 24.0 / 24.2 / 0.50 | 2.8× · 8.3× |
+| soupx_tenx_SRR18256555 | 3,108 | 30.9 / 32.4 / 1.52 | 7.85 / 7.93 / 0.23 | 3.9× · 6.6× |
+| soupx_tenx_ghirsutum1 | 6,821 | 148 / 150 / 5.78 | 41.2 / 41.4 / 1.04 | 3.6× · 5.6× |
+| soupx_tenx_ghirsutum2 | 6,777 | 160 / 160 / 6.95 | 57.6 / 57.9 / 1.32 | 2.8× · 5.3× |
+| soupx_emptydrops_10xmousebrain | 12,289 | 162 / 163 / 8.66 | 98.3 / 98.8 / 2.09 | 1.6× · 4.2× |
+| soupx_tenx_amellifera | 29,235 | 357 / 369 / 16.5 | 190 / 191 / 3.66 | 1.9× · 4.5× |
+| soupx_emptydrops_chickenamygdala | 47,621 | 111 / 114 / 5.03 | 51.4 / 51.6 / 1.23 | 2.2× · 4.1× |
+| soupx_emptydrops_sscovelli | 79,409 | 247 / 248 / 12.7 | 157 / 158 / 3.46 | 1.6× · 3.7× |
+
+The whole rule at one thread (CPU s / wall s / peak GiB):
+
+| object | R: whole rule | Rust: two commands | Rust: one command | R ÷ one command: CPU · peak |
+|---|---|---|---|---|
+| soupx_emptydrops_sc109 | 102 / 103 / 4.16 | 36.9 / 37.3 / 0.50 | 37.0 / 37.3 / 0.50 | 2.8× · 8.3× |
+| soupx_tenx_SRR18256555 | 64.6 / 67.1 / 2.82 | 20.7 / 20.9 / 0.23 | 20.7 / 21.0 / 0.23 | 3.1× · 12× |
+| soupx_tenx_ghirsutum1 | 254 / 257 / 14.0 | 82.8 / 83.3 / 1.04 | 82.6 / 83.0 / 1.04 | 3.1× · 13× |
+| soupx_tenx_ghirsutum2 | 270 / 271 / 15.1 | 103 / 104 / 1.32 | 103 / 104 / 1.32 | 2.6× · 11× |
+| soupx_emptydrops_10xmousebrain | 336 / 338 / 13.4 | 173 / 174 / 2.09 | 173 / 174 / 2.09 | 1.9× · 6.4× |
+| soupx_tenx_amellifera | 654 / 687 / 19.1 | 314 / 316 / 3.66 | 314 / 316 / 3.66 | 2.1× · 5.2× |
+| soupx_emptydrops_chickenamygdala | 498 / 509 / 34.4 | 270 / 271 / 1.74 | 275 / 276 / 1.74 | 1.8× · 20× |
+| soupx_emptydrops_sscovelli | 862 / 867 / 62.4 | 504 / 506 / 3.46 | 499 / 501 / 3.46 | 1.7× · 18× |
+
+At 32 threads (CPU s / wall s / peak GiB):
+
+| object | Rust: SoupX | R ÷ Rust: wall | Rust: one command | R ÷ one command: wall · peak |
+|---|---|---|---|---|
+| soupx_emptydrops_sc109 | 24.2 / 8.56 / 0.77 | 8.1× | 38.7 / 12.3 / 0.77 | 8.4× · 5.4× |
+| soupx_tenx_SRR18256555 | 7.93 / 2.88 / 0.38 | 11× | 22.2 / 6.02 / 0.38 | 11× · 7.4× |
+| soupx_tenx_ghirsutum1 | 41.5 / 16.6 / 1.28 | 9.0× | 83.9 / 25.0 / 1.29 | 10× · 11× |
+| soupx_tenx_ghirsutum2 | 57.7 / 20.6 / 1.59 | 7.8× | 104 / 29.8 / 1.59 | 9.1× · 9.5× |
+| soupx_emptydrops_10xmousebrain | 98.8 / 20.9 / 2.36 | 7.8× | 177 / 36.8 / 2.36 | 9.2× · 5.7× |
+| soupx_tenx_amellifera | 191 / 49.3 / 3.93 | 7.5× | 327 / 80.6 / 3.93 | 8.5× · 4.9× |
+| soupx_emptydrops_chickenamygdala | 51.7 / 13.1 / 1.50 | 8.7× | 314 / 56.6 / 1.79 | 9.0× · 19× |
+| soupx_emptydrops_sscovelli | 157 / 32.9 / 3.73 | 7.5× | 525 / 95.1 / 3.73 | 9.1× · 17× |
+
+- **R's SoupX** takes 30.9–357 CPU s (medians): the three reads 11.6–158 s, `autoEstCont` 3.8–23.3 s, `adjustCounts` 6.9–167 s. R's peak comes from the clustering (62.4 GiB on sscovelli against 12.7 GiB up to the end of `adjustCounts`). RunUMAP, left out of the rule, takes 4.8–93.3 s.
+- **Where Rust's time goes** (from `summary.json`'s phases): at one thread, `scrust-soupx` spends 65–83% of its wall time writing (5.6–147 s). On amellifera: reading the filtered matrix 7.6 s, the raw matrix's soup profile 14.6 s, SoupX itself (the estimate and the correction) 19.2 s, then 147 s of writing, about 118 s of it `corrected_unrounded/` (the unrounded counts as gzipped `%.17g` text, as decontX's) and 28 s `corrected/`. At 32 threads the write takes 0.6–5.9 s.
+- **Rust's peak** is reached in SoupX's own steps (the estimate and the correction), 1.7–3.0× its peak after reading both matrices.
+- **At 32 threads** `scrust-soupx` finishes 2.5–4.8× sooner than at one thread for 1.00–1.01× its CPU time: the writer splits its work, while reading and SoupX's own steps stay serial. The one command uses 1.01–1.14× its one-thread CPU time.
+- **In one command** the whole rule takes the two commands' CPU time (0.99–1.02×) and peak (1.0×): `scrust cluster` runs as a separate program in both, so the one command saves only its own start.
+- **Repeats:** R's spread by up to 27% in CPU time (SRR18256555's SoupX alone), Rust's by up to 19% at one thread (amellifera, one repeat on a slower node) and 52% for amellifera's `scrust cluster` at 32 threads.
+
 ### M40: the writer's pool and streamed reading
 
 M40 changed how scrust writes `.mtx.gz` files and reads the raw matrix, not what it writes ([docs/validation/m40.md](validation/m40.md)):
@@ -384,13 +445,11 @@ The whole rule in one process (`p`) at 32 threads, before → after:
 
 ### Workflow steps not yet ported
 
-R's CPU seconds for the steps inside the benchmarked scripts that no port covers yet (median of the same 3 runs). This is today's cost for the ports still to come; each port moves its rows into a table of its own above.
+R's CPU seconds for the steps inside the benchmarked scripts that no port covers yet (median of the same 3 runs). SoupX left this table in M46: its rows are [above](#soupx-m46). This is today's cost for the ports still to come; each port moves its rows into a table of its own above.
 
 | R step | rule (script) | CPU s, by object |
 |---|---|---|
-| SoupX | `soupx`, `soupx_emptydrops` (soupx.R) | SRR18256555 13.2; 10xmousebrain 90.5; 4500871lane 96.6; sscovelli 137.6 |
-| reading SoupX's own inputs (the raw matrix and the base `.rds`) | the same | 9.6–68.3 (shown in R's read share above) |
-| RunUMAP | every clustering rule; the DoubletFinder and scDblFinder rules | clustering 9.4–95.7; DoubletFinder 7.6–81.4; scDblFinder 11.1–93.3; decontX 8.5–95.6 |
+| RunUMAP | every clustering rule; the DoubletFinder, scDblFinder, decontX and SoupX rules | clustering 9.4–95.7; DoubletFinder 7.6–81.4; scDblFinder 11.1–93.3; decontX 8.5–95.6; SoupX 4.8–93.3 |
 
 Not measured yet: CellBender (GPU), the marker steps (FindMarkers) and the post-hoc filtering.
 

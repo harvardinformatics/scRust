@@ -59,7 +59,8 @@ PAGES = {
                                "cl_dump", "df_singlets_cl", "df_fly_hook", "df_fly_recl", "df_fly/clusters",
                                "df_fly/singlets_clusters", "sdf_recl/singlets_clusters", "sdf_recl_cl",
                                "ed_cl/cells_clusters", "ed_cells_cl", "dx/clusters", "dx_cl/clusters",
-                               "dx_cl/decontaminated_clusters", "dx_ed/clusters", "dx_decon_cl"]),
+                               "dx_cl/decontaminated_clusters", "dx_ed/clusters", "dx_decon_cl", "sx/clusters",
+                               "sx_cl/clusters", "sx_cl/corrected_clusters", "sx_ed/clusters", "sx_corr_cl"]),
     "sctransform.md": ("sctransform", ["sct", "sct_cc"]),
     "pca.md": ("pca", ["pca"]),
     "neighbors.md": ("neighbors", ["nn"]),
@@ -67,10 +68,14 @@ PAGES = {
     "scdblfinder.md": ("scdblfinder", ["sdf", "sdf_sct", "sdf_recl"]),
     "emptydrops.md": ("emptydrops", ["ed", "ed_fdr01", "ed_cl"]),
     "decontx.md": ("decontx", ["dx", "dx_given", "dx_nobg", "dx_umap", "dx_own", "dx_cl", "dx_ed"]),
+    # M46: SoupX's GPL-2-only program, scrust-soupx (its --help is saved as help/soupx.txt)
+    "soupx.md": ("soupx", ["sx", "sx_given", "sx_rho", "sx_cells", "sx_cl", "sx_ed"]),
     "knn.md": ("knn", []),
     "validate.md": ("validate", []),
 }
 OUTPUT_HEADER = ["path", "role", "format", "columns", "written"]
+# the command lines checked against runs.sh: scrust's, and (M46) scrust-soupx's
+SCRUST_LINE = ("scrust ", "scrust-soupx ")
 OPT = r"(?<![\w-])--[a-z][a-z0-9-]*[a-z0-9]"
 REPO_PATH = re.compile(r"^(validation|docs|loaders|crates|envs|tests)/[A-Za-z0-9_./*-]+$")
 
@@ -435,7 +440,7 @@ def prose_and_scrust(text):
         if m:
             inb, lang = (not inb), m.group(1)
             continue
-        if not inb or (lang == "bash" and line.strip().startswith("scrust ")):
+        if not inb or (lang == "bash" and line.strip().startswith(SCRUST_LINE)):
             out.append(line)
     return "\n".join(out)
 
@@ -457,6 +462,13 @@ def check_options(rep, page, text, helpopts, counts):
             continue
         for k, line in enumerate(body):
             m = re.match(r"^\s*scrust\s+(\w+)(.*)$", line)
+            sx = re.match(r"^\s*scrust-soupx(\s.*)$", line)
+            if sx:
+                # scrust-soupx (M46): a program of its own, whose --help (help/soupx.txt) holds validate's options too
+                bad = sorted(set(re.findall(OPT, sx.group(1))) - helpopts.get("soupx", set()))
+                if bad:
+                    rep.add("options", page, f"line {start + k}: scrust-soupx", False, "not its options: " + ", ".join(bad))
+                continue
             if not m or m.group(1) not in helpopts:
                 continue
             bad = sorted(set(re.findall(OPT, m.group(2))) - helpopts[m.group(1)])
@@ -470,7 +482,7 @@ def norm(line):
 
 def runs_sh_lines():
     with open(os.path.join(ROOT, "validation", "docs", "runs.sh")) as f:
-        return {norm(l) for l in f if l.strip().startswith("scrust ")}
+        return {norm(l) for l in f if l.strip().startswith(SCRUST_LINE)}
 
 
 def check_commands(rep, page, text, ran, counts, shown):
@@ -479,7 +491,7 @@ def check_commands(rep, page, text, ran, counts, shown):
             continue
         for k, line in enumerate(body):
             s = line.split("#")[0].strip() if not line.strip().startswith("Rscript") else line.strip()
-            if not s.startswith("scrust "):
+            if not s.startswith(SCRUST_LINE):
                 continue
             if "<" in s or s == "scrust --help":
                 rep.add("commands", page, f"line {start + k}: {s[:80]}", None, "a template or --help: options checked only")

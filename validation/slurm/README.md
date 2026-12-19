@@ -296,3 +296,12 @@ Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M45).
 - [`m45_cluster.sbatch`](m45_cluster.sbatch) (`--array=1-10`, `portable` or `production`; `SCRUST_SOUPX_BIN` and `SCRUST_BIN`, pinned copies of both programs): `scrust-soupx` with clustering on the fly and `--cluster` (with and without `--cluster-export`) against the two-command route, M41's direct R runs of the profile, the saved objects and the base labels; into `data/soupx/m45/<profile>/<run>/`.
 - [`m45_cargo_tests.sbatch`](m45_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M44's; into `data/m45/cargo_tests/<job id>/`.
 - [`../python/m45_manifest.py`](../python/m45_manifest.py): the manifest's M45 section.
+
+## SoupX's full panel, benchmark and guide (M46)
+
+Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M46). The guide's runs are `m14b_runs.sbatch` and `m14b_examples.sbatch` (label `m46-18403aa`; `m14b_runs.sbatch` now also takes `SCRUST_SOUPX_BIN` and puts `scrust-soupx` on `PATH`), with `validation/docs/runs.sh`'s SoupX lines.
+
+- [`m46_panel.sbatch`](m46_panel.sbatch) (`--array=1-60`; `SCRUST_SOUPX_BIN` and `SCRUST_BIN`, pinned copies of both programs): `scrust-soupx --cluster --cluster-export` on the 60 outputs of the workflow's rerun, production profile, in process, as the two commands and clustering on the fly; against the saved objects' counts and clustering and the base labels; into `data/soupx/m46/panel/<run>/`.
+- [`m46_cargo_tests.sbatch`](m46_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M45's; into `data/m46/cargo_tests/<job id>/`.
+- [`../python/m46_summary.py`](../python/m46_summary.py): the panel's summary and [`docs/validation/soupx_m46.tsv`](../../docs/validation/soupx_m46.tsv).
+- [`../python/m46_manifest.py`](../python/m46_manifest.py): the manifest's M46 section.

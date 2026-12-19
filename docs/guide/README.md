@@ -9,6 +9,7 @@ This guide is for people who run `scrust` and read its outputs. For each command
 | [scdblfinder.md](scdblfinder.md) | `scrust scdblfinder`: scDblFinder 1.24.10, on the RNA counts or (`--input-assay sct`) SCTransform's corrected counts; the singlets' re-clustering (`singlets_clusters/`) |
 | [emptydrops.md](emptydrops.md) | `scrust emptydrops`: emptyDrops (DropletUtils 1.30.0) from the raw matrix; the called cells (`cells/`) and their clustering (`cells_clusters/`), with the saved object's logcounts and columns |
 | [decontx.md](decontx.md) | `scrust decontx`: decontX 1.8.0 with the raw matrix as background; the decontaminated counts (`decontaminated/`, and unrounded), the clusters it takes (on the fly, given, or its own), its UMAP, and the decontaminated cells' clustering (`decontaminated_clusters/`) |
+| [soupx.md](soupx.md) | `scrust-soupx`: SoupX 1.6.2 (a GPL-2-only program of its own) with the raw matrix as the soup's source; the corrected counts (`corrected/`, and unrounded), the clusters it takes (on the fly or given), and the corrected cells' clustering (`corrected_clusters/`) |
 | [cluster.md](cluster.md) | `scrust cluster`: the workflow's clustering chain from the counts or any stage; the export (`--export`); `vars.to.regress` and `percent.mt`; scuttle's `logNormCounts` (`--log-norm-counts`) |
 | [sctransform.md](sctransform.md) | `scrust sctransform`: SCTransform v2, with its corrected counts (`--corrected-counts`) |
 | [pca.md](pca.md) | `scrust pca`: RunPCA |
@@ -36,6 +37,7 @@ flowchart LR
     sdf["scrust scdblfinder"]
     ed["scrust emptydrops"]
     dx["scrust decontx"]
+    sx["scrust-soupx"]
 
     raw -->|"--raw"| ed
     ed --> edout["emptydrops.tsv.gz,<br/>ambient.tsv"]
@@ -44,7 +46,15 @@ flowchart LR
     cells -->|"--counts"| cl
     cells -->|"--counts"| df
     cells -->|"--counts"| sdf
-    cells --> rsoup["SoupX<br/>(with the raw matrix)"]
+    cells -->|"--counts"| sx
+    counts -->|"--counts"| sx
+    raw -->|"--raw"| sx
+    sx --> sxout["soup_profile.tsv, markers.tsv,<br/>estimates.tsv, posterior.tsv"]
+    sx --> corr[("corrected/<br/>10x, raw counts")]
+    sx -.->|"no --clusters"| sxfly["clusters/"]
+    sx -.->|"--cluster"| sxcl["corrected_clusters/"]
+    corr -->|"--counts"| df
+    corr -->|"--counts"| sdf
     cells -->|"--counts"| dx
     counts -->|"--counts"| dx
     raw -->|"--raw"| dx
@@ -75,7 +85,7 @@ flowchart LR
     singlets --> reader["any 10x reader:<br/>Read10X, read_10x_mtx"]
 ```
 
-Solid arrows are files you pass from one command to the next. Dotted arrows are outputs `scrust doubletfinder`, `scrust scdblfinder`, `scrust emptydrops` and `scrust decontx` make in the same process: `clusters/`, `singlets_clusters/`, `cells_clusters/` and `decontaminated_clusters/` are each a complete `scrust cluster` output, nested in the tool's own ([chaining.md](chaining.md#in-one-process-scrust-doubletfinder), [chaining.md](chaining.md#in-one-process-scrust-scdblfinder), [chaining.md](chaining.md#in-one-process-scrust-emptydrops), [chaining.md](chaining.md#in-one-process-scrust-decontx)). Every output directory also holds a `summary.json` whose manifest lists its files.
+Solid arrows are files you pass from one command to the next. Dotted arrows are outputs `scrust doubletfinder`, `scrust scdblfinder`, `scrust emptydrops` and `scrust decontx` make in the same process, and `scrust-soupx` in the same command (it runs `scrust cluster` as a separate program): `clusters/`, `singlets_clusters/`, `cells_clusters/`, `decontaminated_clusters/` and `corrected_clusters/` are each a complete `scrust cluster` output, nested in the tool's own ([chaining.md](chaining.md#in-one-process-scrust-doubletfinder), [chaining.md](chaining.md#in-one-process-scrust-scdblfinder), [chaining.md](chaining.md#in-one-process-scrust-emptydrops), [chaining.md](chaining.md#in-one-process-scrust-decontx), [chaining.md](chaining.md#in-one-command-scrust-soupx)). Every output directory also holds a `summary.json` whose manifest lists its files.
 
 ## Where R and Python steps join
 
@@ -84,8 +94,8 @@ flowchart LR
     subgraph outputs["scrust outputs"]
         export["scrust cluster --export"]
         dfout["scrust doubletfinder,<br/>scrust scdblfinder<br/>(singlets/, cells.tsv)"]
-        edout["scrust emptydrops<br/>(cells/),<br/>scrust decontx<br/>(decontaminated/)"]
-        recl["singlets_clusters/<br/>(--recluster-export),<br/>cells_clusters/,<br/>decontaminated_clusters/<br/>(--cluster-export)"]
+        edout["scrust emptydrops<br/>(cells/),<br/>scrust decontx<br/>(decontaminated/),<br/>scrust-soupx<br/>(corrected/)"]
+        recl["singlets_clusters/<br/>(--recluster-export),<br/>cells_clusters/,<br/>decontaminated_clusters/,<br/>corrected_clusters/<br/>(--cluster-export)"]
         labels["seurat_clusters.tsv<br/>metadata.tsv"]
     end
 
@@ -100,7 +110,7 @@ flowchart LR
     rl --> seurat["Seurat object<br/>(RNA, SCT, pca, graphs)"]
     rl --> sce["SingleCellExperiment"]
     pl --> adata["AnnData"]
-    seurat --> rsteps["R steps: FindMarkers,<br/>SoupX, saveRDS"]
+    seurat --> rsteps["R steps: FindMarkers,<br/>saveRDS"]
     sce --> rsteps
     adata --> pysteps["Python steps: scanpy,<br/>write_h5ad"]
     labels -->|"read.delim, as z"| rsteps
@@ -110,7 +120,7 @@ The loaders put each matrix only into a slot meant for its scale: raw counts int
 
 ## Two design rules
 
-**1. Every output of the original tool, plus count data out.** A port keeps every output of the tool it reimplements, and in addition writes the counts it filtered or corrected as a new count directory in 10x format, which any 10x reader can take for the next step. The directory is named after what it holds. For the doublet tools it holds the cells kept, the singlets, so `scrust doubletfinder` and `scrust scdblfinder` write `singlets/`; `scrust emptydrops` writes the cells it calls, `cells/`; `scrust decontx` writes the decontaminated counts, `decontaminated/`. Later ports will name theirs after their own result: for example the ambient-corrected counts of SoupX or CellBender. The directory is gzipped 10x Matrix Market in Cell Ranger v3's layout, with each kept value exactly as stored and the input's feature lines carried over unchanged ([formats.md](formats.md#10x-count-directories)).
+**1. Every output of the original tool, plus count data out.** A port keeps every output of the tool it reimplements, and in addition writes the counts it filtered or corrected as a new count directory in 10x format, which any 10x reader can take for the next step. The directory is named after what it holds. For the doublet tools it holds the cells kept, the singlets, so `scrust doubletfinder` and `scrust scdblfinder` write `singlets/`; `scrust emptydrops` writes the cells it calls, `cells/`; `scrust decontx` writes the decontaminated counts, `decontaminated/`; `scrust-soupx` the corrected counts, `corrected/`. Later ports will name theirs after their own result: for example CellBender's ambient-corrected counts. The directory is gzipped 10x Matrix Market in Cell Ranger v3's layout, with each kept value exactly as stored and the input's feature lines carried over unchanged ([formats.md](formats.md#10x-count-directories)).
 
 **2. Normalised data is never written as 10x count data.** SCTransform's corrected counts are integers, so a tool given them as a 10x directory would take them for raw counts without complaint. They, their log1p and the residuals therefore go into the export's `sct/` directory, under names no 10x reader looks for, each Matrix Market file saying in its comment lines that it is **not** raw counts. Seurat's `Read10X` and scanpy's `read_10x_mtx` refuse `sct/` and the export's top directory by design; the export's only 10x directory is `counts/`, a byte-for-byte copy of the input. The loaders read the normalised files and put each into a slot meant for its scale ([cluster.md](cluster.md#the-export---export), [docs/output_manifest.md](../output_manifest.md#the-naming-rules)). scuttle's logcounts (`scrust cluster --log-norm-counts`, `scrust emptydrops --cluster-export`) are kept the same way, in `rna_logcounts.mtx.gz`.
 
@@ -119,6 +129,7 @@ The loaders put each matrix only into a slot meant for its scale: raw counts int
 ```bash
 source env.sh                       # portable profile: OPENBLAS_CORETYPE=Haswell
 cargo build --release -p scrust
+cargo build --release -p scrust-soupx   # SoupX's program of its own (GPL-2.0-only)
 export PATH=$PWD/target/release:$PATH
 scrust --help
 ```
@@ -130,13 +141,13 @@ scrust --help
 
 ## The examples
 
-Every command line in this guide's `bash` blocks was run as written, on the workflow's tier-T test object `soupx_tenx_test` (300 cells, 2,000 genes) and, for `scrust emptydrops` and `scrust decontx`, the workflow's test raw and filtered matrices, from a working directory holding:
+Every command line in this guide's `bash` blocks was run as written, on the workflow's tier-T test object `soupx_tenx_test` (300 cells, 2,000 genes) and, for `scrust emptydrops`, `scrust decontx` and `scrust-soupx`, the workflow's test raw and filtered matrices, from a working directory holding:
 
 | path | what |
 |---|---|
 | `input/` | a 10x directory (`matrix.mtx.gz`, `barcodes.tsv.gz`, `features.tsv.gz`) |
-| `raw/` | the workflow's test raw matrix, every barcode (2,000 genes, 20,000 barcodes), for `scrust emptydrops` and as `scrust decontx`' background |
-| `filtered/` | the workflow's test filtered matrix (300 cells, `raw/`'s genes), for `scrust decontx` |
+| `raw/` | the workflow's test raw matrix, every barcode (2,000 genes, 20,000 barcodes), for `scrust emptydrops`, as `scrust decontx`' background and as `scrust-soupx`' droplets |
+| `filtered/` | the workflow's test filtered matrix (300 cells, `raw/`'s genes), for `scrust decontx` and `scrust-soupx` |
 | `mt_genes.txt` | feature ids for `percent.mt` (the test object has no `mt-` genes, so a stand-in list of ribosomal genes) |
 | `metadata.tsv` | a per-cell table: `barcode`, a numeric column `score`, a text column `label` |
 | `hook.toml`, `re.toml` | parameter files for `scrust doubletfinder`'s two clusterings ([doubletfinder.md](doubletfinder.md#parameter-files)) |
