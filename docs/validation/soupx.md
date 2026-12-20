@@ -245,3 +245,58 @@ The portable profile's differences from the saved objects are Part C's floor: th
 `cargo test --workspace` in debug and release, with the tests on R's own data required ([`m45_cargo_tests.sbatch`](../../validation/slurm/m45_cargo_tests.sbatch), job 3602354): **441 passed, 0 failed, 5 ignored, 0 warnings** in each profile (439 before M45).
 
 **What comes next:** the full panel of 60, the benchmark and the guide are M46's.
+
+## M46: the full panel, the benchmark and the guide
+
+M46 closes Step 6 (PLAN G6, A7's steps 5–7): the rule in one command on all 60 runs of the panel, the benchmark against the workflow's own script, and the guide's page. No Rust code changed: the binaries are M45's, `scrust-soupx-18403aa` and `scrust-18403aa`, whose Rust sources equal main's at `ac90bdd`. No R reference run was made; the benchmark's R runs time the workflow's script and are checked against the rerun's records.
+
+### The full panel
+
+[`m46_panel.sbatch`](../../validation/slurm/m46_panel.sbatch) (array 3773902, production profile, 8 threads, on Sapphire Rapids nodes as the rerun's jobs ran) runs each of the 60 outputs of the workflow's rerun of 2026-12-03 ([`soupx_panel.tsv`](../../validation/soupx_panel.tsv); 8 tier P, 52 tier F) three ways, the filtered and raw matrices read in place with the base object's labels:
+- `inprocess/`: `scrust-soupx --clusters <labels> --raw <raw> --cluster --cluster-export`, the rule in one command;
+- `two/`: `scrust-soupx` without `--cluster`, then `scrust cluster --counts run/corrected --preset workflow --percent-mt --export`;
+- `fly/`: `scrust-soupx` without `--clusters`, clustering on the fly.
+
+| Check | Runs |
+|---|---|
+| `saved`: `corrected/` against the saved object's RNA counts (`scrust-soupx validate --saved`): barcodes, features, every entry (1,646,314,086 in all) | 60 of 60 identical |
+| `a_files`: the one command against the two commands, byte for byte, the summaries' timings, command line and manifest aside (2,580 files) | 60 of 60 identical |
+| `a_nested`: `corrected_clusters/` of the two routes | 60 of 60 identical |
+| `b_saved`: `corrected_clusters/` against the saved object: labels and levels, silhouette widths, purities, the RNA and SCT columns (9,283,572 values), and the numbers FindClusters logged in the job | 60 of 60 identical |
+| `f_base`: clustering on the fly against the base object's labels | 60 of 60 identical |
+| `f_soupx`: the SoupX files of clustering on the fly against those given the base labels (11 files) | 60 of 60 identical |
+| `manifests`: `scrust validate manifest` on the three runs' directories, nested outputs included | 60 of 60 pass |
+| `log`: rho (as logged, 2 decimals), the markers and the estimates used, and the fallback, against the workflow job's log | 60 of 60 the same |
+
+The panel covers 1,031,448 cells, 10–44 clusters, rho 0.01–0.50, 2–100 markers, 1–3,008 independent estimates of rho; `forceAccept` was never needed. Adjusting through the clusters keeps 143,608,068 explicit zeros in `corrected/`, as R's sparse matrix holds them. Per run: [`soupx_m46.tsv`](soupx_m46.tsv), by [`m46_summary.py`](../../validation/python/m46_summary.py); the criterion is `[soupx.M46_panel]`.
+
+**Memory and time** against the workflow's jobs (`/usr/bin/time -v` of the one command at 8 threads; the workflow's jobs at 1 CPU, from `sacct`): the workflow took 8.8× as long (median; 6.3–19.1×), and scrust peaked at 0.13× the workflow's memory (median; at most 0.29×). In all, 0.71 h against 5.85 h. The five largest workflow peaks:
+
+| Run | Cells | scrust | Workflow |
+|---|---|---|---|
+| emptydrops_sscovelli | 79,409 | 128 s, 3.52 GiB | 994 s, 62.05 GiB |
+| emptydrops_amellifera | 72,702 | 173 s, 6.08 GiB | 1,237 s, 36.47 GiB |
+| emptydrops_eberryi | 51,873 | 80 s, 2.34 GiB | 655 s, 35.75 GiB |
+| emptydrops_chickenamygdala | 47,621 | 80 s, 1.76 GiB | 589 s, 34.35 GiB |
+| emptydrops_raegyptiacus | 36,863 | 115 s, 4.69 GiB | 756 s, 27.59 GiB |
+
+### The benchmark
+
+[docs/benchmarks.md](../benchmarks.md#soupx-m46) has the tables: the eight tier-P runs, three repeats, R's `soupx.R` at pipeline `eafeafe` on 1 CPU against `scrust-soupx` alone, the two commands and the one command, at 1 and 32 threads.
+- SoupX alone: 1.6–3.9× less CPU time than R at one thread, 3.7–8.3× less memory, 7.5–11× sooner at 32 threads.
+- The whole rule in one command: 1.7–3.1× less CPU time, 5.2–20× less memory, 8.4–11× sooner at 32 threads. It takes the two commands' CPU time (0.99–1.02×) and peak.
+- Writing takes 65–83% of `scrust-soupx`'s wall time at one thread, most of it the unrounded counts as gzipped `%.17g` text.
+- Checks: every R run reproduces the rerun's clusters and SoupX's messages, its `.rds` within 12 bytes of the rerun's (24 runs); every Rust run's SoupX files equal R's production direct runs and the one command's equal the two commands' (144 runs, 1,008 checks).
+
+### The guide
+
+- **New page:** [docs/guide/soupx.md](../guide/soupx.md): the separate program, its inputs, options and outputs, `summary.json`, where the clusters come from, `--cluster`, `scrust-soupx validate`, and reading the outputs in R, Python and the loaders.
+- **Updated:** the guide's index and its two diagrams ([README.md](../guide/README.md)), [chaining.md](../guide/chaining.md) (`corrected/`, `scrust-soupx` on `scrust emptydrops`' cells, and a new section, "In one command: `scrust-soupx`"), and [validate.md](../guide/validate.md).
+- **The checker** ([`check_docs.py`](../../validation/python/check_docs.py)) now reads `scrust-soupx` command lines as it reads `scrust`'s: their options against `scrust-soupx --help`, their outputs against the example runs. [`runs.sh`](../../validation/docs/runs.sh) adds seven runs (`sx`, `sx_given`, `sx_rho`, `sx_cells`, `sx_cl`, `sx_ed`, and `sx_corr_cl`, `scrust cluster` on `sx_cl`'s `corrected/`); [`m14b_runs.sbatch`](../../validation/slurm/m14b_runs.sbatch) takes `SCRUST_SOUPX_BIN` and adds two checks.
+- **Checks:** m14b runs 3775048 (portable) and 3775050 (production): `sx_corr_cl` equals `sx_cl/corrected_clusters` (31 of 31 files) and `sx` equals `sx_given` (11 of 11), in both profiles. Examples 3775111 and 3775114: 49 passed and 1 skipped in each profile. The seven mermaid diagrams render. `check_docs.py`: 2,243 checks, 0 failed ([`soupx_m46_guide.tsv`](soupx_m46_guide.tsv)).
+
+**`cargo test --workspace`** in debug and release ([`m46_cargo_tests.sbatch`](../../validation/slurm/m46_cargo_tests.sbatch), job 3775538): **441 passed, 0 failed, 5 ignored, 0 warnings** in each profile.
+
+**Records:** `validation/manifest.toml` (`milestone = "M46"`: the binaries, the panel's runs, the benchmark's runs and table, the guide's runs, the logs), `[soupx.M46_panel]` in `validation/tolerances.toml`.
+
+**Step 6 is complete.** One thing remains outside the code: asking SoupX's author for permission to use SoupX's code under GPL-3 (G-1, route (b)); if granted, the port folds into `scrust`.

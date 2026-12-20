@@ -23,6 +23,9 @@ Milestone M32's benchmark of emptyDrops uses emptydrops.R as the workflow's reru
 Milestone M39's benchmark of decontX uses decontx.R as the workflow's rerun of 2026-12-03 ran it (SCRIPTS_BY_OUT):
   PYTHONNOUSERSITE=1 python3 -I make_workflow_copies.py --rev eafeafe --out workflow_decontx \
       --only decontx.R silhouette_utils.R regression_utils.R
+Milestone M46's benchmark of SoupX uses soupx.R as the workflow's rerun of 2026-12-03 ran it (SCRIPTS_BY_OUT):
+  PYTHONNOUSERSITE=1 python3 -I make_workflow_copies.py --rev eafeafe --out workflow_soupx \
+      --only soupx.R silhouette_utils.R regression_utils.R
 Copies:  validation/benchmark/<out>/scripts/<name> (out: workflow), plus SOURCES.tsv.
 """
 
@@ -140,6 +143,24 @@ SCRIPTS_BY_OUT = {
             ("seurat_decontx <- add_percent_mt(", 'bench_phase("percent_mt", "compute")'),
         ] + chain_markers("seurat_decontx")[1:] + write_markers(
             "saveRDS(seurat_decontx, file = output)", "write_cluster_metadata(seurat_decontx,"),
+    },
+    # milestone M46: soupx.R as the workflow's rerun of 2026-12-03 ran it (eafeafe), whose SoupX calls (autoEstCont
+    # with its fallback, adjustCounts with its rounding) and clustering scrust-soupx ports (--cluster
+    # --cluster-export); its copies go to --out workflow_soupx, with these markers in place of SCRIPTS' (made for
+    # ea053fa's soupx.R, where SoupX was one unported phase)
+    "workflow_soupx": {
+        "soupx.R": [
+            ("filtered_matrix <- Seurat::Read10X(filtered)", 'bench_phase("read", "read")'),
+            ("raw_matrix <- Seurat::Read10X(raw)", 'bench_phase("read_raw", "read")'),
+            ("seurat_base <- readRDS(seurat_base)", 'bench_phase("read_base_rds", "read")'),
+            ("soup_channel <- SoupX::SoupChannel(", 'bench_phase("channel", "compute")'),
+            ("soup_clusters <- as.factor(Idents(seurat_base))", 'bench_phase("labels", "compute")'),
+            ("set.seed(WORKFLOW_SEED)", 'bench_phase("autoestcont", "compute")'),
+            ("corrected_counts <- adjustCounts(", 'bench_phase("adjust", "compute")'),
+            ("seurat_soupx <- CreateSeuratObject(", 'bench_phase("create_seurat", "compute")'),
+            ("seurat_soupx <- add_percent_mt(", 'bench_phase("percent_mt", "compute")'),
+        ] + chain_markers("seurat_soupx")[1:] + write_markers(
+            "saveRDS(seurat_soupx,file=output)", "write_cluster_metadata(seurat_soupx,"),
     },
 }
 

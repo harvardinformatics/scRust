@@ -1868,3 +1868,19 @@ runs = 10
 profiles = ["portable", "production"]
 saved_identical_in = "production"
 base_labels_identical = 20
+
+# scrust-soupx's full panel (G4 "Full panel", G5; milestone M46): validation/slurm/m46_panel.sbatch, scrust-soupx-18403aa
+# with scrust-18403aa (main's code at ac90bdd), job 3773902, the production profile on Sapphire Rapids, 8 threads, on
+# all 60 outputs of the workflow's rerun of 2026-12-03 (validation/soupx_panel.tsv), the filtered and raw matrices
+# read in place with the base objects' labels. R is not re-run. On all 60: corrected/ equals the saved object's RNA
+# counts (scrust-soupx validate --saved: every stored entry, explicit zeros included, the barcodes, Seurat's row
+# names); --cluster --cluster-export equals the two-command route (every file byte for byte, the summaries' timings,
+# command line, manifest and cluster sections aside; corrected_clusters/ on its own likewise); corrected_clusters/
+# equals the saved object (labels, levels, silhouette widths, purities, the RNA and SCT columns, and the numbers
+# FindClusters logged in the job); clustering on the fly gives the base objects' labels and leaves SoupX's 11 files
+# byte for byte those of the run given the labels; every manifest checks; rho, the markers used, the estimates used
+# and the fallback equal what the job logged.
+[soupx.M46_panel]
+criterion = "identical"
+compare = "saved; a_files; a_nested; b_saved; f_base; f_soupx; manifests; log"
+settled = { runs = 60, saved_values = 1646314086, a_files = 2580, b_values = 9283572, f_base = 60, f_soupx = 60, manifests = 60, log = 60 }

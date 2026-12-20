@@ -4,7 +4,8 @@
 # Haswell; production: OpenBLAS's own kernel on Sapphire Rapids). validation/python/check_docs.py
 # then checks the guide's files, columns, options and commands against them, and
 # validation/slurm/m14b_examples.sbatch runs the guide's R and Python examples in them.
-#   SCRUST_BIN=<copy> sbatch validation/slurm/m14b_runs.sbatch <label> portable|production
+#   SCRUST_BIN=<copy> SCRUST_SOUPX_BIN=<copy> sbatch validation/slurm/m14b_runs.sbatch <label> portable|production
+# (SCRUST_SOUPX_BIN, M46: SoupX's GPL-2-only program, put on PATH as scrust-soupx beside scrust)
 # Output, never overwritten: data/m14b/runs/<label>/<profile>/: the working directory (inputs and
 # every run's output), bin/scrust (a link to the binary), help/<command>.txt (each command's
 # --help), fingerprint.json, runs.log, binary.txt.
@@ -39,6 +40,8 @@ echo "OPENBLAS_CORETYPE=${OPENBLAS_CORETYPE:-auto} OPENBLAS_NUM_THREADS=$OPENBLA
      "$(rustc --version) commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 bin=$(realpath "${SCRUST_BIN:-target/release/scrust}")
 [ -x "$bin" ] || { echo "no $bin" >&2; exit 1; }
+soupx=$(realpath "${SCRUST_SOUPX_BIN:-target/release/scrust-soupx}")
+[ -x "$soupx" ] || { echo "no $soupx" >&2; exit 1; }
 core=$("$bin" fingerprint | sed -n 's/.*"openblas_corename": *"\([^"]*\)".*/\1/p' | head -n 1)
 want=$([ "$profile" = production ] && echo SapphireRapids || echo Haswell)
 [ "$core" = "$want" ] || { echo "the $profile profile needs the $want kernel; this node gives '$core'" >&2; exit 1; }
@@ -49,11 +52,14 @@ tmp=$out.partial.${SLURM_JOB_ID:-local}
 rm -rf "$tmp"
 mkdir -p "$tmp"/{bin,help,input}
 ln -s "$bin" "$tmp/bin/scrust"
+ln -s "$soupx" "$tmp/bin/scrust-soupx"
 echo "binary=$bin sha256=$(sha256sum "$bin" | cut -d' ' -f1) $("$bin" --version)" | tee "$tmp/binary.txt"
+echo "binary=$soupx sha256=$(sha256sum "$soupx" | cut -d' ' -f1) $("$soupx" --version)" | tee -a "$tmp/binary.txt"
 "$bin" fingerprint > "$tmp/fingerprint.json"
 for c in "" doubletfinder scdblfinder emptydrops decontx sctransform pca neighbors cluster knn validate; do
     "$bin" $c --help > "$tmp/help/${c:-scrust}.txt"
 done
+"$soupx" --help > "$tmp/help/soupx.txt"
 
 # the inputs (validation/docs/runs.sh)
 src=$root/data/doubletfinder/soupx_tenx_test/input
@@ -96,6 +102,9 @@ $py "$root/validation/python/compare_runs.py" ed_cells_cl ed_cl/cells_clusters -
 $py "$root/validation/python/compare_runs.py" dx_decon_cl dx_cl/decontaminated_clusters --ignore summary.json:run.outdir \
     --json checks/inprocess_dx_cluster.json > checks/inprocess_dx_cluster.txt 2>&1 \
     || { cat checks/inprocess_dx_cluster.txt >&2; echo "decontx' decontaminated_clusters/ differs from scrust cluster's" >&2; exit 1; }
+$py "$root/validation/python/compare_runs.py" sx_corr_cl sx_cl/corrected_clusters --ignore summary.json:run.outdir \
+    --json checks/inprocess_sx_cluster.json > checks/inprocess_sx_cluster.txt 2>&1 \
+    || { cat checks/inprocess_sx_cluster.txt >&2; echo "scrust-soupx's corrected_clusters/ differs from scrust cluster's" >&2; exit 1; }
 # scrust decontx given the labels clustering on the fly made (docs/guide/decontx.md): the same decontX files
 n=0
 for f in contamination.tsv phi.tsv.gz eta.tsv.gz loglik.txt decontaminated_unrounded/matrix.mtx.gz decontaminated_unrounded/barcodes.tsv.gz \
@@ -104,6 +113,14 @@ for f in contamination.tsv phi.tsv.gz eta.tsv.gz loglik.txt decontaminated_unrou
     n=$((n + 1))
 done
 echo "$n of $n files identical; 0 differing" > checks/given_dx.txt
+# scrust-soupx given the labels clustering on the fly made (docs/guide/soupx.md): the same SoupX files
+n=0
+for f in soup_profile.tsv markers.tsv estimates.tsv posterior.tsv metadata.tsv corrected_unrounded/matrix.mtx.gz corrected_unrounded/barcodes.tsv.gz \
+         corrected_unrounded/features.tsv.gz corrected/matrix.mtx.gz corrected/barcodes.tsv.gz corrected/features.tsv.gz; do
+    cmp -s "sx/$f" "sx_given/$f" || { echo "sx_given/$f differs from sx/$f" >&2; exit 1; }
+    n=$((n + 1))
+done
+echo "$n of $n files identical; 0 differing" > checks/given_sx.txt
 tail -n 1 checks/inprocess_*.txt
 cd "$root"
 mv "$tmp" "$out"
