@@ -2146,6 +2146,221 @@ R is not re-run for the panel.
 
 ---
 
+## Part H: Step 7, CellBender
+
+CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-5 are the user's to decide**.
+
+Sources:
+- the workflow's pinned image, `us.gcr.io/broad-dsde-methods/cellbender@sha256:093f2caf…`, as Snakemake cached it: `.snakemake/singularity/b4dd971feee1dd46881b72739f4f4937.simg` in the pipeline's checkout;
+- CellBender 0.3.2's installed package, copied out of the image to `data/cellbender/m47/cellbender-0.3.2-src.tar` (BSD-3-Clause). It runs Python 3.7.16, torch 1.13.1+cu117 and pyro 1.8.6.
+
+The code path below was read in that copy. One probe ran CellBender itself on CPU (H1, "Speed"). H1 and H2 record the code path, the first step of A7's cycle; milestones M48–M53 (H6) carry out the rest, with a go/no-go decision after M48 (H-1).
+
+**CellBender is different in kind** (A7):
+- It is a variational autoencoder trained by stochastic gradient descent, in float32, on a GPU.
+- A port on CPUs cannot give its outputs bit for bit (H2). Its trained parameters, cell calls and denoised counts can only agree within a floor of CellBender's own variation, as BLAS-dependent checks agree within the R-vs-R floor (A5b).
+- Its preprocessing and its last stage (the MCKP estimator, given the posterior) are deterministic on the CPU and can be exact.
+
+### H1. Reference behaviour
+
+**The rule** (`workflow/rules/cellbender.smk`, pipeline `eafeafe`):
+- It runs `cellbender_adaptive_run.py` in the image, on the gpu partition: one A100 80 GB, 1 CPU, 50 GB.
+- The wrapper runs `cellbender remove-background --cuda --input <raw_feature_bc_matrix.h5> --output <out>.h5 --learning-rate 0.0001`, in its own working directory (for the checkpoint `ckpt.tar.gz`).
+  - It passes no `--seed`: 0.3.2 has none, and seeds itself with `consts.RANDOM_SEED = 1234` (`run.py:82, 626`).
+  - Every other option is at its default: model `full`, 150 epochs, `z_dim` 64, `z_layers` [512], estimator `mckp`, FPR 0.01.
+- **Adaptive re-run:** the wrapper reads the HTML report's automated assessment of the learning curve.
+  - If the report recommends it, CellBender is run again at half the learning rate (5e-5).
+  - The re-run is kept only if its own curve is judged normal.
+  - The wrapper copies the kept run's `.h5`, `_filtered.h5` and report to `results/cellbender/` and writes `_adaptive_status.txt`.
+  - `cellbender_adaptive_summary.tsv` collects the outcomes. On the 30 samples: 24 normal at first try, 3 resolved by the re-run (10xmousebrain, chickenamygdala, smansoni; re-run kept), 3 not resolved (SRR18256555, pvitticeps, spurpuratus; initial run kept).
+- **Downstream:**
+  - `cellbender2seurat.R` reads `_filtered.h5` (`scCustomize::Read_CellBender_h5_Mat`), drops zero-count barcodes (`min.features = 1`) and runs the chain. These are the 30 `cellbender_fromraw_*` objects of Part C's panel, and the input of DoubletFinder and scDblFinder on that arm.
+  - `cellbendercells_matrix.R` takes `_filtered.h5`'s barcodes only (CellBender's cell calls) and builds their raw counts into `cellbendercells/`. These are the 30 `filtered_seurat_cellbendercells_*` objects.
+
+**The code path** (`remove_background/`; file:line references are to the copy):
+1. **Reading:** CellRanger v3 h5, genes × barcodes CSC, read and transposed to barcodes × genes CSR (`data/io.py:667–807`). Features with no counts are dropped (`data/dataset.py:231`).
+2. **Priors** (`data/priors.py:313`):
+   - an Otsu threshold on log counts (`np.histogram`, 256 bins, float32);
+   - up to five rounds of a Gaussian KDE (scipy's `gaussian_kde`, Scott's bandwidth) on 1,000 log-resampled points, evaluated on a fixed grid;
+   - the cell and empty count priors, expected cells and total droplets (capped at the transition point + 20,000, redone above 70,000);
+   - the crossover and the size standard deviations.
+3. **Trimming:**
+   - features whose expected ambient count in cells is at most 0.1 are excluded (`dataset.py:273`);
+   - barcodes are ordered by `np.argsort(counts)[::-1]` (numpy's introsort, not stable: ties decide the boundary and the order) and cut at `total_droplets`. The empty pool comes after them (`dataset.py:311`);
+   - `chi_ambient` and `chi_bar` are normalised column sums (`dataset.py:403`).
+4. **The model** (`model.py`, `vae/`; about 2,052·G + 638,093 parameters for G analysed genes, 41 M at G = 20,000):
+   - **encoder of z:** Linear(G→512), Softplus, then two heads to 64 (loc, log-scale);
+   - **encoder of the other latents:**
+     - a BatchNorm1d(G) and a Dropout1d(0.5) feed two three-layer nets, for the cell logit and for the droplet efficiency ε;
+     - hand-made features enter at each layer: log total, log nnz, the overlap with the empty peak, and the norm of z's loc;
+     - an offset is frozen from the first minibatch;
+   - **decoder:** Linear(64→512), BatchNorm1d, ReLU, Linear(512→G), Softmax;
+   - **likelihood:** a moment-matched negative binomial for the convolution of the cell's NB counts with the Poisson background (`distributions/NegativeBinomialPoissonConvApprox.py`). It is Poisson where μ < 1e-5·λ. The y = cell/empty indicator is enumerated (`TraceEnum_ELBO`), so the ELBO sums over it exactly;
+   - **regularisers:** the cell logit's prior; a Poisson term on empties; the efficiency's mean. A soft supervision term acts on detached values: it changes the reported ELBO, not the gradients.
+5. **Training** (`train.py`, `run.py:597–803`):
+   - pyro's `ClippedAdam` (element-wise clip 10), wrapped in `OneCycleLR` (max LR 10× the given one), one optimiser and scheduler per parameter;
+   - batches of 204 training droplets plus 51 empties drawn with replacement; 90% of droplets train, the rest test every 5 epochs;
+   - the encoders stay in train mode throughout (`CompositeEncoder` is a dict, so `.train()`/`.eval()` never reach them), test passes included;
+   - a checkpoint is written every few minutes and at the end; the retry logic is off by default.
+6. **Posterior** (`posterior.py`):
+   - for cells with p > 0.5, in batches of 128, 20 draws from the guide;
+   - each draw computes a [B, G, ≤20] table of noise-count log-probabilities, averaged in log space;
+   - written to `<out>_posterior.h5`.
+7. **MCKP estimator** (`estimation.py`, always on the CPU): per-gene noise targets for FPR 0.01 (the Mean estimator, float64), then a multiple-choice knapsack over the posterior per chunk of genes (pandas sort, diff, `nsmallest`).
+8. **Outputs** (`run.py:141–538`, `io.py`):
+   - `<out>.h5` (every raw barcode) and `<out>_filtered.h5` (cells, p > 0.5): CellRanger v3 layout, int32 denoised counts (raw minus the noise; genes not analysed restored from raw), with `droplet_latents/`, `global_latents/` and `metadata/` (learning curves, the analysed barcodes' and features' indices);
+   - `<out>_posterior.h5`; `<out>_cell_barcodes.csv`; `<out>_metrics.csv` (17 rows, `%.3f`);
+   - `<out>.pdf`; `<out>_report.html` (a Jupyter notebook run by nbconvert); `<out>.log`; `ckpt.tar.gz`.
+
+**Determinism in production.** The gpu partition has one GPU type (A100 SXM4 80 GB), and CellBender seeds itself:
+- **Repeat runs are identical.** On the 22 samples whose kept run is the initial one, first run on 2026-08-03 and again on 2026-08-28 (zmaysGSM5552419 on 2026-11-17) at the same learning rate, `results/cellbender/`'s `_metrics.csv` and `_cell_barcodes.csv` (left from the first run, see below) are byte-identical to the second run's in `scratch/cellbender/<sample>/initial/`. So CellBender on these GPUs repeats itself, at least to the metrics' three decimals and the cell calls.
+- **Stale files in the workflow's results** (a finding for the pipeline, not for scRust): the wrapper copies only the `.h5` files and the report. `results/cellbender/`'s `_metrics.csv`, `_cell_barcodes.csv`, `.pdf` and `.log` are therefore the 2026-08-03 run's:
+  - for the three samples whose re-run was kept, they belong to the discarded initial run (they differ from the kept run's);
+  - for the five samples added later (aaegypti, athaliana, drerio, ghirsutum1, ghirsutum2), they are absent;
+  - the kept run's own files are in `scratch/cellbender/<sample>/<initial|rerun>/`, which is the reference here.
+
+**Speed** (the production logs; M47's probe, `validation/slurm/m47_cpu_probe.sbatch`, job 3936306):
+- **On the GPU,** training took 1.4–20.9 s per epoch (150 epochs), and a whole run 2–118 min of wall time (median 23 min over 31 logs, the re-runs counted).
+- **On CPU** (the same image without `--cuda`, 32 threads of a Xeon 8480CL, 10 epochs):
+
+  | Sample | GPU s/epoch | CPU s/epoch | Posterior + MCKP on CPU | Peak RSS |
+  |---|---|---|---|---|
+  | nvectensis | 1.4 | 48.1 | 3.6 min | 3.7 GiB |
+  | sc109 | 3.6 | 121.2 | 9.5 min | 11.0 GiB |
+  | obOLsample1 | 4.5 | 75.5 | 20.3 min | 17.5 GiB |
+
+  - CellBender's own CPU path is 17–34× slower per epoch than the GPU: 150 epochs would take 2–5 h on these samples, against 6.5–30 min on the GPU.
+  - The MCKP estimator runs on the CPU in both (215 s on the GPU job for sc109, 181 s here).
+- **What a CPU implementation is up against:**
+  - The work per epoch is about 15k·N·G flops (N analysed droplets, G genes), dominated by the five G-wide GEMMs of the encoders and the decoder, forward and backward. On sc109 (N = 15,662, G = 24,181) that is about 6e12 per epoch.
+  - torch's CPU path reached about 50 Gflop/s there, the GPU about 1.6 Tflop/s.
+  - A node of 32 Sapphire Rapids cores peaks near 4 Tflop/s in float32 GEMM. A CPU implementation that keeps the GEMMs near peak could come within a small factor of the GPU; one that does not would be no faster than CellBender's own CPU path.
+  - This is M48's speed probe (P4), and the go/no-go decision (H-1).
+
+### H2. Map of random-number use and exactness
+
+**Draws, in order** (CellBender's own RNGs, seeded 1234):
+1. **torch's CPU Mersenne Twister:** the `nn.Linear` initialisations (Kaiming-uniform weights, then uniform biases), in construction order. They are built on the CPU and then moved to the GPU.
+2. **numpy's legacy MT19937:**
+   - the train/test masks (analysed droplets, then the empty pool);
+   - the shuffles;
+   - `len(train_loader)`, which runs a full pass of draws before training starts;
+   - one `choice` of empties per batch;
+   - a reshuffle each epoch.
+3. **torch's CUDA Philox, per step, in the guide's order:**
+   - φ's Gamma; ρ's Beta (two Gammas each); d_empty's normal;
+   - the Dropout1d mask;
+   - the cell logit's normal; z's normals; d_cell's normal; ε's Gamma.
+4. **The posterior:** 20 traced draws per cell batch continue the CUDA stream left by training. The `.pdf` (`pca_lowrank`) and the report draw too, and change nothing else.
+
+**What can be exact:**
+- reading;
+- the priors (numpy's `histogram`, `median`, pairwise `mean` and `std`; scipy's 1-D `gaussian_kde`);
+- the trimming, with numpy's introsort `argsort` for int64 ported exactly, checked against the `metadata/barcodes_analyzed_inds` and `features_analyzed_inds` in every saved `.h5`;
+- `chi_ambient`; the numpy stream; the torch CPU initial weights; the learning-rate schedule (checked against `metadata/learning_curve_learning_rate_value`);
+- the MCKP estimator, the restoration of the genes not analysed, the outputs and the metrics, given CellBender's posterior and cell probabilities. The noise targets come from a float64 Mean estimator that production ran on the GPU, so a target can rarely differ by one.
+
+**What cannot:**
+- **Training.** The CUDA Philox stream depends on the kernels' launch grid (the GPU model). Gamma and Beta draws use rejection loops. CUDA's `logf`, `expf` and `lgammaf` and cuBLAS's summation order differ from any CPU's. About 150 × (N/204) Adam steps amplify every difference.
+- **The posterior,** which draws from the trained guide.
+- **CellBender's own CPU path,** which would not match either: torch and MKL's reductions vary with the threads.
+
+### H3. Rust design (proposed; settled by H-1 to H-5)
+
+**A crate `cellbender`** (GPL-3, in `scrust`; BSD-3 upstream, credited in `NOTICE`) and the command `scrust cellbender`:
+- **Library entry point** (A3): from the raw counts in memory to typed outputs in memory. Every stage is a function with its dump for validation, as in Parts E–G.
+- **Reading the raw matrix:** Cell Ranger's `raw_feature_bc_matrix.h5`, which the rule reads, and also a 10x directory, which `scio` reads now.
+- **The model:**
+  - forward and backward written for this one model, not a general autodiff framework, so the threads cannot change the result (A5's rule that the outputs are byte-identical at any `--threads`);
+  - the GEMMs through the BLAS that `rcompat` already links (OpenBLAS's sgemm), or a tuned kernel of our own if P4 shows a gain;
+  - the Gamma, Beta and normal draws from one seeded stream (`--seed`, default 1234), designed for reproducibility across threads.
+- **Outputs:**
+  - every output of the original (H-4): the two `.h5` files with their latents and metadata, the posterior `.h5`, the cell barcodes CSV, the metrics CSV, and the learning curve;
+  - count data out (A3): `denoised/` (the filtered file's counts, raw scale) and `cells/` (the cell calls' raw counts, which `cellbendercells_matrix.R` builds), as 10x directories, with the manifest and `summary.json`;
+  - **the adaptive re-run** as an option (`--adaptive`): the report's assessment of the learning curve, ported as a function of the curve, then the re-run at half the rate;
+  - `--cluster`: the chain on `denoised/` (C3h), as `cellbender2seurat.R` runs it.
+- **`scrust cellbender validate`:** the exact stages against CellBender's dumps; the graded outputs against the floor (H5).
+
+### H4. Validation data
+
+**Inputs:** the 30 samples' `raw_feature_bc_matrix.h5` (read in place), and the kept runs' complete outputs in `scratch/cellbender/<sample>/<kept run>/` (the posterior `.h5` and the checkpoint included). `validation/cellbender_panel.tsv` (M48) lists them:
+- the priors, barcodes and features from the logs;
+- the outcome of the adaptive step, and the learning rate kept;
+- the jobs' nodes, GPUs, time and peak RSS (sacct).
+
+**Tier T:** the workflow's test data (`scratch/cellbender/test`).
+
+**Tier P** (proposed): nvectensis (small, fastest), sc109 (B4's emptyDrops sample), SRR18256555 (small; re-run not resolved), chickenamygdala (re-run kept), obOLsample1 (medium), ghirsutum2 (the most barcodes analysed, 28,716 + 34,032, with 137,221 empties; 20.9 s/epoch; Part C's memory outlier), eberryi (the most probable cells, 29,708, against 12,990 empties), sscovelli (the time benchmark of other steps).
+
+**Reference runs** (M48, new, on the gpu partition, with the user's approval; H-5):
+- **instrumented runs** on T and P: CellBender with a dumping overlay (a copy of the package on `PYTHONPATH`, the image unchanged). They dump:
+  - the priors, the trimming's indices and `chi_ambient`;
+  - the numpy and torch states after each draw group;
+  - the initial weights;
+  - the parameters at chosen epochs;
+  - the per-epoch ELBO, the posterior and the MCKP targets;
+- **the floor:**
+  - the production command again on T and P (confirming the repeat runs bit for bit);
+  - the same with seeds other than 1234 (five per sample, through the overlay);
+  - CellBender's own CPU path with seed 1234;
+  - the spread of these runs around the production run defines the floor of every graded check (H5).
+
+**Full panel:** the 30 samples against the kept runs, and the clustering against the 30 `cellbender_fromraw` and 30 `cellbendercells` objects.
+
+### H5. Acceptance criteria (proposed; in `tolerances.toml`; H-2)
+
+| Stage | Check | Criterion |
+|---|---|---|
+| Reading, priors, trimming | the priors, expected cells, total droplets; the analysed barcodes and features (their order included); `chi_ambient`, `chi_bar` | exact |
+| Streams | numpy's MT19937 (masks, shuffles, choices); the initial weights; the learning-rate schedule | exact |
+| Estimator | MCKP, the restoration and the metrics from CellBender's posterior and cell probabilities | exact (the noise targets allowed to differ by one) |
+| Model pieces | the forward and backward pass of one batch from CellBender's dumped parameters: the ELBO, the gradients | float32 rounding (relative 1e-5) |
+| Trained model | the cell calls (Jaccard), the cell probabilities, the ambient profile, the latents, the learning curve's end | within the floor: no further from the production run than CellBender's other seeds are |
+| Denoised counts | per cell and per gene, the counts removed; the totals in the metrics | within the floor |
+| Downstream | `--cluster` on `denoised/` against the saved `cellbender_fromraw` objects (clusters, ARI), and the `cells/` clustering against the `cellbendercells` objects | within the floor of the same chain run on CellBender's other seeds |
+| In memory | the library's output written, against the command's files | byte-identical |
+| Threads | outputs at 1 and many `--threads` | byte-identical |
+| Performance | peak RSS and wall time against the GPU job, and against CellBender's own CPU path | no slower than the GPU job by more than the factor H-1 sets; lower memory |
+
+### H6. Milestones (proposed)
+
+| ID | Content | Done when |
+|---|---|---|
+| M47 | This plan; the CPU probe | Part H approved; H-1 to H-5 decided |
+| M48 | Reference data and the go/no-go: the panel table; the instrumented runs, the repeat runs and the floor runs (H4); the h5 reading and writing (H-3); **P4, the speed probe**: one epoch's GEMMs and elementwise work in Rust on 32 cores, timed against the GPU's epoch on T and P | repeat runs identical (or their spread recorded); the floor measured; P4's time per epoch; the user's go/no-go (H-1) |
+| M49 | Reading, priors, trimming, the streams and the initial weights | all exact on T, P and the 30 samples' saved indices |
+| M50 | The estimator and the outputs from CellBender's posterior; the h5 writers; count data out | exact on T and P |
+| M51 | The model's forward and backward pass, and training | one batch within float32 rounding; trained models within the floor on T and P |
+| M52 | The posterior, the whole command, the adaptive re-run, `--cluster`, `validate` | outputs within the floor on T and P; in memory and threads identical |
+| M53 | The full panel (30), the benchmark (against the GPU jobs and CellBender's CPU path), the guide | the panel within the floor; the rows in `docs/benchmarks.md`; the guide checked |
+
+**Decisions for the user:**
+- **H-1, the scope and the go/no-go.**
+  - (a, proposed) Plan the whole port, but stop after M48 for a go/no-go on P4's speed and the floor's width. A CPU port is worth it if it runs within a set factor of the GPU job (say 2×) on a CPU node: those queue sooner and cost far less (Slurm billed each production GPU job 840, against 25 for M47's 32-core probe job).
+  - (b) Commit to the whole port now.
+  - (c) Port only the deterministic ends: reading CellBender's outputs into `scio` (count data out, the clustering), and the MCKP estimator from its posterior. The training stays in CellBender.
+- **H-2, the criterion.** Graded against CellBender's own floor (its other seeds and its CPU path), not exact. This departs from A4, as A7 foresaw for this tool. The exact stages stay exact.
+- **H-3, HDF5.**
+  - (a, proposed) Link the HDF5 C library (BSD-3-like licence) through the `hdf5-metno` crate, pinned in `envs/rust-dev.yml` as ICU is (M42).
+  - (b) Write a minimal pure-Rust reader and writer for the CellRanger layout (chunked, gzip and shuffle filters).
+- **H-4, the outputs.** Every output of the original (A3), with two exceptions proposed to follow later, as the plots did in Parts F and G: the PDF of plots, and the HTML report. The report's automated assessment, which the adaptive re-run needs, is ported as data. `ckpt.tar.gz` (a pickle of torch objects) is replaced by a checkpoint of scrust's own.
+- **H-5, the reference runs.** M48's new runs on the gpu partition (T and P: instrumented runs, repeat runs, five seeds each, and the CPU path), about 9 × 7 GPU runs of 7–120 min, and 9 CPU runs of 2–5 h.
+
+### H7. Risks and mitigations
+
+- **Speed.** On CPUs the port may not approach the GPU (torch's CPU path is 17–34× slower).
+  - Mitigation: P4 before any port of the model; H-1's go/no-go.
+- **The floor's width.** If CellBender's seed-to-seed spread is wide (cell calls near p = 0.5, the adaptive verdict), a port can pass while differing visibly from production.
+  - Mitigation: report the floor itself, per check, with the panel. Grade the downstream clustering too.
+- **Training failures.** The production runs include three whose learning curve stays abnormal after the re-run. A port with another stream may differ in which run the adaptive step keeps.
+  - Mitigation: grade the adaptive verdicts against the floor runs' verdicts.
+- **numpy's unstable sort and float32 histograms** decide the analysed barcodes.
+  - Mitigation: port the exact algorithms (introsort; the float32 path); check against every saved `.h5`'s indices.
+- **Memory.** CellBender holds dense [255, G] batches and a [128, G, 20] posterior table (about 0.2 GiB at G = 20,000). The jobs asked for 50 GB.
+  - Mitigation: stream the posterior per batch; sparse inputs.
+
+---
+
 ## Verification
 
 - **This document:** check it against the source facts: DoubletFinder 2.0.6 function bodies, `doubletfinder.R`, and the production logs and sacct numbers.
