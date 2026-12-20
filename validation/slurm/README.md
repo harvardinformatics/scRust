@@ -305,3 +305,10 @@ Results: [`docs/validation/soupx.md`](../../docs/validation/soupx.md) (M46). The
 - [`m46_cargo_tests.sbatch`](m46_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M45's; into `data/m46/cargo_tests/<job id>/`.
 - [`../python/m46_summary.py`](../python/m46_summary.py): the panel's summary and [`docs/validation/soupx_m46.tsv`](../../docs/validation/soupx_m46.tsv).
 - [`../python/m46_manifest.py`](../python/m46_manifest.py): the manifest's M46 section.
+
+## CellBender's planning (M47)
+
+Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) (M47); the plan is docs/PLAN.md Part H.
+
+- [`m47_cpu_probe.sbatch`](m47_cpu_probe.sbatch) (`--array=1-3`): CellBender 0.3.2 itself, from the workflow's pinned image, on CPU (32 threads, 10 epochs) on three samples, timed against the GPU's epochs in the production logs; into `data/cellbender/m47/probe/<sample>/`. Not a reference run.
+- [`../python/m47_manifest.py`](../python/m47_manifest.py): the manifest's M47 section.
