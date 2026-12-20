@@ -2148,7 +2148,7 @@ R is not re-run for the panel.
 
 ## Part H: Step 7, CellBender
 
-CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-5 are the user's to decide**.
+CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) to be approved when M48 starts**.
 
 Sources:
 - the workflow's pinned image, `us.gcr.io/broad-dsde-methods/cellbender@sha256:093f2caf…`, as Snakemake cached it: `.snakemake/singularity/b4dd971feee1dd46881b72739f4f4937.simg` in the pipeline's checkout;
@@ -2265,7 +2265,7 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
 - **The posterior,** which draws from the trained guide.
 - **CellBender's own CPU path,** which would not match either: torch and MKL's reductions vary with the threads.
 
-### H3. Rust design (proposed; settled by H-1 to H-5)
+### H3. Rust design
 
 **A crate `cellbender`** (GPL-3, in `scrust`; BSD-3 upstream, credited in `NOTICE`) and the command `scrust cellbender`:
 - **Library entry point** (A3): from the raw counts in memory to typed outputs in memory. Every stage is a function with its dump for validation, as in Parts E–G.
@@ -2290,7 +2290,7 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
 
 **Tier T:** the workflow's test data (`scratch/cellbender/test`).
 
-**Tier P** (proposed): nvectensis (small, fastest), sc109 (B4's emptyDrops sample), SRR18256555 (small; re-run not resolved), chickenamygdala (re-run kept), obOLsample1 (medium), ghirsutum2 (the most barcodes analysed, 28,716 + 34,032, with 137,221 empties; 20.9 s/epoch; Part C's memory outlier), eberryi (the most probable cells, 29,708, against 12,990 empties), sscovelli (the time benchmark of other steps).
+**Tier P:** nvectensis (small, fastest), sc109 (B4's emptyDrops sample), SRR18256555 (small; re-run not resolved), chickenamygdala (re-run kept), obOLsample1 (medium), ghirsutum2 (the most barcodes analysed, 28,716 + 34,032, with 137,221 empties; 20.9 s/epoch; Part C's memory outlier), eberryi (the most probable cells, 29,708, against 12,990 empties), sscovelli (the time benchmark of other steps).
 
 **Reference runs** (M48, new, on the gpu partition, with the user's approval; H-5):
 - **instrumented runs** on T and P: CellBender with a dumping overlay (a copy of the package on `PYTHONPATH`, the image unchanged). They dump:
@@ -2307,7 +2307,7 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
 
 **Full panel:** the 30 samples against the kept runs, and the clustering against the 30 `cellbender_fromraw` and 30 `cellbendercells` objects.
 
-### H5. Acceptance criteria (proposed; in `tolerances.toml`; H-2)
+### H5. Acceptance criteria (in `tolerances.toml`; H-2)
 
 | Stage | Check | Criterion |
 |---|---|---|
@@ -2322,11 +2322,11 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
 | Threads | outputs at 1 and many `--threads` | byte-identical |
 | Performance | peak RSS and wall time against the GPU job, and against CellBender's own CPU path | no slower than the GPU job by more than the factor H-1 sets; lower memory |
 
-### H6. Milestones (proposed)
+### H6. Milestones
 
 | ID | Content | Done when |
 |---|---|---|
-| M47 | This plan; the CPU probe | Part H approved; H-1 to H-5 decided |
+| M47 | This plan; the CPU probe | Part H approved; H-1 to H-4 decided |
 | M48 | Reference data and the go/no-go: the panel table; the instrumented runs, the repeat runs and the floor runs (H4); the h5 reading and writing (H-3); **P4, the speed probe**: one epoch's GEMMs and elementwise work in Rust on 32 cores, timed against the GPU's epoch on T and P | repeat runs identical (or their spread recorded); the floor measured; P4's time per epoch; the user's go/no-go (H-1) |
 | M49 | Reading, priors, trimming, the streams and the initial weights | all exact on T, P and the 30 samples' saved indices |
 | M50 | The estimator and the outputs from CellBender's posterior; the h5 writers; count data out | exact on T and P |
@@ -2334,17 +2334,18 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
 | M52 | The posterior, the whole command, the adaptive re-run, `--cluster`, `validate` | outputs within the floor on T and P; in memory and threads identical |
 | M53 | The full panel (30), the benchmark (against the GPU jobs and CellBender's CPU path), the guide | the panel within the floor; the rows in `docs/benchmarks.md`; the guide checked |
 
-**Decisions for the user:**
-- **H-1, the scope and the go/no-go.**
-  - (a, proposed) Plan the whole port, but stop after M48 for a go/no-go on P4's speed and the floor's width. A CPU port is worth it if it runs within a set factor of the GPU job (say 2×) on a CPU node: those queue sooner and cost far less (Slurm billed each production GPU job 840, against 25 for M47's 32-core probe job).
-  - (b) Commit to the whole port now.
-  - (c) Port only the deterministic ends: reading CellBender's outputs into `scio` (count data out, the clustering), and the MCKP estimator from its posterior. The training stays in CellBender.
-- **H-2, the criterion.** Graded against CellBender's own floor (its other seeds and its CPU path), not exact. This departs from A4, as A7 foresaw for this tool. The exact stages stay exact.
-- **H-3, HDF5.**
-  - (a, proposed) Link the HDF5 C library (BSD-3-like licence) through the `hdf5-metno` crate, pinned in `envs/rust-dev.yml` as ICU is (M42).
-  - (b) Write a minimal pure-Rust reader and writer for the CellRanger layout (chunked, gzip and shuffle filters).
-- **H-4, the outputs.** Every output of the original (A3), with two exceptions proposed to follow later, as the plots did in Parts F and G: the PDF of plots, and the HTML report. The report's automated assessment, which the adaptive re-run needs, is ported as data. `ckpt.tar.gz` (a pickle of torch objects) is replaced by a checkpoint of scrust's own.
-- **H-5, the reference runs.** M48's new runs on the gpu partition (T and P: instrumented runs, repeat runs, five seeds each, and the CPU path), about 9 × 7 GPU runs of 7–120 min, and 9 CPU runs of 2–5 h.
+**Decisions** (H-1 to H-4 decided by the user on 2026-12-20; H-5 is asked when M48 starts):
+- **H-1, the scope and the go/no-go: (a), the user's decision of 2026-12-20** (the user's words: "Go/no-go after M48").
+  - (a, chosen) Plan the whole port, but stop after M48 for a go/no-go on P4's speed and the floor's width. A CPU port is worth it if it runs within a set factor of the GPU job (say 2×) on a CPU node: those queue sooner and cost far less (Slurm billed each production GPU job 840, against 25 for M47's 32-core probe job).
+  - Not chosen: (b) commit to the whole port now; (c) port only the deterministic ends: reading CellBender's outputs into `scio` (count data out, the clustering), and the MCKP estimator from its posterior. The training stays in CellBender.
+- **H-2, the criterion: floor and exact stages, the user's decision of 2026-12-20** (the user's words: "Floor + exact stages"). Graded against CellBender's own floor (its other seeds and its CPU path), not exact. This departs from A4, as A7 foresaw for this tool. The exact stages stay exact.
+- **H-3, HDF5: link libhdf5, the user's decision of 2026-12-20** (the user's words: "Link libhdf5").
+  - (a, chosen) Link the HDF5 C library (BSD-3-like licence) through the `hdf5-metno` crate, pinned in `envs/rust-dev.yml` as ICU is (M42).
+  - Not chosen: (b) a minimal pure-Rust reader and writer for the CellRanger layout (chunked, gzip and shuffle filters).
+- **H-4, the outputs: as proposed, the user's decision of 2026-12-20** (the user's words: "Yes, as proposed"). Every output of the original (A3), with two exceptions proposed to follow later, as the plots did in Parts F and G: the PDF of plots, and the HTML report. The report's automated assessment, which the adaptive re-run needs, is ported as data. `ckpt.tar.gz` (a pickle of torch objects) is replaced by a checkpoint of scrust's own.
+- **H-5, the reference runs (to be approved when M48 starts).** M48's new runs on the gpu partition (T and P: instrumented runs, repeat runs, five seeds each, and the CPU path), about 9 × 7 GPU runs of 7–120 min, and 9 CPU runs of 2–5 h.
+
+**Status (2026-12-20): M47 met** ([docs/validation/cellbender.md](validation/cellbender.md), M47): Part H written from CellBender 0.3.2's package in the workflow's pinned image, the rule and its wrapper, and the production logs and outputs; the CPU probe (job 3936306) finds CellBender's own CPU path 17–34× slower per epoch than the production A100 runs; CellBender repeats itself on the A100s (22 samples' metrics and cell barcodes byte-identical across runs). H-1 to H-4 decided by the user on 2026-12-20. No reference runs.
 
 ### H7. Risks and mitigations
 
