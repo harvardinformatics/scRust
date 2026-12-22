@@ -1,0 +1,15 @@
+[package]
+name = "cellbender"
+description = "CellBender 0.3.2's remove-background, ported (docs/PLAN.md Part H); M48: the speed probe P4"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# rcompat links OpenBLAS (-lblas), whose sgemm the probe calls
+rcompat.workspace = true
+scio.workspace = true
+hdf5io.workspace = true

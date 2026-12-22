@@ -4,7 +4,7 @@
 # - Rocky Linux 8, for glibc 2.28 as on the cluster: rcompat calls the system's libm on purpose (R does),
 #   and its fixtures were made against glibc 2.28, whose exp, log, pow, expf and logf a newer glibc may
 #   round differently.
-# - The toolchain and OpenBLAS from the exact solve of envs/rust-dev.yml (envs/rust-dev.linux-64.pin.txt),
+# - The toolchain, OpenBLAS, ICU and libhdf5 (M48) from the exact solve of envs/rust-dev.yml (envs/rust-dev.linux-64.pin.txt),
 #   as env.sh activates them on the cluster, with its settings: CARGO_HOME in the repository, OpenBLAS's
 #   Haswell kernel (the portable profile) on one thread, and OPENBLAS_L2_SIZE=256 as env.sh sets it with
 #   that kernel: on GitHub's AMD runners with AVX-512 (Zen 4 and 5), OpenBLAS 0.3.34 otherwise doubles the

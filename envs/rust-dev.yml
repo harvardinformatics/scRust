@@ -32,3 +32,8 @@ dependencies:
   # ICU, the R reference env's exact build (M42): R collates character vectors (sort, order,
   # factor levels) with ICU's root collator, so scrust-soupx calls the same library through FFI.
   - icu=78.3=py310h44b86e0_2
+  # HDF5 (M48, PLAN H-3): scrust cellbender reads Cell Ranger's raw_feature_bc_matrix.h5 and writes
+  # CellBender's .h5 outputs through libhdf5's C API, declared in crates/hdf5io/src/ffi.rs (no
+  # crates.io dependency). The non-MPI 2.2.0 build: 2.3.0's libcurl needs zstd 1.6, which the
+  # toolchain's binutils (ld_impl 2.46.1 default_103) does not take.
+  - hdf5=2.2.0=nompi_h918fce0_103

@@ -312,3 +312,16 @@ Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) 
 
 - [`m47_cpu_probe.sbatch`](m47_cpu_probe.sbatch) (`--array=1-3`): CellBender 0.3.2 itself, from the workflow's pinned image, on CPU (32 threads, 10 epochs) on three samples, timed against the GPU's epochs in the production logs; into `data/cellbender/m47/probe/<sample>/`. Not a reference run.
 - [`../python/m47_manifest.py`](../python/m47_manifest.py): the manifest's M47 section.
+
+## CellBender's reference data, the floor and the speed probe (M48)
+
+Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) (M48). The samples (tier T and tier P), their inputs and the learning rate of each kept run are in [`m48_samples.sh`](m48_samples.sh), which the scripts source.
+
+- [`../python/m48_panel.py`](../python/m48_panel.py): [`validation/cellbender_panel.tsv`](../cellbender_panel.tsv), the 30 samples of the workflow's CellBender arm from its adaptive status files and kept runs' logs (read only).
+- [`m48_gpu_runs.sbatch`](m48_gpu_runs.sbatch) (`--array=0-62`, nine samples x seven variants; ghirsutum2's tasks 42-48 with a longer time): the reference runs on the gpu partition, in the workflow's pinned image, with its resources: `prod` (the production command again), `inst` (through [`../python/cellbender_launch.py`](../python/cellbender_launch.py) with `CB_DUMP`: CellBender's own code, wrapped in memory to dump its intermediate state), `seed1`-`seed5` (the launcher with `CB_SEED`); into `data/cellbender/m48/runs/<sample>/<variant>/`.
+- [`m48_cpu_runs.sbatch`](m48_cpu_runs.sbatch) (`--array=0,1,2,3,4,5,8`): CellBender's own CPU path (seed 1234, 32 threads) on T and six P samples (H-5); into `data/cellbender/m48/runs/<sample>/cpu/`.
+- [`m48_floor.sbatch`](m48_floor.sbatch): [`../python/m48_floor.py`](../python/m48_floor.py), every run and the workflow's kept run against `prod`; into `data/cellbender/m48/floor/`.
+- [`m48_h5.sbatch`](m48_h5.sbatch): `crates/hdf5io`'s reader of Cell Ranger's `.h5` against the Matrix Market directory beside it, for the 30 inputs.
+- [`m48_p4.sbatch`](m48_p4.sbatch) and [`m48_p4_threads.sbatch`](m48_p4_threads.sbatch): P4, the speed probe (`crates/cellbender/examples/p4.rs`), on 32 Sapphire Rapids cores, and its threads (OpenBLAS's and its own) set apart; into `data/cellbender/m48/p4/`.
+- [`m48_cargo_tests.sbatch`](m48_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M46's; into `data/m48/cargo_tests/<job id>/`.
+- [`m48_manifest.sbatch`](m48_manifest.sbatch): [`../python/m48_manifest.py`](../python/m48_manifest.py), the manifest's M48 section (it hashes the runs).

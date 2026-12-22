@@ -2148,7 +2148,7 @@ R is not re-run for the panel.
 
 ## Part H: Step 7, CellBender
 
-CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) to be approved when M48 starts**.
+CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) approved and H-3 amended by the user on 2026-12-21; M48 met (2026-12-21) and the go/no-go (H-1) decided by the user on 2026-12-21: go, with the speed re-checked in M51**.
 
 Sources:
 - the workflow's pinned image, `us.gcr.io/broad-dsde-methods/cellbender@sha256:093f2caf…`, as Snakemake cached it: `.snakemake/singularity/b4dd971feee1dd46881b72739f4f4937.simg` in the pipeline's checkout;
@@ -2330,22 +2330,45 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
 | M48 | Reference data and the go/no-go: the panel table; the instrumented runs, the repeat runs and the floor runs (H4); the h5 reading and writing (H-3); **P4, the speed probe**: one epoch's GEMMs and elementwise work in Rust on 32 cores, timed against the GPU's epoch on T and P | repeat runs identical (or their spread recorded); the floor measured; P4's time per epoch; the user's go/no-go (H-1) |
 | M49 | Reading, priors, trimming, the streams and the initial weights | all exact on T, P and the 30 samples' saved indices |
 | M50 | The estimator and the outputs from CellBender's posterior; the h5 writers; count data out | exact on T and P |
-| M51 | The model's forward and backward pass, and training | one batch within float32 rounding; trained models within the floor on T and P |
+| M51 | The model's forward and backward pass, and training; the speed re-checked (H-1) | one batch within float32 rounding; trained models within the floor on T and P; a whole run's time against the GPU job's (stop if above about 3×) |
 | M52 | The posterior, the whole command, the adaptive re-run, `--cluster`, `validate` | outputs within the floor on T and P; in memory and threads identical |
 | M53 | The full panel (30), the benchmark (against the GPU jobs and CellBender's CPU path), the guide | the panel within the floor; the rows in `docs/benchmarks.md`; the guide checked |
 
-**Decisions** (H-1 to H-4 decided by the user on 2026-12-20; H-5 is asked when M48 starts):
+**Decisions** (H-1 to H-4 decided by the user on 2026-12-20; H-5 decided, H-3 amended and H-1's go/no-go decided on 2026-12-21):
 - **H-1, the scope and the go/no-go: (a), the user's decision of 2026-12-20** (the user's words: "Go/no-go after M48").
   - (a, chosen) Plan the whole port, but stop after M48 for a go/no-go on P4's speed and the floor's width. A CPU port is worth it if it runs within a set factor of the GPU job (say 2×) on a CPU node: those queue sooner and cost far less (Slurm billed each production GPU job 840, against 25 for M47's 32-core probe job).
+  - **The go/no-go after M48: go, re-checked at M51, the user's decision of 2026-12-21** (the user's words: "Go, re-check at M51").
+    - The evidence:
+      - P4's epoch on 32 cores is 3.1–4.3× the A100's;
+      - a whole run is an estimated 1.8–2.4× the GPU job, a lower bound;
+      - the billing is 25 against 840;
+      - CellBender's own CPU run is about one seed away from its GPU run.
+    - M51 times the real training, and Part H stops there if a whole run exceeds about 3× the GPU job.
+    - Not chosen: go without a further gate; no-go (stop after M48, keeping `hdf5io` and the reference data).
   - Not chosen: (b) commit to the whole port now; (c) port only the deterministic ends: reading CellBender's outputs into `scio` (count data out, the clustering), and the MCKP estimator from its posterior. The training stays in CellBender.
 - **H-2, the criterion: floor and exact stages, the user's decision of 2026-12-20** (the user's words: "Floor + exact stages"). Graded against CellBender's own floor (its other seeds and its CPU path), not exact. This departs from A4, as A7 foresaw for this tool. The exact stages stay exact.
-- **H-3, HDF5: link libhdf5, the user's decision of 2026-12-20** (the user's words: "Link libhdf5").
-  - (a, chosen) Link the HDF5 C library (BSD-3-like licence) through the `hdf5-metno` crate, pinned in `envs/rust-dev.yml` as ICU is (M42).
+- **H-3, HDF5: link libhdf5, the user's decision of 2026-12-20** (the user's words: "Link libhdf5"), **amended on 2026-12-21** (the user's words: "Own FFI").
+  - (a, chosen) Link the HDF5 C library (BSD-3-like licence), pinned in `envs/rust-dev.yml` as ICU is (M42): libhdf5 2.2.0 (`nompi_h918fce0_103`; 2.3.0's libcurl needs a zstd the toolchain's binutils build does not take).
+  - Amended (M48): through `extern "C"` declarations of our own (`crates/hdf5io`, GPL-2.0-or-later), as for ICU and OpenBLAS, not the `hdf5-metno` crate first proposed, which would have brought the workspace's first crates.io dependencies (about ten crates) into a workspace whose only dependencies are the standard library and the conda env's C libraries (A3).
   - Not chosen: (b) a minimal pure-Rust reader and writer for the CellRanger layout (chunked, gzip and shuffle filters).
 - **H-4, the outputs: as proposed, the user's decision of 2026-12-20** (the user's words: "Yes, as proposed"). Every output of the original (A3), with two exceptions proposed to follow later, as the plots did in Parts F and G: the PDF of plots, and the HTML report. The report's automated assessment, which the adaptive re-run needs, is ported as data. `ckpt.tar.gz` (a pickle of torch objects) is replaced by a checkpoint of scrust's own.
-- **H-5, the reference runs (to be approved when M48 starts).** M48's new runs on the gpu partition (T and P: instrumented runs, repeat runs, five seeds each, and the CPU path), about 9 × 7 GPU runs of 7–120 min, and 9 CPU runs of 2–5 h.
+- **H-5, the reference runs: approved by the user on 2026-12-21, the CPU path on seven samples** (the user's words: "All, CPU on 7").
+  - All 63 GPU runs: T and the eight P samples, each with the production command again (`prod`), an instrumented run (`inst`) and five other seeds (`seed1`–`seed5`); about 33 GPU-hours.
+  - CellBender's own CPU path (seed 1234, 32 threads) on T and six P samples. Not on ghirsutum2 and eberryi: scaling their GPU training by M47's 17–34× gives 21–41 h and 9–17 h, against the 2–5 h first estimated from the three probed samples.
 
 **Status (2026-12-20): M47 met** ([docs/validation/cellbender.md](validation/cellbender.md), M47): Part H written from CellBender 0.3.2's package in the workflow's pinned image, the rule and its wrapper, and the production logs and outputs; the CPU probe (job 3936306) finds CellBender's own CPU path 17–34× slower per epoch than the production A100 runs; CellBender repeats itself on the A100s (22 samples' metrics and cell barcodes byte-identical across runs). H-1 to H-4 decided by the user on 2026-12-20. No reference runs.
+
+**Status (2026-12-21): M48 met** ([docs/validation/cellbender.md](validation/cellbender.md), M48):
+- **The panel table:** `validation/cellbender_panel.tsv`. amellifera and zmaysGSM5552419's kept runs loaded a finished checkpoint (0 epochs). Tier T's workflow outputs are stubs, so M48's `prod` run is T's reference.
+- **The runs:** 63 GPU runs and CellBender's CPU path on seven samples.
+  - The production command and the instrumented run equal the production outputs byte for byte (every `.h5` dataset), so the dumps are CellBender's own.
+  - The floor is measured on T and P: 0.04–9% of the cell calls flip between seeds.
+  - eberryi's test ELBO is unstable in CellBender itself.
+  - CellBender's own CPU path falls outside the five-seed floor on three of seven samples (up to 2.4×). How to widen the floor is the user's decision, before M51.
+- **`.h5` I/O:** `crates/hdf5io` (H-3 as amended) reads all 30 inputs equal to their directories.
+- **P4:** 3.1–4.3× the GPU per epoch at 16 + 16 threads. sgemm is identical across threads under the SapphireRapids kernel, not under Haswell.
+- **The go/no-go (H-1):** go, re-checked at M51.
+- **The batching corrected:** B = ⌊0.8·batch⌋ + ⌊0.25·⌊0.8·batch⌋⌋, so 255 rows.
 
 ### H7. Risks and mitigations
 

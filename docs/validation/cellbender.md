@@ -25,3 +25,153 @@ M47 is Part H, the plan. Its findings are recorded there (H1, H2). One probe ran
 **From the production records** (PLAN H1):
 - **CellBender repeats itself on the A100s:** 22 samples' first runs (2026-08-03) and later runs left byte-identical metrics and cell barcodes.
 - **Stale or absent files:** the workflow's `results/cellbender/` holds the first runs' `_metrics.csv`, `_cell_barcodes.csv`, `.pdf` and `.log`, which are stale for the three samples whose re-run was kept and absent for five samples added later. The kept runs' own files are in `scratch/cellbender/`.
+
+## M48: reference data, the floor, and the speed probe (P4)
+
+M48 makes Part H's reference data (H4) and answers H-1's question: is a CPU port fast enough to be worth it? The new runs were approved by the user on 2026-12-21 (H-5): 63 GPU runs (T and the 8 P samples, each as `prod`, `inst` and `seed1`–`seed5`) and CellBender's own CPU path on T and 6 P samples. All runs use the workflow's pinned image, and each runs in its own directory (`data/cellbender/m48/runs/<sample>/<variant>/`).
+
+### The panel
+
+[`validation/cellbender_panel.tsv`](../../validation/cellbender_panel.tsv) ([`m48_panel.py`](../../validation/python/m48_panel.py)) lists the 30 samples. For each it gives:
+- the input, and the outcome of the adaptive step;
+- the kept run and its learning rate;
+- the priors, the barcodes and the genes analysed, from the kept logs;
+- the time per epoch, the epochs, the training and MCKP times.
+
+Outcomes:
+- 24 samples were normal on the first try;
+- 3 were re-run and kept the re-run (5e-05);
+- 3 were re-run without resolving, and kept the first run.
+
+Sacct no longer holds the production jobs, so their nodes and memory are not in the table. Findings:
+- **amellifera and zmaysGSM5552419's kept runs trained no epochs.** They loaded a finished checkpoint, and their logs show 0 epochs. Their outputs are those of an earlier run whose log is gone. M53 compares against their outputs as they stand.
+- **Tier T's workflow reference is unusable.** The workflow's test run resumed from an existing `ckpt.tar.gz`, and its `.h5` outputs were later replaced by 165–170-byte stubs ("fake … cellbender output"). M48's `prod` run on T is tier T's reference.
+
+### Determinism on the A100s
+
+- **The production command repeats itself bit for bit:**
+  - `prod` again equals the August production runs of nvectensis and SRR18256555 (losses, metrics, barcodes);
+  - on all nine samples, the instrumented run (`inst`, through [`cellbender_launch.py`](../../validation/python/cellbender_launch.py)) equals `prod` byte for byte in every dataset of the three `.h5` outputs (the posterior included) and both CSVs;
+  - on the eight P samples, the kept production run (`kept`) equals `prod` byte for byte in the same way (T has no usable kept run).
+- **The dumps are therefore CellBender's own.** `inst` writes the RNG states after each draw group, the trimming's indices and priors, the loaders' orders, the initial weights, the weights at epochs 1, 2, 10, 50, 100 and 150, the per-step and per-epoch losses, and the MCKP targets. M49–M52 check against them.
+- **The batching is now known exactly:**
+  - batch = min(256, ⌊0.9N/2⌋); the cells take ⌊0.8·batch⌋ rows, and the empties ⌊0.25⌋ of that, so B = 255 rows on every P sample;
+  - the last batch is dropped if it has fewer than 4 rows.
+
+  The probe's step counts equal the instrumented runs' steps per epoch, within the train/test split's rounding (test 3/3, nvectensis 35/35, sc109 69/70, SRR18256555 48/48, chickenamygdala 56/56, obOLsample1 110/111, sscovelli 124/124).
+
+### The floor
+
+[`m48_floor.py`](../../validation/python/m48_floor.py) (job 4125600, then job 4155257 with the CPU runs; the tables are the latter's) compares each run against `prod`. Each sample's floor is the largest difference over the five other seeds, in `data/cellbender/m48/floor/floor.tsv`, with every run's values in `floor_long.tsv`.
+
+| Sample | Cells: Jaccard distance | Cells called, rel. | Cell calls flipped | Ambient profile, TV | Counts removed, rel. | Removed per cell, L1 (rel.) | Removed per gene, L1 (rel.) |
+|---|---|---|---|---|---|---|---|
+| test | 0.0036 | 0.0036 | 0.0026 | 0.014 | 0.013 | 0.19 | 0.012 |
+| nvectensis | 0.0016 | 0.00045 | 0.00089 | 0.019 | 0.0033 | 0.19 | 0.0059 |
+| sc109 | 0.125 | 0.137 | 0.090 | 0.017 | 0.093 | 0.14 | 0.019 |
+| SRR18256555 | 0.0077 | 0.0016 | 0.0076 | 0.014 | 0.0072 | 0.12 | 0.0060 |
+| chickenamygdala | 0.065 | 0.027 | 0.052 | 0.013 | 0.024 | 0.082 | 0.0049 |
+| obOLsample1 | 0.065 | 0.067 | 0.063 | 0.0079 | 0.043 | 0.063 | 0.016 |
+| ghirsutum2 | 0.00076 | 0.00069 | 0.00072 | 0.030 | 0.0027 | 0.27 | 0.0076 |
+| eberryi | 0.00038 | 0.00013 | 0.00035 | 0.027 | 0.00066 | 0.21 | 0.011 |
+| sscovelli | 0.038 | 0.014 | 0.027 | 0.0086 | 0.023 | 0.074 | 0.0055 |
+
+- **The floor is wide, and differs from sample to sample.**
+  - Where cells and empties separate cleanly, the cell calls hardly move across seeds (nvectensis, ghirsutum2, eberryi: under 0.2% flipped).
+  - Where they do not, 5–9% of the calls flip (sc109, obOLsample1, chickenamygdala).
+  - On every sample, some droplet's cell probability moves by 0.8–1.0 between seeds.
+  - The counts removed per cell move by 6–27% (L1 over the total).
+- **eberryi's test ELBO is not stable in CellBender itself.** Its last test loss is 2.2e9 in `prod` and runs from 4.5e6 to 1.3e15 across the seeds, while the training loss agrees to 0.07%. A few held-out droplets dominate it. That check is graded on the other samples only.
+- **CellBender's CPU path (seed 1234, `cpu`) against the GPU run** (job 4155257, the floor run again once the CPU runs had ended):
+
+  | Sample | Jaccard | Cells called, rel. | Calls flipped | Removed, rel. | Removed per cell, L1 | Outside the seed floor |
+  |---|---|---|---|---|---|---|
+  | test | 0 | 0 | 0 | 0.0061 | 0.16 | none |
+  | nvectensis | 0.00045 | 0.00045 | 0.00025 | 0.0023 | 0.15 | none |
+  | sc109 | 0.068 | 0.060 | 0.045 | 0.042 | 0.089 | none |
+  | SRR18256555 | 0.0064 | 0.0013 | 0.0063 | 0.0024 | 0.077 | none |
+  | chickenamygdala | 0.069 | 0.064 | 0.057 | 0.050 | 0.059 | 5 checks, 1.05–2.4× the floor (cells called 2.4×, counts removed 2.1×) |
+  | obOLsample1 | 0.028 | 0.0044 | 0.027 | 0.0014 | 0.063 | removed per cell, L1, 1.003× |
+  | sscovelli | 0.041 | 0.033 | 0.030 | 0.027 | 0.060 | 5 checks, 1.07–2.3× the floor (cells called 2.3×) |
+
+  - On another kernel, CellBender with the same seed is a different run. It is about as far from the GPU run as another seed, and not closer.
+  - **The five-seed floor is narrower than CellBender's own variation.** CellBender itself, on the CPU, falls outside it on three of seven samples, by up to 2.4×.
+  - So a port that follows CellBender exactly would fail some checks of a floor taken as the maximum over five seeds. How to widen the floor is the user's decision (AGENTS.md: loosening a tolerance), to be taken before M51 grades the trained model. For example, the CPU run could count among the floor runs, or a margin could be added over the seeds. `tolerances.toml` records the floor as measured.
+
+### Reading and writing `.h5` (H-3)
+
+`crates/hdf5io` declares libhdf5 2.2.0's C API itself (GPL-2.0-or-later, no crates.io dependencies; H-3 as amended). It is a re-entrant lock around the library, which is not thread-safe per call, and it covers:
+- groups, datasets and attributes;
+- numbers of every width;
+- fixed and variable-length strings (NULLTERM as PyTables writes them, NULLPAD as rhdf5 writes them);
+- chunked, compressed and extendable layouts.
+
+Its tests:
+- `crates/hdf5io/tests/roundtrip.rs`;
+- `tests/tenx.rs`:
+  - the test sample's `.h5` against its Matrix Market directory;
+  - CellBender's own output read back;
+  - the ignored test, run by [`m48_h5.sbatch`](../../validation/slurm/m48_h5.sbatch), job 4122182: **all 30 panel inputs equal their directories** (226 s).
+
+### P4: the speed probe
+
+`crates/cellbender/src/probe.rs` and [`examples/p4.rs`](../../crates/cellbender/examples/p4.rs) run one training step at CellBender's shapes on each sample's top G genes and N droplets. This is not CellBender's model: it times the work that dominates it. A step is:
+- the 4 forward and 7 backward G-wide GEMMs (OpenBLAS sgemm);
+- the negative-binomial likelihood over 2·B·G entries and its gradient;
+- batchnorm, dropout;
+- ClippedAdam over the G-wide weights.
+
+It leaves out the small layers, the guide and pyro's overhead, so it is a lower bound. Job 4124754 (holy8a24205, Xeon 8480CL, 32 cores, OpenBLAS's own SapphireRapids kernel) ran 16 threads of its own and 16 BLAS threads, 10 steps per sample:
+
+| Sample | G | B × batches | P4 s/epoch (1 thread) | P4 s/epoch (16 + 16) | GPU s/epoch | Ratio | Gflop/s in GEMM |
+|---|---|---|---|---|---|---|---|
+| test | 529 | 171 × 3 | 0.10 | 0.05 | 0.1 | 0.5× | 134 |
+| nvectensis | 15,610 | 255 × 35 | 29.7 | 5.10 | 1.4 | 3.6× | 670 |
+| sc109 | 24,181 | 255 × 70 | 116.7 | 14.08 | 3.6 | 3.9× | 831 |
+| SRR18256555 | 16,418 | 255 × 48 | 44.9 | 6.90 | 2.0 | 3.5× | 747 |
+| chickenamygdala | 20,486 | 255 × 56 | 65.3 | 10.45 | 2.6 | 4.0× | 679 |
+| obOLsample1 | 14,786 | 255 × 111 | 111.7 | 13.76 | 4.5 | 3.1× | 892 |
+| ghirsutum2 | 47,379 | 255 × 277 | 829.5 | 89.87 | 20.9 | 4.3× | 1,029 |
+| eberryi | 9,541 | 255 × 293 | 176.8 | 32.82 | 10.7 | 3.1× | 608 |
+| sscovelli | 20,870 | 255 × 124 | 176.9 | 22.99 | 5.9 | 3.9× | 891 |
+
+- **The threads:** job 4124755 (holy8a24208) on sc109 and ghirsutum2, with 8–32 BLAS threads × 8–32 of the probe's own:
+  - 16 + 16 was best (sc109 9.40 s, ghirsutum2 65.5 s per epoch);
+  - 32 BLAS threads was the worst on both samples (21–28 s and 110–135 s). OpenBLAS's threads spin after each product and take the cores the elementwise work needs;
+  - the same configuration ran 1.4–1.5× faster on that node than in job 4124754.
+- **sgemm is identical at 1 and 16 threads under the SapphireRapids kernel** on every sample. Under the Haswell kernel (the login node), 1 and 2 threads differed. A port's `--threads` check (H5) holds on the production profile. On the portable profile the thread count enters the results.
+- **Against CellBender's own CPU path** (M47, same node type): sc109 121 s against 14 s per epoch, 5–9× faster.
+- **The whole run.** The GPU job's wall time is 150 epochs of training plus the posterior and MCKP, which run largely on the CPU in either case. Replacing the training with P4's epochs, and keeping the rest at the GPU job's times, gives a lower bound on a port's run:
+
+  | Sample | GPU job (training + rest), min | Port's estimate, min | Ratio |
+  |---|---|---|---|
+  | nvectensis | 6.8 (3.5 + 3.3) | 16.0 | 2.4× |
+  | sc109 | 20.6 (9.0 + 11.6) | 46.8 | 2.3× |
+  | SRR18256555 | 9.9 (5.0 + 4.9) | 22.1 | 2.2× |
+  | chickenamygdala | 15.6 (6.5 + 9.1) | 35.3 | 2.3× |
+  | obOLsample1 | 30.4 (11.2 + 19.2) | 53.6 | 1.8× |
+  | ghirsutum2 | 121.0 (52.2 + 68.7) | 293.4 | 2.4× |
+  | eberryi | 41.3 (26.8 + 14.6) | 96.6 | 2.3× |
+  | sscovelli | 35.2 (14.8 + 20.5) | 78.0 | 2.2× |
+
+  These estimates are at job 4124754's speeds. At job 4124755's they would be about 1.5–2×.
+
+  What the estimate leaves out:
+  - the layers and the guide that P4 omits (P4 is a lower bound);
+  - the posterior sampling, which runs on the GPU in CellBender's job (P4 does not time it).
+
+### Wall time and memory of CellBender's own runs
+
+| Sample | GPU `prod`: wall, peak RSS | CellBender on CPU, 32 cores: wall, peak RSS |
+|---|---|---|
+| test | 0:59, 2.9 GiB | 2:02, 0.7 GiB |
+| nvectensis | 6:46, 4.0 GiB | 2:00:15, 3.8 GiB |
+| sc109 | 20:35, 14.2 GiB | 6:51:45, 13.2 GiB |
+| SRR18256555 | 9:54, 5.3 GiB | 1:37:21, 4.2 GiB |
+| chickenamygdala | 15:38, 7.9 GiB | 2:09:51, 6.6 GiB |
+| obOLsample1 | 30:27, 19.4 GiB | 5:55:46, 18.3 GiB |
+| ghirsutum2 | 2:00:58, 16.7 GiB | not run (H-5) |
+| eberryi | 41:20, 12.3 GiB | not run (H-5) |
+| sscovelli | 35:14, 16.4 GiB | 8:15:19, 16.2 GiB |
+
+The GPU runs' RSS is host memory. Billing for the jobs: 840 for a GPU job, 25 for a 32-core job (M47).

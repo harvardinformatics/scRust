@@ -1884,3 +1884,29 @@ base_labels_identical = 20
 criterion = "identical"
 compare = "saved; a_files; a_nested; b_saved; f_base; f_soupx; manifests; log"
 settled = { runs = 60, saved_values = 1646314086, a_files = 2580, b_values = 9283572, f_base = 60, f_soupx = 60, manifests = 60, log = 60 }
+
+# CellBender's reference runs (H4, H-5; milestone M48): validation/slurm/m48_gpu_runs.sbatch (jobs 4120049, 4120079),
+# the workflow's pinned image, one A100 each. On T and the eight P samples the production command again (prod) and the
+# instrumented run (inst, validation/python/cellbender_launch.py) equal each other byte for byte in every dataset of the
+# three .h5 outputs (the posterior included) and both CSVs; on the eight P samples the kept production run (kept) equals
+# prod likewise (validation/python/m48_floor.py, jobs 4125600 and 4155257). T's workflow outputs are stubs: prod is T's reference.
+[cellbender.M48_repeat]
+criterion = "identical"
+compare = "inst vs prod; kept vs prod"
+settled = { inst = 9, kept = 8 }
+
+# The floor (H5, H-2): for each sample and check, the largest difference from prod over seed1-seed5 (RANDOM_SEED
+# 1-5 through the launcher), in data/cellbender/m48/floor/floor.tsv (manifest, M48). Graded checks of a port's trained
+# model and denoised counts (M51-M53) pass when no further from prod than this. Checks: cells_jaccard_distance,
+# n_cells_rel, cell_prob_max_abs, cell_call_flips, ambient_tv, train_elbo_end_rel, test_elbo_end_rel, removed_total_rel,
+# removed_gene_l1, removed_cell_l1, removed_cell_max_abs. eberryi's test_elbo_end_rel is excluded: its last test loss
+# runs from 4.5e6 to 1.3e15 across seeds in CellBender itself. Cells' Jaccard floor per sample, for reference.
+# Not yet settled for grading: CellBender's own CPU path (seed 1234) falls outside this floor on chickenamygdala and
+# sscovelli (5 checks each, up to 2.4x) and obOLsample1 (1 check, 1.003x); how to widen it is the user's decision,
+# before M51 grades the trained model.
+[cellbender.floor]
+criterion = "within the seed floor"
+source = "data/cellbender/m48/floor/floor.tsv"
+seeds = [1, 2, 3, 4, 5]
+excluded = [{ sample = "eberryi", check = "test_elbo_end_rel" }]
+cells_jaccard_distance = { test = 0.00358, nvectensis = 0.00158, sc109 = 0.125, SRR18256555 = 0.00770, chickenamygdala = 0.0653, obOLsample1 = 0.0647, ghirsutum2 = 0.000758, eberryi = 0.000381, sscovelli = 0.0379 }
