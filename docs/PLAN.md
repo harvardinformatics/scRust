@@ -2345,6 +2345,9 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
       - CellBender's own CPU run is about one seed away from its GPU run.
     - M51 times the real training, and Part H stops there if a whole run exceeds about 3× the GPU job.
     - Not chosen: go without a further gate; no-go (stop after M48, keeping `hdf5io` and the reference data).
+    - **CPU only, confirmed by the user on 2026-12-25** (the user's words: "keep the CPU-only port as planned").
+      - Not chosen: an optional GPU backend, through cuBLAS and CUDA kernels of our own or through libtorch. It would roughly double the model's work, and CUDA's libraries are proprietary, so a separate binary with its own licence terms would be needed. Training through torch would also be no faster than CellBender's own.
+      - Option (c) (CellBender trains, scrust ports the deterministic ends) is the fallback if M51's re-check fails.
   - Not chosen: (b) commit to the whole port now; (c) port only the deterministic ends: reading CellBender's outputs into `scio` (count data out, the clustering), and the MCKP estimator from its posterior. The training stays in CellBender.
 - **H-2, the criterion: floor and exact stages, the user's decision of 2026-12-20** (the user's words: "Floor + exact stages"). Graded against CellBender's own floor (its other seeds and its CPU path), not exact. This departs from A4, as A7 foresaw for this tool. The exact stages stay exact.
 - **H-3, HDF5: link libhdf5, the user's decision of 2026-12-20** (the user's words: "Link libhdf5"), **amended on 2026-12-21** (the user's words: "Own FFI").
