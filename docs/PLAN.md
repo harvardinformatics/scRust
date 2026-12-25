@@ -2364,7 +2364,7 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
   - The production command and the instrumented run equal the production outputs byte for byte (every `.h5` dataset), so the dumps are CellBender's own.
   - The floor is measured on T and P: 0.04–9% of the cell calls flip between seeds.
   - eberryi's test ELBO is unstable in CellBender itself.
-  - CellBender's own CPU path falls outside the five-seed floor on three of seven samples (up to 2.4×). How to widen the floor is the user's decision, before M51.
+  - CellBender's own CPU path fell outside the five-seed floor on three of seven samples (up to 2.4×). By the user's decision of 2026-12-25 (the user's words: "Count CPU run in floor"), the floor is the maximum over the five seeds and the CPU run.
 - **`.h5` I/O:** `crates/hdf5io` (H-3 as amended) reads all 30 inputs equal to their directories.
 - **P4:** 3.1–4.3× the GPU per epoch at 16 + 16 threads. sgemm is identical across threads under the SapphireRapids kernel, not under Haswell.
 - **The go/no-go (H-1):** go, re-checked at M51.

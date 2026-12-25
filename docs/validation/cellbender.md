@@ -62,7 +62,7 @@ Sacct no longer holds the production jobs, so their nodes and memory are not in 
 
 ### The floor
 
-[`m48_floor.py`](../../validation/python/m48_floor.py) (job 4125600, then job 4155257 with the CPU runs; the tables are the latter's) compares each run against `prod`. Each sample's floor is the largest difference over the five other seeds, in `data/cellbender/m48/floor/floor.tsv`, with every run's values in `floor_long.tsv`.
+[`m48_floor.py`](../../validation/python/m48_floor.py) (job 4125600, job 4155257 with the CPU runs, and job 5183858 with the CPU run counted; the tables are the last's) compares each run against `prod`. Each sample's floor is the largest difference over the floor runs (the five other seeds, and CellBender's CPU path where it ran; see below), in `data/cellbender/m48/floor/floor.tsv`, with every run's values in `floor_long.tsv`.
 
 | Sample | Cells: Jaccard distance | Cells called, rel. | Cell calls flipped | Ambient profile, TV | Counts removed, rel. | Removed per cell, L1 (rel.) | Removed per gene, L1 (rel.) |
 |---|---|---|---|---|---|---|---|
@@ -70,11 +70,11 @@ Sacct no longer holds the production jobs, so their nodes and memory are not in 
 | nvectensis | 0.0016 | 0.00045 | 0.00089 | 0.019 | 0.0033 | 0.19 | 0.0059 |
 | sc109 | 0.125 | 0.137 | 0.090 | 0.017 | 0.093 | 0.14 | 0.019 |
 | SRR18256555 | 0.0077 | 0.0016 | 0.0076 | 0.014 | 0.0072 | 0.12 | 0.0060 |
-| chickenamygdala | 0.065 | 0.027 | 0.052 | 0.013 | 0.024 | 0.082 | 0.0049 |
+| chickenamygdala | 0.069 | 0.064 | 0.057 | 0.013 | 0.050 | 0.082 | 0.0056 |
 | obOLsample1 | 0.065 | 0.067 | 0.063 | 0.0079 | 0.043 | 0.063 | 0.016 |
 | ghirsutum2 | 0.00076 | 0.00069 | 0.00072 | 0.030 | 0.0027 | 0.27 | 0.0076 |
 | eberryi | 0.00038 | 0.00013 | 0.00035 | 0.027 | 0.00066 | 0.21 | 0.011 |
-| sscovelli | 0.038 | 0.014 | 0.027 | 0.0086 | 0.023 | 0.074 | 0.0055 |
+| sscovelli | 0.041 | 0.033 | 0.030 | 0.0086 | 0.027 | 0.074 | 0.0059 |
 
 - **The floor is wide, and differs from sample to sample.**
   - Where cells and empties separate cleanly, the cell calls hardly move across seeds (nvectensis, ghirsutum2, eberryi: under 0.2% flipped).
@@ -84,7 +84,7 @@ Sacct no longer holds the production jobs, so their nodes and memory are not in 
 - **eberryi's test ELBO is not stable in CellBender itself.** Its last test loss is 2.2e9 in `prod` and runs from 4.5e6 to 1.3e15 across the seeds, while the training loss agrees to 0.07%. A few held-out droplets dominate it. That check is graded on the other samples only.
 - **CellBender's CPU path (seed 1234, `cpu`) against the GPU run** (job 4155257, the floor run again once the CPU runs had ended):
 
-  | Sample | Jaccard | Cells called, rel. | Calls flipped | Removed, rel. | Removed per cell, L1 | Outside the seed floor |
+  | Sample | Jaccard | Cells called, rel. | Calls flipped | Removed, rel. | Removed per cell, L1 | Outside the five seeds' floor |
   |---|---|---|---|---|---|---|
   | test | 0 | 0 | 0 | 0.0061 | 0.16 | none |
   | nvectensis | 0.00045 | 0.00045 | 0.00025 | 0.0023 | 0.15 | none |
@@ -96,7 +96,11 @@ Sacct no longer holds the production jobs, so their nodes and memory are not in 
 
   - On another kernel, CellBender with the same seed is a different run. It is about as far from the GPU run as another seed, and not closer.
   - **The five-seed floor is narrower than CellBender's own variation.** CellBender itself, on the CPU, falls outside it on three of seven samples, by up to 2.4×.
-  - So a port that follows CellBender exactly would fail some checks of a floor taken as the maximum over five seeds. How to widen the floor is the user's decision (AGENTS.md: loosening a tolerance), to be taken before M51 grades the trained model. For example, the CPU run could count among the floor runs, or a margin could be added over the seeds. `tolerances.toml` records the floor as measured.
+  - So a port that follows CellBender exactly would fail some checks of a floor taken as the maximum over five seeds.
+  - **The CPU run is therefore counted among the floor runs**, by the user's decision of 2026-12-25 (the user's words: "Count CPU run in floor").
+    - Each floor is the maximum over `seed1`–`seed5` and `cpu`.
+    - ghirsutum2 and eberryi, which have no CPU run (H-5), keep the five seeds' floor.
+    - The floor table above is this floor. Of the 7 samples, it moves on chickenamygdala, sscovelli and, in its fourth digit, obOLsample1.
 
 ### Reading and writing `.h5` (H-3)
 

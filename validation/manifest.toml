@@ -1288754,7 +1288754,7 @@ milestone = "M48"
 
 [[file]]
 path = "data/cellbender/m48/floor/floor.tsv"
-sha256 = "4a1e1c8a5b1d1ce614188910f2e513cfe34d55ee8349617957c91aa04a1422cc"
+sha256 = "7ec9cf2b68abebbd3928882cd9ced6c93d5bc7aa66bd923d4f4548a9573ef768"
 bytes = 10029
 tool = "cellbender"
 role = "check"
@@ -1288957,6 +1288957,15 @@ milestone = "M48"
 [[file]]
 path = "data/cellbender/m48/logs/floor_4155257.out"
 sha256 = "c43921ad9e46e64e253a26834a1eb5500c8c29a523fed8781740a2c42b7f847e"
+bytes = 5156
+tool = "cellbender"
+role = "record"
+recipe = "validation/slurm/m48_*.sbatch"
+milestone = "M48"
+
+[[file]]
+path = "data/cellbender/m48/logs/floor_5183858.out"
+sha256 = "9481ebc7b0e3abbf9388f1af6c8af30b93ef01a35df95a920bf975e6aeef4f9d"
 bytes = 5156
 tool = "cellbender"
 role = "record"

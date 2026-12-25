@@ -17,9 +17,11 @@ M48 run against the repeat of the production command (`prod`), and the workflow'
       removed_cell_max_abs     max over those cells of |counts removed - prod's|.
     "Counts removed" are the raw counts minus the output .h5's (`cellbender_<s>.h5`, all barcodes).
 
-The floor of a check is its largest value over the five other seeds (`seed1`-`seed5`): how far CellBender's own
-runs on the A100s land from the production run when only the seed changes. The CPU path (`cpu`, seed 1234) and
-the instrumented run (`inst`) are reported beside it.
+The floor of a check is its largest value over the floor runs: the five other seeds (`seed1`-`seed5`), and
+CellBender's CPU path (`cpu`, seed 1234) where it was run (not on ghirsutum2 and eberryi; H-5). That is how far
+CellBender's own runs land from the production run when only the seed or the kernel changes. The CPU run is
+counted by the user's decision of 2026-12-25 ("Count CPU run in floor"): it fell outside the five seeds' floor on
+three of seven samples. The instrumented run (`inst`) and the kept production run (`kept`) are reported beside it.
 
 Writes data/cellbender/m48/floor/floor_long.tsv (sample, variant, check, value) and floor.tsv (one row per sample
 and check: the floor, each seed, cpu, inst, kept). Reads h5 files: run through validation/slurm/m48_floor.sbatch.
@@ -41,7 +43,7 @@ PANEL = ROOT / 'validation' / 'cellbender_panel.tsv'
 SAMPLES = ['test', 'nvectensis', 'sc109', 'SRR18256555', 'chickenamygdala', 'obOLsample1', 'ghirsutum2', 'eberryi',
            'sscovelli']
 VARIANTS = ['inst', 'seed1', 'seed2', 'seed3', 'seed4', 'seed5', 'cpu', 'kept']
-SEEDS = ['seed1', 'seed2', 'seed3', 'seed4', 'seed5']
+FLOOR_RUNS = ['seed1', 'seed2', 'seed3', 'seed4', 'seed5', 'cpu']
 CHECKS = ['h5_identical', 'cells_jaccard_distance', 'n_cells_rel', 'cell_prob_max_abs', 'cell_call_flips',
           'ambient_tv', 'train_elbo_end_rel', 'test_elbo_end_rel', 'removed_total_rel', 'removed_gene_l1',
           'removed_cell_l1', 'removed_cell_max_abs']
@@ -212,7 +214,7 @@ def main():
     with open(OUT / 'floor.tsv', 'w') as f:
         f.write('\t'.join(['sample', 'check', 'floor'] + VARIANTS) + '\n')
         for (s, c), d in table.items():
-            seeds = [d[k] for k in SEEDS if k in d]
+            seeds = [d[k] for k in FLOOR_RUNS if k in d]
             fl = max(seeds) if seeds and c != 'h5_identical' else (min(seeds) if seeds else float('nan'))
             f.write('\t'.join([s, c, '%.6g' % fl] + ['%.6g' % d[v] if v in d else 'NA' for v in VARIANTS]) + '\n')
     print('wrote', OUT / 'floor.tsv')
