@@ -10,6 +10,7 @@ members = [
     "crates/rcollate",
     "crates/rcompat",
     "crates/scio",
+    "crates/hdf5io",
     "crates/sctransform",
     "crates/pca",
     "crates/knn",
@@ -23,6 +24,7 @@ members = [
     "crates/decontx",
     "crates/soupx",
     "crates/scrust-soupx",
+    "crates/cellbender",
     "crates/scrust",
 ]
 
@@ -38,6 +40,8 @@ publish = false
 # (plan A1). Members depend on each other with `<name>.workspace = true`.
 [workspace.dependencies]
 nmath = { path = "crates/nmath" }
+hdf5io = { path = "crates/hdf5io" }
+cellbender = { path = "crates/cellbender" }
 rcollate = { path = "crates/rcollate" }
 soupx = { path = "crates/soupx" }
 rcompat = { path = "crates/rcompat" }

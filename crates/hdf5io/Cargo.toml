@@ -1,0 +1,15 @@
+[package]
+name = "hdf5io"
+description = "HDF5 reading and writing through libhdf5's C API, and Cell Ranger's .h5 count matrix"
+version.workspace = true
+edition.workspace = true
+# GPL-2.0-or-later, as scio: scRust's own code, linking libhdf5 2.2.0 (BSD-3-Clause-style), so that any
+# of scRust's binaries can link it.
+license = "GPL-2.0-or-later"
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+links = "hdf5"
+
+[dependencies]
+scio.workspace = true

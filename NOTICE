@@ -14,14 +14,17 @@ scrust binary, and any program built with crates/rcompat) is also subject to
 section 13 of the AGPL-3.0: if you modify it and let users interact with it
 over a network, you must offer them its source code.
 
-Three crates are licensed under the GNU General Public License, version 2 or
+Four crates are licensed under the GNU General Public License, version 2 or
 (at your option) any later version (SPDX: GPL-2.0-or-later), so that the
 GPL-2-only scrust-soupx (SoupX's port, docs/PLAN.md Part G, decision G-1 of
 2026-12-17) can link them as well as the GPL-3 scrust: crates/nmath (R's own
 code, GPL-2 | GPL-3, glibc's, LGPL-2.1-or-later, and scRust's own; moved out
 of crates/rcompat in M42, which re-exports it), crates/rcollate (R's Scollate
-over ICU) and crates/scio (scRust's own code, R's make.unique and Seurat's
-feature naming, MIT). The copyright holder's consent to this licence was
+over ICU), crates/scio (scRust's own code, R's make.unique and Seurat's
+feature naming, MIT) and crates/hdf5io (scRust's own code, M48, linking
+libhdf5 2.2.0 through FFI declarations of its own: Copyright The HDF Group;
+a BSD-3-Clause-style licence, compatible with the GPL; the build pinned in
+envs/rust-dev.yml). The copyright holder's consent to this licence was
 given on 2026-12-17. GPL-2.0-or-later code combines with the GPL-3.0 code of
 scrust under the GPL-3.0.
 
