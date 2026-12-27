@@ -247,3 +247,58 @@ amellifera's and zmaysGSM5552419's kept runs loaded a finished checkpoint, and t
 **Tests:**
 - `tests/m49.rs` repeats the tier-T checks under `cargo test` when the test data and M48's dumps are present; CI skips it.
 - The numpy vectors are recorded by [`m49_vectors.sbatch`](../../validation/slurm/m49_vectors.sbatch) (job 5495162). The job regenerated the subagents' first copies byte for byte.
+
+## M50: the estimator, the outputs and count data out
+
+M50 ports what CellBender does once it has a posterior (docs/PLAN.md H1 steps 7–8, H6), and checks it against CellBender's own files:
+- **[`estimate.rs`](../../crates/cellbender/src/estimate.rs):**
+  - the posterior's dense chunks (`chunked_iterator`);
+  - the noise targets per gene (`compute_mean_target_removal_as_function` with the Mean estimator);
+  - the MCKP estimator (`mckp_noise_given_log_prob_tensor`, in gene chunks);
+  - the denoised counts, with the features not analysed restored from the raw counts.
+- **[`outputs.rs`](../../crates/cellbender/src/outputs.rs):** CellBender's output files from the inputs, the posterior file, the global latents and the learning curve:
+  - `.h5` and `_filtered.h5`;
+  - `_posterior.h5`, rewritten;
+  - `_metrics.csv` and `_cell_barcodes.csv`;
+  - count data out, as two directories:
+    - `denoised/`, the filtered file's counts;
+    - `cells/`, the raw counts of the called cells, as the workflow's `cellbendercells_matrix.R` writes them.
+- **[`pytables.rs`](../../crates/cellbender/src/pytables.rs):** PyTables 3.7.0's on-disk layout, written through `hdf5io`:
+  - chunk shapes (`calc_chunksize`);
+  - the maximum dimensions;
+  - the filters;
+  - the attributes and their character sets.
+
+### What CellBender's last steps turned out to be
+
+- **The cell-level metrics use only the cells' counts.** `csr_set_rows_to_zero` zeroes the raw matrix's non-cell rows in place before the metrics are computed. `total_raw_counts` and the per-droplet `background_fraction` therefore count only the cells' counts.
+- **The noise targets need no GPU.** The Mean estimator runs on the GPU in production (`exp(log_prob) @ arange`, float64), and its targets are cast to float32 and summed per gene. Computed in Rust in the same order, the targets equal the instrumented runs' dumps on all 9 samples to the float64 bit (347,265 genes).
+- **MCKP's ties follow pandas.** Each gene's `nsmallest` uses pandas 1.3.5's `SelectNSeries`: a k-th smallest, then a stable mergesort. Its ties keep the order of the frames (the positive steps, then the negative ones). The port passes CellBender's own `test_mckp`, all six cases, with one and two chunks.
+- **PyTables' layout is part of the output.** The datasets of CellBender's files are written with:
+  - PyTables' chunk shapes (65,536 × 2^zone bytes);
+  - deflate 1 and shuffle (the barcodes without shuffle);
+  - CArray attributes in ASCII, but group and Array attributes in UTF-8.
+  
+  The port writes the same layout, so every dataset's dtype, shape, maximum shape, storage and attributes match CellBender's.
+
+### The checks
+
+[`m50_check.sbatch`](../../validation/slurm/m50_check.sbatch) runs [`examples/m50_check.rs`](../../crates/cellbender/examples/m50_check.rs) on Haswell (job 5710773; table `data/cellbender/m50/check/checks_5710773.tsv`):
+
+| Tier | Against | Checks | Differing |
+|---|---|---|---|
+| T and the 8 P samples | the instrumented runs (M48): their dumped noise targets and their output files; `cellbendercells/` where the workflow has it | 917 | 0 |
+| The 30 panel samples | the kept runs' output files and the workflow's `cellbendercells/` | 3,048 | 0 |
+
+Each sample checks:
+- every member, dtype, shape, maximum shape, storage layout and attribute of `.h5`, `_filtered.h5` and the rewritten `_posterior.h5`, with every value compared bitwise;
+- `_metrics.csv` and `_cell_barcodes.csv`, byte for byte;
+- `denoised/` against `_filtered.h5`'s counts, and `cells/` against the workflow's `<sample>_cellbendercells_filtered_matrix`: barcodes, features and every entry;
+- on T and P, the noise targets against the dump (`mckp/call_1/noise_targets_per_gene.npy`).
+
+T's workflow outputs are stubs, so T has no `cellbendercells/` to compare. The largest sample, raegyptiacus, took 407 s and 17.5 GB in the check, which writes and reads both sides' files.
+
+**Tests:**
+- `estimate.rs` carries CellBender's `test_mckp` (`mckp_as_cellbenders_tests`).
+- `pytables.rs` checks the chunk shapes against CellBender's files.
+- `tests/m50.rs` repeats the tier-T checks under `cargo test` when the test data and M48's runs are present; CI skips it.

@@ -334,3 +334,15 @@ Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) 
 - [`m49_vectors.sbatch`](m49_vectors.sbatch): numpy 1.21.6's own outputs in CellBender's image, from [`../python/m49_npmath_vectors.py`](../python/m49_npmath_vectors.py) (`np.log`, `np.exp`) and [`../python/m49_npsort_vectors.py`](../python/m49_npsort_vectors.py) (`np.argsort`, `np.sort`); into `data/cellbender/m49/npmath/` and `npsort/`, which `crates/cellbender/tests/npmath.rs` and `npsort.rs` read (`--ignored`).
 - [`m49_cargo_tests.sbatch`](m49_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M48's; into `data/m49/cargo_tests/<job id>/`.
 - [`../python/m49_manifest.py`](../python/m49_manifest.py): the manifest's M49 section.
+
+## CellBender's estimator, outputs and count data out (M50)
+
+Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) (M50).
+
+- [`m50_check.sbatch`](m50_check.sbatch): `crates/cellbender/examples/m50_check.rs`. It writes CellBender's outputs and count data out from each run's posterior and compares them with the run's own files:
+  - T and the eight P samples against the instrumented runs (M48), with their dumped noise targets;
+  - the 30 panel samples against the kept runs ([`../cellbender_panel.tsv`](../cellbender_panel.tsv));
+  - both tiers against the workflow's `cellbendercells/` where it exists;
+  - results go to `data/cellbender/m50/check/checks_<job id>.tsv`.
+- [`m50_cargo_tests.sbatch`](m50_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M49's; into `data/m50/cargo_tests/<job id>/`.
+- [`../python/m50_manifest.py`](../python/m50_manifest.py): the manifest's M50 section.

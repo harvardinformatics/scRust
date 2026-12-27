@@ -2148,7 +2148,7 @@ R is not re-run for the panel.
 
 ## Part H: Step 7, CellBender
 
-CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) approved and H-3 amended by the user on 2026-12-21; M48 met (2026-12-21) and the go/no-go (H-1) decided by the user on 2026-12-21: go, with the speed re-checked in M51; M49 met (2026-12-26)**.
+CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) approved and H-3 amended by the user on 2026-12-21; M48 met (2026-12-21) and the go/no-go (H-1) decided by the user on 2026-12-21: go, with the speed re-checked in M51; M49 met (2026-12-26); M50 met (2026-12-27)**.
 
 Sources:
 - the workflow's pinned image, `us.gcr.io/broad-dsde-methods/cellbender@sha256:093f2caf…`, as Snakemake cached it: `.snakemake/singularity/b4dd971feee1dd46881b72739f4f4937.simg` in the pipeline's checkout;
@@ -2384,6 +2384,23 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
   - numpy's float64 reductions sum in chunks of 8,192 elements;
   - torch's `uniform_` fuses its multiply-add;
   - the image's C library is glibc 2.27, not 2.17.
+
+**Status (2026-12-27): M50 met** ([docs/validation/cellbender.md](validation/cellbender.md), M50):
+- **Scope.** From CellBender's posterior to its outputs:
+  - the noise targets and the MCKP estimator;
+  - the denoised counts;
+  - the `.h5` writers, in PyTables' layout;
+  - `_metrics.csv` and `_cell_barcodes.csv`;
+  - count data out (`denoised/`, `cells/`).
+- **Result.** All exact:
+  - T and P against the instrumented runs (the dumped targets and every output file): 917 checks;
+  - the 30 panel samples against the kept runs' files and the workflow's `cellbendercells/`: 3,048 checks;
+  - 0 differing (job 5710773).
+- **Findings for H1:**
+  - the cell-level metrics see only the cells' counts, because CellBender zeroes the other rows of the raw matrix in place;
+  - the targets, computed on the GPU in production, are reproduced to the bit on the CPU;
+  - MCKP's ties follow pandas 1.3.5's `nsmallest`;
+  - the files' layout is PyTables 3.7.0's (chunk shapes, filters, attribute character sets).
 
 ### H7. Risks and mitigations
 

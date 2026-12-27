@@ -4,13 +4,18 @@
 //! - M49: reading, the priors and the trimming ([`dataset`]), numpy's and torch's CPU streams ([`rng`],
 //!   [`loaders`]), the initial weights ([`weights`]), on numpy's numerics ([`npmath`], [`npsort`],
 //!   [`npnum`]); checked against CellBender's dumps by [`validate`].
+//! - M50: the estimator from CellBender's posterior ([`estimate`]), the outputs and the count data
+//!   out ([`outputs`]), its `.h5` files as PyTables writes them ([`pytables`]); checked by [`validate`].
 
 pub mod dataset;
+pub mod estimate;
 pub mod loaders;
 pub mod npmath;
 pub mod npnum;
 pub mod npsort;
+pub mod outputs;
 pub mod probe;
+pub mod pytables;
 pub mod rng;
 pub mod validate;
 pub mod weights;
