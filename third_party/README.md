@@ -34,6 +34,10 @@ This downloads each tarball into `third_party/src/tarballs/` (gitignored), check
 | bluster | 1.20.0 | Bioconductor 3.22 (M8: `approxSilhouette`, `neighborPurity` and its C++ `sum_neighbor_weights`) |
 | BiocNeighbors | 2.4.0 | Bioconductor 3.22 (M8: `buildIndex`, `findDistance`, `findNeighbors` with the default `KmknnParam()`) |
 | assorthead | 1.4.0 | Bioconductor 3.22 (M8: knncolle's headers, KMKNN among them, which BiocNeighbors 2.4.0 and bluster 1.20.0 were compiled against) |
+| CellBender | 0.3.2 | GitHub archive of broadinstitute/CellBender, tag `v0.3.2` (Part H, M49: equal to the package in the workflow's image, `remove_background/` file for file, its tests apart) |
+| numpy | 1.21.6 | GitHub archive of numpy/numpy, tag `v1.21.6` (M49: the version in CellBender's image; its sorts, AVX512F exp/log, reductions, histogram, RandomState) |
+| scipy | 1.7.3 | GitHub archive of scipy/scipy, tag `v1.7.3` (M49: `gaussian_kde`, as CellBender's priors use it) |
+| pytorch | 1.13.1 | GitHub archive of pytorch/pytorch, tag `v1.13.1` (M49: the CPU generator, `uniform_`, `nn.Linear`'s initialisation) |
 
 CRAN and Bioconductor move a version to their archive once a newer one is released, so the script tries the current index first and then the archive; the sha256 guarantees the same bytes either way.
 

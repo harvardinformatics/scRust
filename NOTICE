@@ -568,6 +568,56 @@ and cell by cell, with roundToInt) and alloc and expandClusters (R/utils.R),
 in crates/soupx/src/adjust.rs. The program scrust-soupx (crates/scrust-soupx,
 GPL-2.0-only) is a command over crates/soupx, nmath, rcollate and scio.
 
+CellBender's droplet order in crates/cellbender (milestone M49) ports numpy
+1.21.6 (Copyright (c) 2005-2021, NumPy Developers; BSD-3-Clause, a permissive
+licence compatible with the GPL; the version in CellBender 0.3.2's image; the
+GitHub archive of tag v1.21.6, numpy-1.21.6.tar.gz in third_party/SHA256SUMS;
+licence in third_party/licenses/BSD-3-Clause-numpy.txt),
+statement by statement: quicksort_<type> and aquicksort_<type>
+(numpy/core/src/npysort/quicksort.c.src), heapsort_<type> and aheapsort_<type>
+(heapsort.c.src), LONG_LT and DOUBLE_LT (npysort_common.h) and npy_get_msb
+(numpy/core/src/common/npy_sort.h.src), for int64 and float64, as np.sort and
+np.argsort reach them with the default kind (PyArray_Sort and PyArray_ArgSort,
+numpy/core/src/multiarray/item_selection.c), in crates/cellbender/src/npsort.rs.
+From the same numpy 1.21.6, crates/cellbender/src/npmath.rs (milestone M49)
+ports float64 np.exp and np.log as they run on AVX512F CPUs, one SIMD lane in
+scalar code: AVX512F_exp_DOUBLE and AVX512F_log_DOUBLE with
+avx512_permute_x4var_pd and avx512_permute_x8var_pd
+(numpy/core/src/umath/loops_exponent_log.dispatch.c.src), and their constants
+and the tables EXP_Table_top, EXP_Table_tail, LOG_TABLE_TOP and LOG_TABLE_TAIL,
+copied as bit patterns (numpy/core/src/umath/npy_simd_data.h).
+
+crates/cellbender (milestones M48 onwards) ports CellBender 0.3.2's
+remove-background (Copyright (c) 2019, Broad Institute, Inc.; BSD-3-Clause, a
+permissive licence compatible with the GPL; the version in the workflow's
+image, equal to the GitHub archive of tag v0.3.2, CellBender-0.3.2.tar.gz in
+third_party/SHA256SUMS; licence in third_party/licenses/BSD-3-Clause-CellBender.txt).
+M49: SingleCellRNACountsDataset (cellbender/remove_background/data/dataset.py),
+the priors (data/priors.py), the DataLoader and prep_sparse_data_for_training
+(data/dataprep.py), the seeding and the order in which run_inference builds the
+networks and the loaders (run.py, train.py, vae/encoder.py, vae/decoder.py,
+vae/base.py) and consts.py, in crates/cellbender/src/dataset.rs, loaders.rs and
+weights.rs. With them, from the versions in that image: numpy 1.21.6's
+pairwise summation (numpy/core/src/umath/loops_utils.h.src), _mean and _var
+(numpy/core/_methods.py), median, average and cov
+(numpy/lib/function_base.py), linspace and logspace
+(numpy/core/function_base.py), arange's DOUBLE_fill
+(numpy/core/src/multiarray/arraytypes.c.src), histogram
+(numpy/lib/histograms.py) and the legacy RandomState's MT19937, random_sample,
+shuffle, randint and choice (numpy/random/mtrand.pyx, _mt19937.pyx,
+src/mt19937/mt19937.c, src/distributions/distributions.c); scipy 1.7.3's
+gaussian_kde (scipy/stats/kde.py, gaussian_kernel_estimate in
+scipy/stats/_stats.pyx; Copyright (c) 2001-2002 Enthought, Inc., 2003-2019
+SciPy Developers; BSD-3-Clause, scipy-1.7.3.tar.gz;
+third_party/licenses/BSD-3-Clause-scipy.txt); and pytorch 1.13.1's CPU
+generator (aten/src/ATen/core/MT19937RNGEngine.h), uniform_real_distribution
+and uniform_real (aten/src/ATen/core/DistributionsHelper.h,
+TransformationHelper.h), and nn.Linear's reset_parameters with
+kaiming_uniform_ (torch/nn/modules/linear.py, torch/nn/init.py; Copyright (c)
+2016- Facebook, Inc. and others; BSD-3-Clause, pytorch-1.13.1.tar.gz;
+third_party/licenses/BSD-3-Clause-pytorch.txt); in
+crates/cellbender/src/npnum.rs and rng.rs.
+
 Planned
 -------
 SoupX 1.6.2                            GPL-2 only. This is incompatible with
@@ -579,5 +629,3 @@ SoupX 1.6.2                            GPL-2 only. This is incompatible with
                                        licences.rs checks it), while SoupX's
                                        author is asked for permission to use
                                        it under the GPL-3.
-CellBender                             BSD-3-Clause (to be confirmed for the
-                                       version used).
