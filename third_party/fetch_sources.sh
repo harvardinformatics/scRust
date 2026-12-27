@@ -63,6 +63,10 @@ BIOC=https://bioconductor.org/packages/3.22/bioc
 # their own code, so the installed version is the one that runs).
 # Step 6, SoupX (planning, docs/PLAN.md Part G): SoupX 1.6.2, the version installed in the production env. It
 # is GPL-2-only (A6): a reading reference here, like every other source, and never copied into a GPL-3 crate.
+# Step 7, CellBender (docs/PLAN.md Part H; M49): CellBender 0.3.2 (BSD-3-Clause), and the numerics of the
+# versions in its image that the port reproduces: numpy 1.21.6 (sorts, AVX512F exp/log, reductions,
+# histogram, linspace, arange), scipy 1.7.3 (gaussian_kde) and pytorch 1.13.1 (the CPU generator, uniform_,
+# nn.Linear's initialisation); all BSD-3-Clause, GitHub archives of their tags.
 SOURCES='
 R              4.5.3       R-4.5.3.tar.gz                  https://cran.r-project.org/src/base/R-4/R-4.5.3.tar.gz
 sctransform    0.4.3       sctransform_0.4.3.tar.gz        cran
@@ -112,6 +116,10 @@ DelayedArray   0.36.1      DelayedArray_0.36.1.tar.gz      bioc
 SparseArray    1.10.10     SparseArray_1.10.10.tar.gz      bioc
 S4Arrays       1.10.1      S4Arrays_1.10.1.tar.gz          bioc
 SoupX          1.6.2       SoupX_1.6.2.tar.gz              cran
+CellBender     0.3.2       CellBender-0.3.2.tar.gz         https://github.com/broadinstitute/CellBender/archive/v0.3.2.tar.gz
+numpy          1.21.6      numpy-1.21.6.tar.gz             https://github.com/numpy/numpy/archive/v1.21.6.tar.gz
+scipy          1.7.3       scipy-1.7.3.tar.gz              https://github.com/scipy/scipy/archive/v1.7.3.tar.gz
+pytorch        1.13.1      pytorch-1.13.1.tar.gz           https://github.com/pytorch/pytorch/archive/v1.13.1.tar.gz
 '
 
 die() { echo "fetch_sources.sh: $*" >&2; exit 1; }

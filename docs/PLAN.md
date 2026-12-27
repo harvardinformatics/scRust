@@ -2148,7 +2148,7 @@ R is not re-run for the panel.
 
 ## Part H: Step 7, CellBender
 
-CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) approved and H-3 amended by the user on 2026-12-21; M48 met (2026-12-21) and the go/no-go (H-1) decided by the user on 2026-12-21: go, with the speed re-checked in M51**.
+CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) approved and H-3 amended by the user on 2026-12-21; M48 met (2026-12-21) and the go/no-go (H-1) decided by the user on 2026-12-21: go, with the speed re-checked in M51; M49 met (2026-12-26)**.
 
 Sources:
 - the workflow's pinned image, `us.gcr.io/broad-dsde-methods/cellbender@sha256:093f2caf…`, as Snakemake cached it: `.snakemake/singularity/b4dd971feee1dd46881b72739f4f4937.simg` in the pipeline's checkout;
@@ -2373,6 +2373,18 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
 - **The go/no-go (H-1):** go, re-checked at M51.
 - **The batching corrected:** B = ⌊0.8·batch⌋ + ⌊0.25·⌊0.8·batch⌋⌋, so 255 rows.
 
+**Status (2026-12-26): M49 met** ([docs/validation/cellbender.md](validation/cellbender.md), M49):
+- **Scope.** The reading, the priors, the trimming, `chi_ambient`, numpy's stream through 150 epochs and the initial weights.
+- **Result.** All exact:
+  - T and P against the instrumented runs' dumps: 3,105 checks;
+  - the 30 panel samples against the kept runs' `.h5` and logs: 330 checks;
+  - 0 differing (job 5496135).
+- **Findings for H2:**
+  - numpy's `log` and `exp` are its own AVX512F kernels, not the C library's; they are ported bit for bit;
+  - numpy's float64 reductions sum in chunks of 8,192 elements;
+  - torch's `uniform_` fuses its multiply-add;
+  - the image's C library is glibc 2.27, not 2.17.
+
 ### H7. Risks and mitigations
 
 - **Speed.** On CPUs the port may not approach the GPU (torch's CPU path is 17–34× slower).
@@ -2385,6 +2397,16 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
   - Mitigation: port the exact algorithms (introsort; the float32 path); check against every saved `.h5`'s indices.
 - **Memory.** CellBender holds dense [255, G] batches and a [128, G, 20] posterior table (about 0.2 GiB at G = 20,000). The jobs asked for 50 GB.
   - Mitigation: stream the posterior per batch; sparse inputs.
+
+### H8. Deferred ideas
+
+- **Consensus cell calling over several seeds** (the user's idea of 2026-12-26: "maybe at a later date we can revisit whether it is possible to do runs with multiple seeds per sample and find a way to do consensus calling"). Deferred, not scheduled.
+  - **Why:** M48's floor shows that CellBender's cell calls depend on its seed. Between seeds, 0.04–9% of the analysed droplets change call; on sc109, seed 3 keeps all but 29 of `prod`'s 9,853 cells and adds 1,375. Production fixes the seed at 1234, so its borderline calls are one draw among many.
+  - **A first look needs no new runs.** M48's six GPU runs per sample on T and P (`prod`, `seed1`–`seed5`), and the CPU run on seven of them, are enough to test:
+    - how many droplets every run calls, most runs call, or only some call;
+    - a majority vote, or the mean cell probability across seeds;
+    - what consensus does to the counts removed per cell.
+  - **Where it would fit:** an option of `scrust cellbender` after M53, outside matching the original (A3). The CPU port makes several seeds per sample cheap: each is a 32-core job, not a GPU job.
 
 ---
 

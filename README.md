@@ -53,7 +53,7 @@ The steps:
 - `.h5` files are read and written through libhdf5;
 - the speed probe P4 puts a Rust epoch on 32 cores at 3.1–4.3× the A100's, and a whole run at about 2× the GPU job.
 
-On the user's decision the port goes ahead, with its speed re-checked in M51.
+On the user's decision the port goes ahead, with its speed re-checked in M51. M49 ports the reading, the priors, the trimming, numpy's and torch's CPU streams and the initial weights. They are exact against CellBender on the 9 instrumented samples and the 30 panel samples: 3,435 checks, 0 differing.
 
 - **User guide**: what each tool reads and writes, every file and column, how to read them in R and Python, and how the tools chain, with schematics: [docs/guide/](docs/guide/README.md)
 - Plan and validation framework: [docs/PLAN.md](docs/PLAN.md)

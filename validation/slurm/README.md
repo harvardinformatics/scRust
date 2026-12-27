@@ -325,3 +325,12 @@ Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) 
 - [`m48_p4.sbatch`](m48_p4.sbatch) and [`m48_p4_threads.sbatch`](m48_p4_threads.sbatch): P4, the speed probe (`crates/cellbender/examples/p4.rs`), on 32 Sapphire Rapids cores, and its threads (OpenBLAS's and its own) set apart; into `data/cellbender/m48/p4/`.
 - [`m48_cargo_tests.sbatch`](m48_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M46's; into `data/m48/cargo_tests/<job id>/`.
 - [`m48_manifest.sbatch`](m48_manifest.sbatch): [`../python/m48_manifest.py`](../python/m48_manifest.py), the manifest's M48 section (it hashes the runs).
+
+## CellBender's reading, priors, trimming, streams and initial weights (M49)
+
+Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) (M49).
+
+- [`m49_check.sbatch`](m49_check.sbatch): `crates/cellbender/examples/m49_check.rs` on T and the eight P samples against the instrumented runs' dumps (M48), and on the 30 panel samples against the kept runs' `.h5` and logs ([`../cellbender_panel.tsv`](../cellbender_panel.tsv)); into `data/cellbender/m49/check/checks_<job id>.tsv`.
+- [`m49_vectors.sbatch`](m49_vectors.sbatch): numpy 1.21.6's own outputs in CellBender's image, from [`../python/m49_npmath_vectors.py`](../python/m49_npmath_vectors.py) (`np.log`, `np.exp`) and [`../python/m49_npsort_vectors.py`](../python/m49_npsort_vectors.py) (`np.argsort`, `np.sort`); into `data/cellbender/m49/npmath/` and `npsort/`, which `crates/cellbender/tests/npmath.rs` and `npsort.rs` read (`--ignored`).
+- [`m49_cargo_tests.sbatch`](m49_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M48's; into `data/m49/cargo_tests/<job id>/`.
+- [`../python/m49_manifest.py`](../python/m49_manifest.py): the manifest's M49 section.

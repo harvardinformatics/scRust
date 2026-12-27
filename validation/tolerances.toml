@@ -1911,3 +1911,15 @@ seeds = [1, 2, 3, 4, 5]
 floor_runs = ["seed1", "seed2", "seed3", "seed4", "seed5", "cpu"]
 excluded = [{ sample = "eberryi", check = "test_elbo_end_rel" }]
 cells_jaccard_distance = { test = 0.00358, nvectensis = 0.00158, sc109 = 0.125, SRR18256555 = 0.00770, chickenamygdala = 0.0686, obOLsample1 = 0.0647, ghirsutum2 = 0.000758, eberryi = 0.000381, sscovelli = 0.0414 }
+
+# CellBender's deterministic start (H5's first three rows; milestone M49): validation/slurm/m49_check.sbatch,
+# job 5496135. The dataset, the priors, the trimming, chi_ambient and chi_bar, numpy's MT19937 through 150
+# epochs (every dumped state, the loaders' index lists), the decoder's initial state_dict and torch's CPU
+# generator after the networks, against the instrumented runs' dumps on T and P (M48); the analysed indices
+# and the logged quantities against the kept runs on the 30 panel samples. numpy's AVX512F log/exp
+# (crates/cellbender/tests/npmath.rs) and introsort (tests/npsort.rs) against numpy's own vectors
+# (validation/slurm/m49_vectors.sbatch, job 5495162).
+[cellbender.M49_exact]
+criterion = "identical"
+compare = "priors (float64 bits); indices; chi (float32 bits); numpy states; index lists; initial weights (float32 bits); torch state; logged quantities"
+settled = { checks = 3435, dump_samples = 9, panel_samples = 30, npmath_values = 25133080, npsort_cases = 2419 }

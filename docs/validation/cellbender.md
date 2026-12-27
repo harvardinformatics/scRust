@@ -179,3 +179,71 @@ It leaves out the small layers, the guide and pyro's overhead, so it is a lower 
 | sscovelli | 35:14, 16.4 GiB | 8:15:19, 16.2 GiB |
 
 The GPU runs' RSS is host memory. Billing for the jobs: 840 for a GPU job, 25 for a 32-core job (M47).
+
+## M49: reading, priors, trimming, the streams and the initial weights
+
+M49 ports CellBender's deterministic start (docs/PLAN.md H1 steps 1–4, H2) and checks every value of it against CellBender:
+- **[`dataset.rs`](../../crates/cellbender/src/dataset.rs):** the features kept, the priors (`data/priors.py`), the noiseless features trimmed, the analysed barcodes and the empty pool, and `chi_ambient` and `chi_bar`.
+- **[`loaders.rs`](../../crates/cellbender/src/loaders.rs) and [`rng.rs`](../../crates/cellbender/src/rng.rs):**
+  - numpy's legacy `RandomState`;
+  - the data loaders' draws from the seed to the end of training: the training/test split, the shuffles, `len(train_loader)`'s pass, one `choice` of empties per batch, the test passes.
+- **[`weights.rs`](../../crates/cellbender/src/weights.rs):** torch's CPU generator and the eleven `nn.Linear` layers' initial weights, in construction order.
+- **numpy's numerics,** in their exact order of operations:
+  - [`npsort.rs`](../../crates/cellbender/src/npsort.rs): numpy 1.21.6's introsort `argsort` and `sort`;
+  - [`npmath.rs`](../../crates/cellbender/src/npmath.rs): its AVX512F `exp` and `log`;
+  - [`npnum.rs`](../../crates/cellbender/src/npnum.rs): pairwise reductions, `histogram`, `linspace`, `arange`, scipy 1.7.3's `gaussian_kde`.
+
+### What CellBender's numerics turned out to be
+
+- **numpy's `log` and `exp` are not the C library's.**
+  - On the workflow's AVX512 nodes, numpy 1.21.6 runs its own AVX512F kernels (`loops_exponent_log.dispatch.c.src`).
+  - Against the image's glibc 2.27 they differ in the last bit on 776,631 of the integers 1 to 3,000,000.
+  - Ported lane by lane, they equal numpy on about 25 million values: integers 1 to 5,000,000, 10 million of each over the whole range, and special values. That includes numpy's scalar, 0-d, short-array (masked-tail) and strided-input routes (`tests/npmath.rs`).
+  - For x within 1/16 of 1, numpy's kernel calls the C library's `log`. In the image that is glibc 2.27's, which is correctly rounded, so `npmath` rounds that range correctly itself.
+- **The order of tied droplets is numpy's introsort's.** `np.argsort(counts)[::-1]` decides the analysed barcodes. The port of `quicksort.c.src` and `heapsort.c.src` equals numpy on 2,419 cases (`tests/npsort.rs`), including:
+  - the test sample's and sc109's per-barcode counts (2,247,864 barcodes);
+  - inputs that send it to heapsort.
+- **numpy's float64 reductions run in chunks of 8,192 elements, even without a cast.** Each chunk is summed pairwise, then added to the total in turn. Summing the whole array pairwise in one call differs on sscovelli's `d_std` (the standard deviation of 20,000-odd log counts) in its last two digits.
+- **torch's `uniform_` rounds once.** `x * (to - from) + from` is a fused multiply-add in torch 1.13.1's CPU build: the initial weights equal CellBender's with it and differ without it.
+- **The C library's `log10`, `pow` and `exp`** (in scipy's KDE and numpy's `logspace`) are the host's glibc 2.28 here, against the image's correctly rounded glibc 2.27. No output depends on the difference on any of the 39 samples.
+
+### The checks
+
+[`m49_check.sbatch`](../../validation/slurm/m49_check.sbatch) runs [`examples/m49_check.rs`](../../crates/cellbender/examples/m49_check.rs) (job 5496135; table `data/cellbender/m49/check/checks_5496135.tsv`):
+
+| Tier | Against | Checks | Differing |
+|---|---|---|---|
+| T and the 8 P samples | the instrumented runs' dumps (M48) and `prod`'s `.h5` | 3,105 | 0 |
+| The 30 panel samples | the kept runs' `.h5` (`metadata/barcodes_analyzed_inds`, `features_analyzed_inds`) and their logs (the panel table) | 330 | 0 |
+
+**Against the dumps**, each sample checks:
+- the analysed barcodes, the analysed features and the empty pool, in order;
+- `chi_ambient` and `chi_bar` to the float32 bit;
+- the eleven priors to the float64 bit;
+- `empty_UMI_threshold`, the low-count cutoff and the largest count;
+- numpy's whole MT19937 state at each of:
+  - the seed;
+  - after the dataset;
+  - the second seed;
+  - before and after the loaders;
+  - after `len(train_loader)`;
+  - the start and end of all 150 epochs;
+- the loaders' index lists, and those of epochs 1–3;
+- the decoder's initial `state_dict`;
+- torch's CPU generator after all eleven layers are built.
+
+The encoders' initial weights are not in CellBender's `state_dict`, because `CompositeEncoder` is a dict. They are drawn from the same stream before the decoder's, and the decoder's weights and torch's final state match, so they are covered too.
+
+**Against the panel**, each sample checks:
+- the analysed indices of the kept run's `.h5`;
+- the features with counts and the features analysed;
+- the count priors as logged;
+- the low-count cutoff;
+- the probable cells, additional barcodes and empty droplets;
+- the largest surely-empty count.
+
+amellifera's and zmaysGSM5552419's kept runs loaded a finished checkpoint, and their indices agree as well.
+
+**Tests:**
+- `tests/m49.rs` repeats the tier-T checks under `cargo test` when the test data and M48's dumps are present; CI skips it.
+- The numpy vectors are recorded by [`m49_vectors.sbatch`](../../validation/slurm/m49_vectors.sbatch) (job 5495162). The job regenerated the subagents' first copies byte for byte.
