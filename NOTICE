@@ -617,6 +617,28 @@ kaiming_uniform_ (torch/nn/modules/linear.py, torch/nn/init.py; Copyright (c)
 2016- Facebook, Inc. and others; BSD-3-Clause, pytorch-1.13.1.tar.gz;
 third_party/licenses/BSD-3-Clause-pytorch.txt); in
 crates/cellbender/src/npnum.rs and rng.rs.
+M50: the estimator and the outputs given the posterior: Posterior's
+compute_denoised_counts, IndexConverter and compute_mean_target_removal_as_function
+(posterior.py), the Mean and MAP estimators, MultipleChoiceKnapsack and
+chunked_iterator (estimation.py), log_prob_sparse_to_dense and
+csr_set_rows_to_zero (sparse_utils.py), restore_eliminated_features_in_cells
+(data/dataset.py), write_denoised_count_matrix, collect_output_metrics and
+write_cell_barcodes_csv (run.py), write_matrix_to_cellranger_h5 and
+write_posterior_coo_to_h5 (data/io.py), in crates/cellbender/src/estimate.rs and
+outputs.rs; and its unit test test_mckp's posterior and answers
+(tests/test_estimation.py) in estimate.rs's tests. With them, from the versions
+in that image: pandas 1.3.5's Series.diff (algorithms.diff) and nsmallest
+(SelectNSeries, SelectNFrame) in pandas/core/algorithms.py, as the knapsack
+uses them (Copyright (c) 2008-2011 AQR Capital Management, LLC, Lambda Foundry,
+Inc. and PyData Development Team, 2011-2021 Open source contributors; BSD-3-Clause,
+pandas-1.3.5.tar.gz; third_party/licenses/BSD-3-Clause-pandas.txt); and
+PyTables 3.7.0's chunk shape (calc_chunksize, limit_es, csformula and
+Leaf._calc_chunkshape in tables/leaf.py), its CArray's maximum dimensions
+(H5ARRAYmake in src/H5ARRAY.c) and the attributes it gives groups, CArrays and
+Arrays (Copyright (c) 2002-2004 Francesc Alted, 2005-2007 Carabos Coop. V.,
+2008-2010 Francesc Alted, 2011-2021 PyTables maintainers; BSD-3-Clause,
+PyTables-3.7.0.tar.gz; third_party/licenses/BSD-3-Clause-PyTables.txt), in
+crates/cellbender/src/pytables.rs.
 
 Planned
 -------

@@ -1923,3 +1923,14 @@ cells_jaccard_distance = { test = 0.00358, nvectensis = 0.00158, sc109 = 0.125, 
 criterion = "identical"
 compare = "priors (float64 bits); indices; chi (float32 bits); numpy states; index lists; initial weights (float32 bits); torch state; logged quantities"
 settled = { checks = 3435, dump_samples = 9, panel_samples = 30, npmath_values = 25133080, npsort_cases = 2419 }
+
+# CellBender's estimator and outputs (H5's MCKP and output rows; milestone M50): validation/slurm/m50_check.sbatch,
+# job 5710773. From each run's posterior, global latents and learning curve: the noise targets (against the
+# instrumented runs' dumps on T and P), the MCKP estimate, and every file CellBender writes (.h5, _filtered.h5,
+# the rewritten _posterior.h5: members, dtypes, shapes, maximum shapes, storage, attributes, values bitwise;
+# _metrics.csv and _cell_barcodes.csv byte for byte), and count data out (denoised/ against _filtered.h5, cells/
+# against the workflow's cellbendercells/), on T, P and the 30 panel samples.
+[cellbender.M50_exact]
+criterion = "identical"
+compare = "noise targets (float64 bits); h5 members, layout, attributes and values (bitwise); csv bytes; count data out (every entry)"
+settled = { checks = 3965, dump_samples = 9, panel_samples = 30 }

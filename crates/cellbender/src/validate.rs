@@ -328,3 +328,214 @@ pub fn check_logged(ds: &Dataset, expect: &[(String, String)]) -> Vec<Check> {
         })
         .collect()
 }
+
+// ---------------------------------------------------------------------------------------------
+// M50: the estimator and the outputs, from CellBender's posterior.
+
+use crate::outputs::{self, Inputs, Outputs, RawFile};
+use hdf5io::{Container, Dtype, Kind, Object};
+
+fn ioe(e: hdf5io::Error) -> io::Error {
+    io::Error::from(e)
+}
+
+/// Every member path under `g` (groups end in `/`), depth first, in name order.
+fn walk(g: &impl Container, prefix: &str, out: &mut Vec<String>) -> io::Result<()> {
+    for name in g.members().map_err(ioe)? {
+        let path = format!("{prefix}{name}");
+        match g.kind(&name).map_err(ioe)? {
+            Kind::Group => {
+                out.push(format!("{path}/"));
+                walk(&g.group(&name).map_err(ioe)?, &format!("{path}/"), out)?;
+            }
+            _ => out.push(path),
+        }
+    }
+    Ok(())
+}
+
+/// An object's attributes as text: name, type, dataspace, values.
+fn attrs_text(o: &impl Object) -> io::Result<Vec<String>> {
+    let mut out = Vec::new();
+    for a in o.attr_names().map_err(ioe)? {
+        let (t, dims) = o.attr_info(&a).map_err(ioe)?;
+        let vals = match (&t, &dims) {
+            (_, None) => "null".to_string(),
+            (Dtype::Str { .. }, Some(_)) => format!("{:?}", o.attr_strings(&a).map_err(ioe)?),
+            (_, Some(_)) => format!("{:?}", o.attr_num::<f64>(&a).map_err(ioe)?.iter().map(|x| x.to_bits()).collect::<Vec<_>>()),
+        };
+        out.push(format!("{a}:{t:?}:{dims:?}:{vals}"));
+    }
+    Ok(out)
+}
+
+/// A dataset's values as comparable words: integers as i64, floats by their bits, strings.
+enum Values {
+    Int(Vec<i64>),
+    Bits(Vec<u64>),
+    Str(Vec<String>),
+}
+
+fn values(d: &hdf5io::Dataset) -> io::Result<Values> {
+    Ok(match d.dtype().map_err(ioe)? {
+        Dtype::Int { .. } => Values::Int(d.read::<i64>().map_err(ioe)?),
+        Dtype::Float { size: 4 } => Values::Bits(d.read::<f32>().map_err(ioe)?.iter().map(|x| x.to_bits() as u64).collect()),
+        Dtype::Float { .. } => Values::Bits(d.read::<f64>().map_err(ioe)?.iter().map(|x| x.to_bits()).collect()),
+        Dtype::Str { .. } => Values::Str(d.read_strings().map_err(ioe)?),
+        t => return Err(io::Error::new(io::ErrorKind::InvalidData, format!("a dataset of type {t:?}"))),
+    })
+}
+
+/// Our `.h5` against CellBender's: the members; per group its attributes; per dataset its type,
+/// shape, maximum shape, chunks, filters, attributes, and every value (floats by their bits). One
+/// check per member; a structural difference counts as one differing value.
+pub fn compare_h5(label: &str, ours: &Path, theirs: &Path) -> io::Result<Vec<Check>> {
+    let a = hdf5io::File::open(ours).map_err(ioe)?;
+    let b = hdf5io::File::open(theirs).map_err(ioe)?;
+    let (mut pa, mut pb) = (Vec::new(), Vec::new());
+    walk(&a, "", &mut pa)?;
+    walk(&b, "", &mut pb)?;
+    let mut out = Vec::new();
+    let missing: Vec<&String> = pb.iter().filter(|p| !pa.contains(p)).collect();
+    let extra: Vec<&String> = pa.iter().filter(|p| !pb.contains(p)).collect();
+    let root_attrs = (attrs_text(&a)? != attrs_text(&b)?) as usize;
+    out.push(check("h5", format!("{label}: members, root attributes"), pb.len() + 1, missing.len() + extra.len() + root_attrs, format!("missing {missing:?}; extra {extra:?}")));
+    for p in pb.iter().filter(|p| pa.contains(p)) {
+        if let Some(g) = p.strip_suffix('/') {
+            let nd = (attrs_text(&a.group(g).map_err(ioe)?)? != attrs_text(&b.group(g).map_err(ioe)?)?) as usize;
+            out.push(check("h5", format!("{label}: {p} attributes"), 1, nd, ""));
+            continue;
+        }
+        let (da, db) = (a.dataset(p).map_err(ioe)?, b.dataset(p).map_err(ioe)?);
+        let mut notes = Vec::new();
+        let ta = da.dtype().map_err(ioe)?;
+        let tb = db.dtype().map_err(ioe)?;
+        if ta != tb {
+            notes.push(format!("type {ta:?} vs {tb:?}"));
+        }
+        let (sa, sb) = (da.shape().map_err(ioe)?, db.shape().map_err(ioe)?);
+        if sa != sb {
+            notes.push(format!("shape {sa:?} vs {sb:?}"));
+        }
+        let (ma, mb) = (da.maxshape().map_err(ioe)?, db.maxshape().map_err(ioe)?);
+        if ma != mb {
+            notes.push(format!("maxshape {ma:?} vs {mb:?}"));
+        }
+        let (ca, cb) = (da.storage().map_err(ioe)?, db.storage().map_err(ioe)?);
+        if ca != cb {
+            notes.push(format!("storage {ca:?} vs {cb:?}"));
+        }
+        let (aa, ab) = (attrs_text(&da)?, attrs_text(&db)?);
+        if aa != ab {
+            notes.push(format!("attributes {aa:?} vs {ab:?}"));
+        }
+        let (n, nd) = match (values(&da)?, values(&db)?) {
+            (Values::Int(x), Values::Int(y)) => (y.len(), count_differ(&x, &y)),
+            (Values::Bits(x), Values::Bits(y)) => (y.len(), count_differ(&x, &y)),
+            (Values::Str(x), Values::Str(y)) => (y.len(), count_differ(&x, &y)),
+            _ => (1, 1),
+        };
+        out.push(check("h5", format!("{label}: {p}"), n.max(1), nd + notes.len(), notes.join("; ")));
+    }
+    Ok(out)
+}
+
+/// A text file of ours against CellBender's, line by line.
+pub fn compare_text(stage: &'static str, label: &str, ours: &str, theirs: &Path) -> io::Result<Check> {
+    let t = fs::read_to_string(theirs)?;
+    let (la, lb): (Vec<&str>, Vec<&str>) = (ours.split_inclusive('\n').collect(), t.split_inclusive('\n').collect());
+    let nd = count_differ(&la, &lb);
+    let first = la.iter().zip(&lb).find(|(x, y)| x != y).map(|(x, y)| format!("first: {:?} vs {:?}", x.trim_end(), y.trim_end())).unwrap_or_default();
+    Ok(check(stage, label, lb.len(), nd, format!("{} lines ours, {} CellBender's{}{first}", la.len(), lb.len(), if first.is_empty() { "" } else { "; " })))
+}
+
+/// A 10x directory's counts against another's: barcodes, feature lines, and the matrix's entries.
+pub fn compare_counts(label: &str, ours: &scio::Counts, theirs: &scio::Counts) -> Vec<Check> {
+    let ma = &ours.matrix;
+    let mb = &theirs.matrix;
+    let shape = (ma.nrow != mb.nrow || ma.ncol != mb.ncol) as usize;
+    let xa: Vec<u64> = ma.x.iter().map(|x| x.to_bits()).collect();
+    let xb: Vec<u64> = mb.x.iter().map(|x| x.to_bits()).collect();
+    let nd = shape + count_differ(&ma.p, &mb.p) + count_differ(&ma.i, &mb.i) + count_differ(&xa, &xb);
+    vec![
+        check("counts", format!("{label}: barcodes"), theirs.barcodes.len(), count_differ(&ours.barcodes, &theirs.barcodes), format!("{} ours, {} theirs", ours.barcodes.len(), theirs.barcodes.len())),
+        check("counts", format!("{label}: features"), theirs.feature_lines.len(), count_differ(&ours.feature_lines, &theirs.feature_lines), ""),
+        check("counts", format!("{label}: matrix"), mb.x.len(), nd, format!("{}x{} with {} entries ours, {}x{} with {} theirs", ma.nrow, ma.ncol, ma.x.len(), mb.nrow, mb.ncol, mb.x.len())),
+    ]
+}
+
+/// The reference files of one CellBender run.
+pub struct RunFiles<'a> {
+    pub posterior: &'a Path,
+    pub full: &'a Path,
+    pub filtered: &'a Path,
+    pub metrics: &'a Path,
+    pub cell_barcodes: &'a Path,
+}
+
+/// M50's checks on one sample: the estimator and every output from CellBender's posterior, written
+/// to `work`, against the run's own files; the noise targets against an instrumented run's
+/// `dump/mckp/call_1` when given (and the outputs again from the dumped targets if any target
+/// differs); `cells/` against the workflow's `cellbendercells` matrix when given.
+pub fn check_outputs(raw_h5: &Path, run: &RunFiles, dump: Option<&Path>, cells_dir: Option<&Path>, work: &Path) -> io::Result<Vec<Check>> {
+    let raw = RawFile::read(raw_h5)?;
+    let ds = dataset_from_h5(raw_h5)?;
+    let (post, latents) = outputs::read_posterior(run.posterior)?;
+    let (globals, curve) = outputs::read_globals_and_curve(run.full, &ds.analyzed_gene_inds)?;
+    let mut inp = Inputs { raw: &raw, dataset: &ds, posterior: &post, latents: &latents, globals: &globals, curve: &curve, fpr: 0.01, targets: None };
+    let out = outputs::compute(&inp)?;
+    let mut checks = Vec::new();
+    let mut dumped: Option<Vec<f64>> = None;
+    if let Some(d) = dump {
+        let t = RawNpy::read(&d.join("mckp/call_1/noise_targets_per_gene.npy"))?;
+        assert_eq!(t.descr, "<f8", "expected float64 targets");
+        let theirs: Vec<f64> = t.data.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect();
+        let ours = &out.estimate.noise_targets;
+        let bits = |v: &[f64]| -> Vec<u64> { v.iter().map(|x| x.to_bits()).collect() };
+        let nd = count_differ(&bits(ours), &bits(&theirs));
+        let maxrel = ours.iter().zip(&theirs).map(|(a, b)| if a == b { 0.0 } else { ((a - b) / b).abs() }).fold(0.0f64, f64::max);
+        let trunc = ours.iter().zip(&theirs).filter(|(a, b)| a.trunc() != b.trunc()).count();
+        checks.push(check("estimator", "noise_targets_per_gene (dump)", theirs.len(), nd, format!("max relative difference {maxrel:.3e}; {trunc} differ in their integer part")));
+        if nd > 0 {
+            dumped = Some(theirs);
+        }
+    }
+    let write_all = |o: &Outputs, inp: &Inputs, tag: &str| -> io::Result<Vec<Check>> {
+        fs::create_dir_all(work)?;
+        let full = work.join(format!("full{tag}.h5"));
+        let filt = work.join(format!("filtered{tag}.h5"));
+        outputs::write_h5(&full, inp, o, false)?;
+        outputs::write_h5(&filt, inp, o, true)?;
+        let mut c = compare_h5(&format!("{tag}.h5"), &full, run.full)?;
+        c.extend(compare_h5(&format!("{tag}_filtered.h5"), &filt, run.filtered)?);
+        c.push(compare_text("metrics", &format!("{tag}_metrics.csv"), &o.metrics.csv(), run.metrics)?);
+        c.push(compare_text("cells", &format!("{tag}_cell_barcodes.csv"), &outputs::cell_barcodes_csv(inp.raw, o), run.cell_barcodes)?);
+        Ok(c)
+    };
+    checks.extend(write_all(&out, &inp, "")?);
+    // the posterior file, rewritten
+    let pf = work.join("posterior.h5");
+    outputs::write_posterior(&pf, &post, &latents, raw.counts.ncol)?;
+    checks.extend(compare_h5("_posterior.h5", &pf, run.posterior)?);
+    // count data out: denoised/ through a 10x directory, against the filtered file's counts
+    let dn = outputs::denoised_counts(&raw, &out)?;
+    let dn_dir = work.join("denoised");
+    dn.write(&dn_dir, "scrust cellbender (M50 check)", 1)?;
+    let back = scio::Counts::read(&dn_dir)?;
+    let filt_counts = hdf5io::tenx::read_counts(run.filtered).map_err(ioe)?;
+    checks.extend(compare_counts("denoised/ vs _filtered.h5", &back, &filt_counts));
+    let cells = outputs::cells_counts(&raw, &out)?;
+    let cells_dir_ours = work.join("cells");
+    cells.write(&cells_dir_ours, "scrust cellbender (M50 check)", 1)?;
+    if let Some(cd) = cells_dir {
+        let theirs = scio::Counts::read(cd)?;
+        let back = scio::Counts::read(&cells_dir_ours)?;
+        checks.extend(compare_counts("cells/ vs cellbendercells", &back, &theirs));
+    }
+    if let Some(t) = dumped.as_deref() {
+        inp.targets = Some(t);
+        let o2 = outputs::compute(&inp)?;
+        checks.extend(write_all(&o2, &inp, "[dumped targets]")?);
+    }
+    Ok(checks)
+}

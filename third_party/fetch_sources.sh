@@ -66,7 +66,9 @@ BIOC=https://bioconductor.org/packages/3.22/bioc
 # Step 7, CellBender (docs/PLAN.md Part H; M49): CellBender 0.3.2 (BSD-3-Clause), and the numerics of the
 # versions in its image that the port reproduces: numpy 1.21.6 (sorts, AVX512F exp/log, reductions,
 # histogram, linspace, arange), scipy 1.7.3 (gaussian_kde) and pytorch 1.13.1 (the CPU generator, uniform_,
-# nn.Linear's initialisation); all BSD-3-Clause, GitHub archives of their tags.
+# nn.Linear's initialisation); all BSD-3-Clause, GitHub archives of their tags. M50: pandas 1.3.5 (Series.diff,
+# nsmallest, as CellBender's knapsack estimator uses them) and PyTables 3.7.0 (its chunk shapes and attributes,
+# as CellBender writes its .h5 files), the versions in that image; BSD-3-Clause, GitHub archives of their tags.
 SOURCES='
 R              4.5.3       R-4.5.3.tar.gz                  https://cran.r-project.org/src/base/R-4/R-4.5.3.tar.gz
 sctransform    0.4.3       sctransform_0.4.3.tar.gz        cran
@@ -120,6 +122,8 @@ CellBender     0.3.2       CellBender-0.3.2.tar.gz         https://github.com/br
 numpy          1.21.6      numpy-1.21.6.tar.gz             https://github.com/numpy/numpy/archive/v1.21.6.tar.gz
 scipy          1.7.3       scipy-1.7.3.tar.gz              https://github.com/scipy/scipy/archive/v1.7.3.tar.gz
 pytorch        1.13.1      pytorch-1.13.1.tar.gz           https://github.com/pytorch/pytorch/archive/v1.13.1.tar.gz
+pandas         1.3.5       pandas-1.3.5.tar.gz             https://github.com/pandas-dev/pandas/archive/v1.3.5.tar.gz
+PyTables       3.7.0       PyTables-3.7.0.tar.gz           https://github.com/PyTables/PyTables/archive/v3.7.0.tar.gz
 '
 
 die() { echo "fetch_sources.sh: $*" >&2; exit 1; }
