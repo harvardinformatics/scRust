@@ -2148,7 +2148,7 @@ R is not re-run for the panel.
 
 ## Part H: Step 7, CellBender
 
-CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) approved and H-3 amended by the user on 2026-12-21; M48 met (2026-12-21) and the go/no-go (H-1) decided by the user on 2026-12-21: go, with the speed re-checked in M51; M49 met (2026-12-26); M50 met (2026-12-27)**.
+CellBender 0.3.2's `remove-background`, as the workflow's rule `cellbender` runs it on the 30 samples of the arm `cellbender_fromraw`. Part H was researched on 2026-12-20 (M47; the user's words: "Plan Step 7"), as Part G was before M41. Status: **planned (2026-12-20); H-1 to H-4 decided by the user on 2026-12-20; H-5 (M48's new runs) approved and H-3 amended by the user on 2026-12-21; M48 met (2026-12-21) and the go/no-go (H-1) decided by the user on 2026-12-21: go, with the speed re-checked in M51; M49 met (2026-12-26); M50 met (2026-12-27); M51 met (2026-12-30)**.
 
 Sources:
 - the workflow's pinned image, `us.gcr.io/broad-dsde-methods/cellbender@sha256:093f2caf…`, as Snakemake cached it: `.snakemake/singularity/b4dd971feee1dd46881b72739f4f4937.simg` in the pipeline's checkout;
@@ -2401,6 +2401,19 @@ The code path below was read in that copy. One probe ran CellBender itself on CP
   - the targets, computed on the GPU in production, are reproduced to the bit on the CPU;
   - MCKP's ties follow pandas 1.3.5's `nsmallest`;
   - the files' layout is PyTables 3.7.0's (chunk shapes, filters, attribute character sets).
+
+**Status (2026-12-30): M51 met** ([docs/validation/cellbender.md](validation/cellbender.md), M51):
+- **Scope.** The model `full` and its guide, one minibatch's loss and its gradients, ClippedAdam with OneCycleLR, the training loop with its test passes, and the encoder's latents map.
+- **Result:**
+  - one batch: the port's error against float64 is within 100× torch's own float32 error, or at most 1e-5, on all 1,755 quantities (T and P at three points; job 6318691). This criterion replaces H5's "relative 1e-5", which torch's own float32 misses on 918 of them (the user's decision of 2026-12-29, "Factor 100");
+  - trained models: within the floor on T and P, 61 of 63 checks, with eberryi's test ELBO excluded as for the floor and sc109's train ELBO (0.0891 against 0.0825) counted as within CellBender's seed spread (the user's decision of 2026-12-29, "Pass as seed spread"); jobs 6392054 and 6392072;
+  - the same results at any thread count.
+- **Speed (H-1).** On 32 threads the port takes 2.2–3.3× the GPU's time per epoch. Its training alone takes 1.0–1.5× the GPU job's whole run. A whole run's time awaits the posterior: H-1's stop at about 3× is re-checked at M52.
+- **Findings for H1:**
+  - `chi_ambient`'s constraint is a softmax (pyro's `transform_to(simplex)`), not stick-breaking;
+  - the encoders stay in training mode, with dropout and running BatchNorm statistics, until `Posterior` puts them in eval mode for the latents map;
+  - the likelihood's sums need float64, and the NBPC backward must follow torch's operations in their order;
+  - OpenBLAS's threaded sgemm is not thread-invariant for the forward product with K = G, so the port tiles its products itself.
 
 ### H7. Risks and mitigations
 

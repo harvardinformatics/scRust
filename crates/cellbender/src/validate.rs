@@ -682,7 +682,7 @@ pub fn initial_state(ds: &Dataset, k: &Consts) -> State {
     };
     params[model::RHO_ALPHA] = vec![logit_interval(1.5)];
     params[model::RHO_BETA] = vec![logit_interval(50.0)];
-    State { g, params, dec: DecoderBuffers { running_mean: vec![0.0; model::H], running_var: vec![1.0; model::H], num_batches_tracked: 0 }, offset: None }
+    State { g, params, dec: DecoderBuffers { running_mean: vec![0.0; model::H], running_var: vec![1.0; model::H], num_batches_tracked: 0 }, enc: model::EncoderBuffers::new(g), offset: None }
 }
 
 /// The state after a dumped epoch: M48's param store dump (`weights/epoch_NNN/`, constrained values,
@@ -702,7 +702,7 @@ pub fn dumped_state(g: usize, weights_dir: &Path, params_dir: &Path, offset: Off
     }
     let buf = |n: &str| -> io::Result<RawNpy> { RawNpy::read(&weights_dir.join(format!("module__decoder.network.0.layer.1.{n}.npy"))) };
     let dec = DecoderBuffers { running_mean: buf("running_mean")?.f32s(), running_var: buf("running_var")?.f32s(), num_batches_tracked: buf("num_batches_tracked")?.i64s()[0] };
-    Ok(State { g, params, dec, offset: Some(offset) })
+    Ok(State { g, params, dec, enc: model::EncoderBuffers::new(g), offset: Some(offset) })
 }
 
 /// The values of a JSON file as `(path, value)` for every numeric leaf, keys joined by '/'

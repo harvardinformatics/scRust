@@ -85,7 +85,7 @@ fn main() {
     });
     let t_train = t1.elapsed().as_secs_f64();
     let t2 = Instant::now();
-    let p = train::cell_probabilities(&ds, &k, &tr.state, opt.seed);
+    let p = train::cell_probabilities(&ds, &k, &tr.state);
     let t_lat = t2.elapsed().as_secs_f64();
     f64s(&out.join("train_elbo.npy"), &tr.train_elbo);
     f64s(&out.join("test_elbo.npy"), &tr.test_elbo);

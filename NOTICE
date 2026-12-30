@@ -639,6 +639,35 @@ Arrays (Copyright (c) 2002-2004 Francesc Alted, 2005-2007 Carabos Coop. V.,
 2008-2010 Francesc Alted, 2011-2021 PyTables maintainers; BSD-3-Clause,
 PyTables-3.7.0.tar.gz; third_party/licenses/BSD-3-Clause-PyTables.txt), in
 crates/cellbender/src/pytables.rs.
+M51: the model and the guide of the model "full" (RemoveBackgroundPyroModel's
+model and guide, model.py), its networks (EncodeZ, EncodeNonZLatents and
+CompositeEncoder in vae/encoder.py, Decoder in vae/decoder.py,
+FullyConnectedNetwork in vae/base.py), the NBPC approximation
+(distributions/NegativeBinomialPoissonConvApprox.py and NullDist.py), the
+training loop (train_epoch, evaluate_epoch and run_training in train.py; the
+optimiser, the learning-rate schedule and the loss in run.py) and the latents map
+(Posterior._get_latents_map and Posterior.__init__ in posterior.py), in
+crates/cellbender/src/model.rs, train.rs and optim.rs. With them, from the
+versions in that image: pyro 1.8.6's TraceEnum_ELBO and its Dice estimator
+(pyro/infer/traceenum_elbo.py, pyro/infer/util.py, pyro/ops/contract.py),
+ClippedAdam (pyro/optim/clipped_adam.py), the PyroLRScheduler wrapper
+(pyro/optim/lr_scheduler.py) and the parameter constraints' transforms
+(pyro/params/param_store.py, with torch's transform_to) (Copyright Contributors
+to the Pyro project, Copyright (c) 2017-2019 Uber Technologies, Inc.;
+Apache-2.0, pyro-1.8.6.tar.gz; third_party/licenses/Apache-2.0.txt); and
+pytorch 1.13.1's reparameterised gamma and Dirichlet gradients
+(standard_gamma_grad_one and dirichlet_grad_one in
+aten/src/ATen/native/Distributions.h), its float digamma (calc_digamma in
+aten/src/ATen/native/Math.h), the log-densities and transforms of
+torch.distributions (normal.py, log_normal.py, gamma.py, beta.py,
+dirichlet.py, bernoulli.py, poisson.py, transforms.py), the backward formulas
+of the operations the model uses (tools/autograd/derivatives.yaml), BatchNorm1d's
+batch and running statistics (aten/src/ATen/native/batch_norm.cpp,
+cpu/batch_norm_kernel.cpp), Dropout1d (torch/nn/functional.py), Adam's update
+as ClippedAdam calls it (torch's add, addcmul and addcdiv) and OneCycleLR
+(torch/optim/lr_scheduler.py) (Copyright (c) 2016- Facebook, Inc. and others;
+BSD-3-Clause, pytorch-1.13.1.tar.gz; third_party/licenses/BSD-3-Clause-pytorch.txt),
+in model.rs and optim.rs.
 
 Planned
 -------

@@ -1934,3 +1934,35 @@ settled = { checks = 3435, dump_samples = 9, panel_samples = 30, npmath_values =
 criterion = "identical"
 compare = "noise targets (float64 bits); h5 members, layout, attributes and values (bitwise); csv bytes; count data out (every entry)"
 settled = { checks = 3965, dump_samples = 9, panel_samples = 30 }
+
+# CellBender's model and its gradients, one batch (H5's "One batch" row; milestone M51): validation/slurm/m51_check.sbatch,
+# job 6318691. CellBender runs one batch in its image, CPU only (validation/python/m51_onebatch.py; the user's approval
+# of 2026-12-28), on T and the eight P samples at the initial point, epoch 10 and epoch 150, in float32 with its draws
+# recorded and in float64 with them replayed; the port evaluates the same batch with the same draws. Each quantity (the
+# loss, each site's log-probability sum, each parameter's gradient; 1,755) is measured as its relative error against
+# float64. H5's "relative 1e-5" is not met by torch's own float32 (918 of the 1,755 miss it); by the user's decision of
+# 2026-12-29 ("Factor 100") a quantity passes when the port's error is at most 100x torch's own float32 error, or at
+# most 1e-5. All 1,755 pass; the largest ratios (33-90x) are gradients that cancel (d_cell_scale, d_empty_loc,
+# rho_beta, encoder_other.layer3.bias). Exact in the same job: the learning rate after every epoch (float64 bits); the
+# initial parameters (float32 bits; 2 of 1,648,167 differ, sc109's chi_ambient, the log of the initial simplex, by one
+# ulp); the parameters after the first step from CellBender's gradients (at most 2.3e-2 of the parameter's largest step).
+[cellbender.M51_onebatch]
+criterion = "relative error against float64 within 100x torch's float32 error, or at most 1e-5"
+factor = 100
+abs_floor = 1e-5
+source = "data/cellbender/m51/check/onebatch_6318691.tsv"
+settled = { quantities = 1755, samples = 9, points = 3, passed = 1755, lr_values = 1350, initial_values = 1648167, initial_differing = 2 }
+
+# CellBender's trained model (H5's "Trained model" row, H-2; milestone M51): validation/slurm/m51_train.sbatch, jobs
+# 6392054 and 6392072. The port trains T and the eight P samples (150 epochs, the kept run's learning rate, 32 threads)
+# and validation/python/m51_grade.py measures it from prod as m48_floor.py measures the floor runs, on the 7 checks
+# before the posterior. Graded against [cellbender.floor]. All within the floor except sc109's train_elbo_end_rel (0.0891
+# against 0.0825): its last 10 epochs average -5,371 (sd 51), CellBender's seed5 -5,357 (sd 61); counted as within the
+# seed spread by the user's decision of 2026-12-29 ("Pass as seed spread"), the floor unchanged.
+[cellbender.M51_trained]
+criterion = "within the seed floor"
+floor = "cellbender.floor"
+checks = ["cells_jaccard_distance", "n_cells_rel", "cell_prob_max_abs", "cell_call_flips", "ambient_tv", "train_elbo_end_rel", "test_elbo_end_rel"]
+excluded = [{ sample = "eberryi", check = "test_elbo_end_rel" }]
+seed_spread = [{ sample = "sc109", check = "train_elbo_end_rel", port = 0.0891293, floor = 0.0825351 }]
+settled = { samples = 9, checks = 63, within = 61, excluded = 1, seed_spread = 1 }

@@ -346,3 +346,14 @@ Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) 
   - results go to `data/cellbender/m50/check/checks_<job id>.tsv`.
 - [`m50_cargo_tests.sbatch`](m50_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M49's; into `data/m50/cargo_tests/<job id>/`.
 - [`../python/m50_manifest.py`](../python/m50_manifest.py): the manifest's M50 section.
+
+## CellBender's model, gradients and training (M51)
+
+Results: [`docs/validation/cellbender.md`](../../docs/validation/cellbender.md) (M51).
+
+- [`m51_onebatch.sbatch`](m51_onebatch.sbatch): CellBender's one-batch reference runs in its image, CPU only, from [`../python/m51_onebatch.py`](../python/m51_onebatch.py). They cover T and the eight P samples at the initial point, epoch 10 and epoch 150, in float32 (draws recorded, then replayed) and float64 (replayed). Output goes to `data/cellbender/m51/onebatch/<sample>/`.
+- [`m51_check.sbatch`](m51_check.sbatch): `crates/cellbender/examples/m51_onebatch.rs` on those batches. It writes the graded table to `data/cellbender/m51/check/onebatch_<job id>.tsv` and the exact checks to its log (learning rates, initial parameters, the first step).
+- [`m51_train.sbatch`](m51_train.sbatch): `crates/cellbender/examples/m51_train.rs`. It trains T and the P samples on 32 threads, then grades them against the floor with [`../python/m51_grade.py`](../python/m51_grade.py). Output goes to `data/cellbender/m51/train/<sample>/`.
+- [`m51_threads.sbatch`](m51_threads.sbatch): the same training at different thread counts, compared file by file. Output goes to `data/cellbender/m51/threads/<job id>/`.
+- [`m51_cargo_tests.sbatch`](m51_cargo_tests.sbatch): `cargo test --workspace`, debug and release, as M50's; into `data/m51/cargo_tests/<job id>/`.
+- [`../python/m51_manifest.py`](../python/m51_manifest.py): the manifest's M51 section.

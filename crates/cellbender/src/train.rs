@@ -108,9 +108,8 @@ pub struct Trained {
     pub epoch_seconds: Vec<f64>,
 }
 
-/// Step numbers of the draws' streams: training steps, test evaluations and the latents map.
+/// Step numbers of the draws' streams: training steps, then test evaluations.
 const TEST_STREAM: u64 = 1 << 40;
-const LATENTS_STREAM: u64 = 2 << 40;
 
 fn step_draws(st: &State, stream: &Stream, b: usize) -> model::Noise {
     let p = &st.params;
@@ -167,6 +166,8 @@ pub fn train<F: FnMut(usize, f64, f64)>(ds: &Dataset, k: &Consts, init: State, o
                 st.dec.running_var[j] = (m * ev.dec_bn_var_unbiased[j] as f64 + (1.0 - m) * st.dec.running_var[j] as f64) as f32;
             }
             st.dec.num_batches_tracked += 1;
+            // the encoder's running statistics (momentum 0.1)
+            st.enc.update(&ev.enc_bn);
             // the optimisers and schedulers are built at the first step
             let sc = sched.get_or_insert_with(|| OneCycle::new(opt.learning_rate, n_batches * opt.epochs));
             let t_adam = Instant::now();
@@ -199,6 +200,8 @@ pub fn train<F: FnMut(usize, f64, f64)>(ds: &Dataset, k: &Consts, init: State, o
                 let nz = step_draws(&st, &stream, b);
                 let draw = |c: &[f32]| draws::draw_epsilon(&stream, c);
                 let ev = model::evaluate_mode(&st, k, &x, b, &nz, Mode { decoder_train: false, grads: false }, Some(&draw));
+                // the encoders stay in training mode in the test passes: their running statistics update
+                st.enc.update(&ev.enc_bn);
                 test_loss += ev.loss as f64;
                 normalizer += b as f64;
                 test_step += 1;
@@ -215,27 +218,22 @@ pub fn train<F: FnMut(usize, f64, f64)>(ds: &Dataset, k: &Consts, init: State, o
 }
 
 /// The encoder's cell probabilities for every analysed droplet (`_get_latents_map`: batches of 500 in
-/// order, the encoder in training mode with its dropout; a last batch of fewer than 4 droplets is
+/// order, the encoders in eval mode as `Posterior` sets them; a last batch of fewer than 4 droplets is
 /// dropped, so those keep 0).
-pub fn cell_probabilities(ds: &Dataset, k: &Consts, st: &State, seed: u64) -> Vec<f32> {
+pub fn cell_probabilities(ds: &Dataset, k: &Consts, st: &State) -> Vec<f32> {
     let counts = Counts::new(ds);
     let n = ds.analyzed_barcode_inds.len();
     let mut p = vec![0.0f32; n];
     let mut start = 0usize;
-    let mut batch_no = 0u64;
     while n - start >= crate::loaders::SMALLEST_ALLOWED_BATCH {
         let end = n.min(start + 500);
         let rows: Vec<usize> = (start..end).collect();
         let x = counts.batch(&rows, &[]);
-        let b = rows.len();
-        let stream = Stream::new(seed, LATENTS_STREAM + batch_no);
-        let keep: Vec<f32> = (0..b as u64).map(|i| if stream.uniform(draws::Site::Dropout, i) < 0.5 { 1.0 } else { 0.0 }).collect();
-        let py = model::cell_logits(st, k, &x, b, &keep);
+        let py = model::cell_logits(st, k, &x, rows.len());
         for (i, v) in py.iter().enumerate() {
             p[start + i] = 1.0 / (1.0 + (-v).exp());
         }
         start = end;
-        batch_no += 1;
     }
     p
 }

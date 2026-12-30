@@ -193,10 +193,11 @@ const LOG_SQRT_2PI: f32 = 0.918_938_533_204_672_7;
 const PHI_CONC_PRIOR: f32 = 1.0;
 const PHI_RATE_PRIOR: f32 = 5.0;
 /// The decoder's BatchNorm (FullyConnectedLayer: momentum 0.01, eps 0.001) and the encoder's (torch's
-/// defaults: eps 1e-5).
+/// defaults: eps 1e-5, momentum 0.1).
 pub const DEC_BN_EPS: f64 = 1e-3;
 pub const DEC_BN_MOMENTUM: f32 = 0.01;
 const ENC_BN_EPS: f64 = 1e-5;
+pub const ENC_BN_MOMENTUM: f32 = 0.1;
 
 /// The model's fixed inputs: the dataset's priors as CellBender's model and encoder hold them.
 #[derive(Clone, Debug)]
@@ -266,6 +267,35 @@ pub struct DecoderBuffers {
     pub num_batches_tracked: i64,
 }
 
+/// `EncodeNonZLatents`' five BatchNorm running statistics, in the order `batchnorm0` [G],
+/// `batchnorm1`, `batchnorm2`, `eps_network[1]`, `eps_network[4]` [H each]. They update at every
+/// guide call (training steps and test passes: the encoders stay in training mode) and are used
+/// once `Posterior` puts the encoders in eval mode (the latents map).
+#[derive(Clone, Debug)]
+pub struct EncoderBuffers {
+    pub running_mean: Vec<Vec<f32>>,
+    pub running_var: Vec<Vec<f32>>,
+}
+
+impl EncoderBuffers {
+    /// torch's initial buffers: means 0, variances 1.
+    pub fn new(g: usize) -> EncoderBuffers {
+        let sizes = [g, H, H, H, H];
+        EncoderBuffers { running_mean: sizes.iter().map(|&n| vec![0.0; n]).collect(), running_var: sizes.iter().map(|&n| vec![1.0; n]).collect() }
+    }
+
+    /// torch's running update from one batch's statistics (mean, unbiased variance), as for the decoder.
+    pub fn update(&mut self, stats: &[(Vec<f32>, Vec<f32>)]) {
+        let m = ENC_BN_MOMENTUM as f64;
+        for (i, (mean, var)) in stats.iter().enumerate() {
+            for j in 0..mean.len() {
+                self.running_mean[i][j] = (m * mean[j] as f64 + (1.0 - m) * self.running_mean[i][j] as f64) as f32;
+                self.running_var[i][j] = (m * var[j] as f64 + (1.0 - m) * self.running_var[i][j] as f64) as f32;
+            }
+        }
+    }
+}
+
 /// The encoder's offsets (`EncodeNonZLatents.offset`), frozen from the first minibatch.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Offset {
@@ -287,6 +317,8 @@ pub struct Evaluation {
     /// The decoder's batch statistics (mean, unbiased variance) for the running update.
     pub dec_bn_mean: Vec<f32>,
     pub dec_bn_var_unbiased: Vec<f32>,
+    /// The encoder's batch statistics (`EncoderBuffers`' order), for its running update.
+    pub enc_bn: Vec<(Vec<f32>, Vec<f32>)>,
     /// The offset, set from this batch if it was unset.
     pub offset: Offset,
 }
@@ -739,6 +771,25 @@ fn batchnorm(x: &[f32], w: &[f32], bias: &[f32], b: usize, c: usize, eps: f64) -
     (y, Bn { xhat, invstd, mean, var_unbiased })
 }
 
+/// BatchNorm1d in eval mode: the running statistics.
+#[allow(clippy::too_many_arguments)]
+fn batchnorm_eval(x: &[f32], w: &[f32], bias: &[f32], rm: &[f32], rv: &[f32], b: usize, c: usize, eps: f64) -> (Vec<f32>, Bn) {
+    let invstd: Vec<f32> = rv.iter().map(|&v| (1.0 / (v as f64 + eps).sqrt()) as f32).collect();
+    let mut y = par::zeros(b * c);
+    let mut xhat = par::zeros(b * c);
+    let (sy, sx) = (Shared::new(&mut y), Shared::new(&mut xhat));
+    par::for_each(b, |r| {
+        for j in 0..c {
+            let h = (x[r * c + j] - rm[j]) * invstd[j];
+            unsafe {
+                *sx.ptr().add(r * c + j) = h;
+                *sy.ptr().add(r * c + j) = h * w[j] + bias[j];
+            }
+        }
+    });
+    (y, Bn { xhat, invstd, mean: rm.to_vec(), var_unbiased: rv.to_vec() })
+}
+
 /// Backward of `batchnorm`: adds dw, db; returns dx.
 fn batchnorm_back(dy: &[f32], bn: &Bn, w: &[f32], b: usize, c: usize, dw: &mut [f32], db: &mut [f32]) -> Vec<f32> {
     let mut dx = par::zeros(b * c);
@@ -796,6 +847,7 @@ pub struct State {
     pub g: usize,
     pub params: Vec<Vec<f32>>,
     pub dec: DecoderBuffers,
+    pub enc: EncoderBuffers,
     pub offset: Option<Offset>,
 }
 
@@ -804,7 +856,8 @@ pub struct State {
 pub struct Mode {
     /// The decoder's BatchNorm in training mode (batch statistics; `model.train()`), or in eval mode
     /// (running statistics; the test passes, after `model.eval()`). The encoders are always in
-    /// training mode: CellBender keeps them in a dict, which `.train()` and `.eval()` do not reach.
+    /// training mode here: CellBender keeps them in a dict, which `.train()` and `.eval()` do not
+    /// reach (only `Posterior` sets them to eval mode: `cell_logits`).
     pub decoder_train: bool,
     /// Compute the gradients (`loss_and_grads`), or the loss only (`evaluate_loss`).
     pub grads: bool,
@@ -882,8 +935,9 @@ pub fn evaluate_mode(st: &State, k: &Consts, x: &[f32], b: usize, nz: &Noise, mo
     let counts: Vec<f32> = (0..b).map(|r| x[r * g..(r + 1) * g].iter().sum::<f32>()).collect();
     let _t = std::time::Instant::now();
     let ez = encode_z(p, x, &counts, b, g);
-    let eo = encode_other(p, x, &counts, &ez.loc, &chi_amb, del, k, nz, b, g, st.offset);
+    let eo = encode_other(p, x, &counts, &ez.loc, &chi_amb, del, k, nz, b, g, st.offset, None);
     par::prof::add("enc_fwd", _t);
+    let enc_bn: Vec<(Vec<f32>, Vec<f32>)> = [&eo.bn0, &eo.bn1, &eo.bn2, &eo.e_bn1, &eo.e_bn4].iter().map(|bn| (bn.mean.clone(), bn.var_unbiased.clone())).collect();
 
     // p_logit_reg
     let mut v_plr = vec![0.0f32; b];
@@ -1066,7 +1120,7 @@ pub fn evaluate_mode(st: &State, k: &Consts, x: &[f32], b: usize, nz: &Noise, mo
     site(&mut sites, "guide:d_cell", sum64(&lq_dc));
     site(&mut sites, "guide:epsilon", sum64(&lq_eps));
     if !mode.grads {
-        return Evaluation { loss, grads: Vec::new(), sites, dec_bn_mean: Vec::new(), dec_bn_var_unbiased: Vec::new(), offset: eo.offset };
+        return Evaluation { loss, grads: Vec::new(), sites, dec_bn_mean: Vec::new(), dec_bn_var_unbiased: Vec::new(), enc_bn, offset: eo.offset };
     }
 
     // ================= backward: d ELBO, negated at the end =================
@@ -1277,7 +1331,7 @@ pub fn evaluate_mode(st: &State, k: &Consts, x: &[f32], b: usize, nz: &Noise, mo
             *v = -*v;
         }
     }
-    Evaluation { loss, grads: gr, sites, dec_bn_mean: dec.bn.mean.clone(), dec_bn_var_unbiased: dec.bn.var_unbiased.clone(), offset: eo.offset }
+    Evaluation { loss, grads: gr, sites, dec_bn_mean: dec.bn.mean.clone(), dec_bn_var_unbiased: dec.bn.var_unbiased.clone(), enc_bn, offset: eo.offset }
 }
 
 // ---- EncodeZ ---------------------------------------------------------------------------------------
@@ -1357,7 +1411,12 @@ struct Eo {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn encode_other(p: &[Vec<f32>], x: &[f32], counts: &[f32], zloc: &[f32], chi_amb: &[f32], del: f32, k: &Consts, nz: &Noise, b: usize, g: usize, offset: Option<Offset>) -> Eo {
+fn encode_other(p: &[Vec<f32>], x: &[f32], counts: &[f32], zloc: &[f32], chi_amb: &[f32], del: f32, k: &Consts, nz: &Noise, b: usize, g: usize, offset: Option<Offset>, eval: Option<&EncoderBuffers>) -> Eo {
+    // training mode: batch statistics and dropout; eval mode (`Posterior`): the running statistics, no dropout
+    let bn = |i: usize, x: &[f32], w: &[f32], bias: &[f32], c: usize| match eval {
+        None => batchnorm(x, w, bias, b, c, ENC_BN_EPS),
+        Some(e) => batchnorm_eval(x, w, bias, &e.running_mean[i], &e.running_var[i], b, c, ENC_BN_EPS),
+    };
     let gx = g + NX;
     let lcc = k.log_counts_crossover as f32;
     let log_sum: Vec<f32> = counts.iter().map(|&c| c.ln_1p()).collect();
@@ -1385,11 +1444,11 @@ fn encode_other(p: &[Vec<f32>], x: &[f32], counts: &[f32], zloc: &[f32], chi_amb
             row[j] = (x[r * g + j] / d).ln_1p();
         }
     });
-    let (y0, bn0) = batchnorm(&xt, &p[BN0_W], &p[BN0_B], b, g, ENC_BN_EPS);
+    let (y0, bn0) = bn(0, &xt, &p[BN0_W], &p[BN0_B], g);
     let mut xin_p = par::zeros(b * gx);
     let mut xin_e = par::zeros(b * gx);
     par::rows_mut(&mut xin_p, gx, |r, row| {
-        let kf = nz.keep[r] * 2.0;
+        let kf = if eval.is_some() { 1.0 } else { nz.keep[r] * 2.0 };
         row[0] = log_sum[r];
         row[1] = log_nnz[r];
         row[2] = overlap[r];
@@ -1404,7 +1463,7 @@ fn encode_other(p: &[Vec<f32>], x: &[f32], counts: &[f32], zloc: &[f32], chi_amb
     });
     // p network
     let pre_bn1 = linear(&xin_p, &p[L1_W], &p[L1_B], b, gx, H);
-    let (a1, bn1) = batchnorm(&pre_bn1, &p[BN1_W], &p[BN1_B], b, H, ENC_BN_EPS);
+    let (a1, bn1) = bn(1, &pre_bn1, &p[BN1_W], &p[BN1_B], H);
     let mut h1x = vec![0.0f32; b * (H + NX)];
     for r in 0..b {
         h1x[r * (H + NX)..r * (H + NX) + NX].copy_from_slice(&xin_p[r * gx..r * gx + NX]);
@@ -1413,7 +1472,7 @@ fn encode_other(p: &[Vec<f32>], x: &[f32], counts: &[f32], zloc: &[f32], chi_amb
         }
     }
     let pre_bn2 = linear(&h1x, &p[L2_W], &p[L2_B], b, H + NX, H);
-    let (a2, bn2) = batchnorm(&pre_bn2, &p[BN2_W], &p[BN2_B], b, H, ENC_BN_EPS);
+    let (a2, bn2) = bn(2, &pre_bn2, &p[BN2_W], &p[BN2_B], H);
     let mut h2x = vec![0.0f32; b * (H + NX)];
     for r in 0..b {
         h2x[r * (H + NX)..r * (H + NX) + NX].copy_from_slice(&xin_p[r * gx..r * gx + NX]);
@@ -1424,10 +1483,10 @@ fn encode_other(p: &[Vec<f32>], x: &[f32], counts: &[f32], zloc: &[f32], chi_amb
     let p_out = linear(&h2x, &p[L3_W], &p[L3_B], b, H + NX, 1);
     // eps network
     let pre_e1 = linear(&xin_e, &p[E0_W], &p[E0_B], b, gx, H);
-    let (e_a1, e_bn1) = batchnorm(&pre_e1, &p[E1_W], &p[E1_B], b, H, ENC_BN_EPS);
+    let (e_a1, e_bn1) = bn(3, &pre_e1, &p[E1_W], &p[E1_B], H);
     let e_h1: Vec<f32> = e_a1.iter().map(|&v| softplus(v)).collect();
     let pre_e4 = linear(&e_h1, &p[E3_W], &p[E3_B], b, H, H);
-    let (e_a4, e_bn4) = batchnorm(&pre_e4, &p[E4_W], &p[E4_B], b, H, ENC_BN_EPS);
+    let (e_a4, e_bn4) = bn(4, &pre_e4, &p[E4_W], &p[E4_B], H);
     let e_h4: Vec<f32> = e_a4.iter().map(|&v| softplus(v)).collect();
     let eps_out = linear(&e_h4, &p[E6_W], &p[E6_B], b, H, 1);
     // the offset, frozen from the first minibatch
@@ -1545,16 +1604,17 @@ fn encode_other_back(p: &[Vec<f32>], gr: &mut [Vec<f32>], eo: &Eo, g_py: &[f32],
 }
 
 /// The encoders' cell logits `p_y` for a batch of droplets (the latents map: `posterior._get_latents_map`
-/// runs the encoder, still in training mode, on the analysed droplets in batches of 500).
-pub fn cell_logits(st: &State, k: &Consts, x: &[f32], b: usize, keep: &[f32]) -> Vec<f32> {
+/// runs the encoders on the analysed droplets in batches of 500, after `Posterior.__init__` has put them
+/// in eval mode: `EncodeNonZLatents`' BatchNorms use their running statistics and its dropout is off).
+pub fn cell_logits(st: &State, k: &Consts, x: &[f32], b: usize) -> Vec<f32> {
     let g = st.g;
     let p = &st.params;
     let chi_amb = softmax_transform(&p[CHI_AMBIENT]);
     let del = p[D_EMPTY_LOC][0].exp();
     let counts: Vec<f32> = (0..b).map(|r| x[r * g..(r + 1) * g].iter().sum::<f32>()).collect();
     let ez = encode_z(p, x, &counts, b, g);
-    let nz = Noise { n_d_empty: Vec::new(), n_p_logit: Vec::new(), n_z: Vec::new(), n_d_cell: Vec::new(), g_phi: 0.0, g_epsilon: Vec::new(), dirichlet: Vec::new(), keep: keep.to_vec() };
-    let eo = encode_other(p, x, &counts, &ez.loc, &chi_amb, del, k, &nz, b, g, st.offset);
+    let nz = Noise { n_d_empty: Vec::new(), n_p_logit: Vec::new(), n_z: Vec::new(), n_d_cell: Vec::new(), g_phi: 0.0, g_epsilon: Vec::new(), dirichlet: Vec::new(), keep: Vec::new() };
+    let eo = encode_other(p, x, &counts, &ez.loc, &chi_amb, del, k, &nz, b, g, st.offset, Some(&st.enc));
     eo.p_y
 }
 
@@ -1578,17 +1638,7 @@ fn decode(p: &[Vec<f32>], buf: &DecoderBuffers, z: &[f32], b: usize, g: usize, t
         batchnorm(&h0, &p[DECBN_W], &p[DECBN_B], b, H, DEC_BN_EPS)
     } else {
         // eval mode: the running statistics
-        let invstd: Vec<f32> = buf.running_var.iter().map(|&v| (1.0 / (v as f64 + DEC_BN_EPS).sqrt()) as f32).collect();
-        let mut y = vec![0.0f32; b * H];
-        let mut xhat = vec![0.0f32; b * H];
-        for r in 0..b {
-            for j in 0..H {
-                let h = (h0[r * H + j] - buf.running_mean[j]) * invstd[j];
-                xhat[r * H + j] = h;
-                y[r * H + j] = h * p[DECBN_W][j] + p[DECBN_B][j];
-            }
-        }
-        (y, Bn { xhat, invstd, mean: buf.running_mean.clone(), var_unbiased: buf.running_var.clone() })
+        batchnorm_eval(&h0, &p[DECBN_W], &p[DECBN_B], &buf.running_mean, &buf.running_var, b, H, DEC_BN_EPS)
     };
     let h: Vec<f32> = a.iter().map(|&v| v.max(0.0)).collect();
     let logits = linear(&h, &p[DEC1_W], &p[DEC1_B], b, H, g);
