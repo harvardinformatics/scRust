@@ -539,3 +539,346 @@ pub fn check_outputs(raw_h5: &Path, run: &RunFiles, dump: Option<&Path>, cells_d
     }
     Ok(checks)
 }
+
+// ================================================================================================
+// M51: one minibatch's loss and gradients (docs/PLAN.md H5, "Model pieces"), against CellBender's
+// own evaluation of the same batch with the same draws (validation/python/m51_onebatch.py): its
+// float32 run (torch as CellBender runs) and the same in float64, the rounding floor.
+
+use crate::model::{self, Consts, DecoderBuffers, Noise, Offset, State};
+
+/// The members of an uncompressed `.npz` (numpy's `savez`: ZIP_STORED, zip64 local headers).
+pub fn read_npz(path: &Path) -> io::Result<Vec<(String, RawNpy)>> {
+    let b = fs::read(path)?;
+    let bad = |m: &str| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {m}", path.display()));
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    let u16_at = |b: &[u8], i: usize| u16::from_le_bytes([b[i], b[i + 1]]) as usize;
+    let u32_at = |b: &[u8], i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap()) as u64;
+    while i + 30 <= b.len() && &b[i..i + 4] == b"PK\x03\x04" {
+        if u16_at(&b, i + 8) != 0 {
+            return Err(bad("compressed member"));
+        }
+        let mut csize = u32_at(&b, i + 18);
+        let nlen = u16_at(&b, i + 26);
+        let xlen = u16_at(&b, i + 28);
+        let name = String::from_utf8_lossy(&b[i + 30..i + 30 + nlen]).to_string();
+        let extra = &b[i + 30 + nlen..i + 30 + nlen + xlen];
+        if csize == 0xFFFF_FFFF {
+            let mut j = 0;
+            while j + 4 <= extra.len() {
+                let id = u16_at(extra, j);
+                let sz = u16_at(extra, j + 2);
+                if id == 1 {
+                    // zip64: uncompressed size, then compressed size
+                    csize = u64::from_le_bytes(extra[j + 12..j + 20].try_into().unwrap());
+                }
+                j += 4 + sz;
+            }
+        }
+        let start = i + 30 + nlen + xlen;
+        let data = &b[start..start + csize as usize];
+        let tmp = std::env::temp_dir().join(format!("scrust_npz_{}_{}", std::process::id(), out.len()));
+        fs::write(&tmp, data)?;
+        let npy = RawNpy::read(&tmp);
+        let _ = fs::remove_file(&tmp);
+        out.push((name.trim_end_matches(".npy").to_string(), npy?));
+        i = start + csize as usize;
+    }
+    Ok(out)
+}
+
+impl RawNpy {
+    pub fn f64s(&self) -> Vec<f64> {
+        assert_eq!(self.descr, "<f8", "expected float64");
+        self.data.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect()
+    }
+
+    /// Any float dtype, as f64.
+    pub fn floats(&self) -> Vec<f64> {
+        match self.descr.as_str() {
+            "<f4" => self.f32s().into_iter().map(|v| v as f64).collect(),
+            "<f8" => self.f64s(),
+            "<i8" => self.i64s().into_iter().map(|v| v as f64).collect(),
+            d => panic!("unexpected dtype {d}"),
+        }
+    }
+}
+
+/// The batch CellBender evaluated: dense float32 [b x g].
+pub fn read_batch(path: &Path) -> io::Result<(Vec<f32>, usize, usize)> {
+    let m = read_npz(path)?;
+    let get = |k: &str| m.iter().find(|(n, _)| n == k).map(|(_, v)| v).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, format!("batch.npz: no {k}")));
+    let shape = get("shape")?.i64s();
+    let (b, g) = (shape[0] as usize, shape[1] as usize);
+    let data = get("data")?.f32s();
+    let indices = get("indices")?.i64s();
+    let indptr = get("indptr")?.i64s();
+    let mut x = vec![0.0f32; b * g];
+    for r in 0..b {
+        for t in indptr[r] as usize..indptr[r + 1] as usize {
+            x[r * g + indices[t] as usize] = data[t];
+        }
+    }
+    Ok((x, b, g))
+}
+
+/// The guide's draws CellBender recorded (`<point>/draws/`).
+pub fn read_noise(dir: &Path) -> io::Result<Noise> {
+    let f = |n: &str| -> io::Result<Vec<f32>> { Ok(RawNpy::read(&dir.join(format!("{n}.npy")))?.f32s()) };
+    Ok(Noise {
+        n_d_empty: f("normal_0")?,
+        n_p_logit: f("normal_1")?,
+        n_z: f("normal_2")?,
+        n_d_cell: f("normal_3")?,
+        g_phi: f("gamma_0")?[0],
+        g_epsilon: f("gamma_1")?,
+        dirichlet: f("dirichlet_0")?,
+        keep: f("dropout_0")?,
+    })
+}
+
+fn npy_name(name: &str) -> String {
+    name.replace('/', "__")
+}
+
+/// The model's state at its start, as CellBender's first step sets it: the networks' initial
+/// weights (M49), BatchNorm at 1 and 0, and pyro's initial values of the global parameters,
+/// unconstrained as its param store holds them.
+pub fn initial_state(ds: &Dataset, k: &Consts) -> State {
+    let g = ds.analyzed_gene_inds.len();
+    let mut rng = TorchCpu::new(RANDOM_SEED as u64);
+    let layers = weights::initial_weights(g, &mut rng, true);
+    let shapes = model::shapes(g);
+    let mut params: Vec<Vec<f32>> = shapes.iter().map(|s| vec![0.0f32; model::numel(s)]).collect();
+    let lin = |n: &str| layers.iter().find(|l| l.name == n).unwrap();
+    let set = |params: &mut Vec<Vec<f32>>, wi: usize, bi: usize, n: &str| {
+        params[wi] = lin(n).weight.clone();
+        params[bi] = lin(n).bias.clone();
+    };
+    set(&mut params, model::Z0_W, model::Z0_B, "encoder_z.network.0.layer.0");
+    set(&mut params, model::ZLOC_W, model::ZLOC_B, "encoder_z.loc_out");
+    set(&mut params, model::ZSIG_W, model::ZSIG_B, "encoder_z.sig_out");
+    set(&mut params, model::L1_W, model::L1_B, "encoder_other.layer1");
+    set(&mut params, model::L2_W, model::L2_B, "encoder_other.layer2");
+    set(&mut params, model::L3_W, model::L3_B, "encoder_other.layer3");
+    set(&mut params, model::E0_W, model::E0_B, "encoder_other.eps_network.0");
+    set(&mut params, model::E3_W, model::E3_B, "encoder_other.eps_network.3");
+    set(&mut params, model::E6_W, model::E6_B, "encoder_other.eps_network.6");
+    set(&mut params, model::DEC0_W, model::DEC0_B, "decoder.network.0.layer.0");
+    set(&mut params, model::DEC1_W, model::DEC1_B, "decoder.network.1.layer.0");
+    for w in [model::BN0_W, model::BN1_W, model::BN2_W, model::E1_W, model::E4_W, model::DECBN_W] {
+        params[w].iter_mut().for_each(|v| *v = 1.0);
+    }
+    params[model::CHI_AMBIENT] = model::simplex_inverse(&ds.chi_ambient);
+    params[model::D_CELL_SCALE] = vec![0.02f32.ln()];
+    params[model::D_EMPTY_LOC] = vec![k.d_empty_loc_prior.ln()];
+    params[model::D_EMPTY_SCALE] = vec![k.d_empty_scale_prior.ln()];
+    params[model::PHI_LOC] = vec![0.2f32.ln()];
+    params[model::PHI_SCALE] = vec![0.2f32.ln()];
+    let logit_interval = |y: f32| -> f32 {
+        let t = ((y - 0.001) / 999.999).clamp(f32::MIN_POSITIVE, 1.0 - f32::EPSILON);
+        t.ln() - (-t).ln_1p()
+    };
+    params[model::RHO_ALPHA] = vec![logit_interval(1.5)];
+    params[model::RHO_BETA] = vec![logit_interval(50.0)];
+    State { g, params, dec: DecoderBuffers { running_mean: vec![0.0; model::H], running_var: vec![1.0; model::H], num_batches_tracked: 0 }, enc: model::EncoderBuffers::new(g), offset: None }
+}
+
+/// The state after a dumped epoch: M48's param store dump (`weights/epoch_NNN/`, constrained values,
+/// equal to the unconstrained ones for the networks) with the small parameters' unconstrained values
+/// as CellBender's one-batch run held them (`<point>/f32_record/params/`), the decoder's buffers, and
+/// the run's offset.
+pub fn dumped_state(g: usize, weights_dir: &Path, params_dir: &Path, offset: Offset) -> io::Result<State> {
+    let shapes = model::shapes(g);
+    let mut params = Vec::new();
+    for (i, name) in model::NAMES.iter().enumerate() {
+        let small = params_dir.join(format!("{}.npy", npy_name(name)));
+        let v = if small.exists() { RawNpy::read(&small)?.f32s() } else { RawNpy::read(&weights_dir.join(format!("param__{}.npy", npy_name(name))))?.f32s() };
+        if v.len() != model::numel(&shapes[i]) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{name}: {} values, expected {:?}", v.len(), shapes[i])));
+        }
+        params.push(v);
+    }
+    let buf = |n: &str| -> io::Result<RawNpy> { RawNpy::read(&weights_dir.join(format!("module__decoder.network.0.layer.1.{n}.npy"))) };
+    let dec = DecoderBuffers { running_mean: buf("running_mean")?.f32s(), running_var: buf("running_var")?.f32s(), num_batches_tracked: buf("num_batches_tracked")?.i64s()[0] };
+    Ok(State { g, params, dec, enc: model::EncoderBuffers::new(g), offset: Some(offset) })
+}
+
+/// The values of a JSON file as `(path, value)` for every numeric leaf, keys joined by '/'
+/// (json.dump(indent=1) layout: one key per line).
+pub fn read_json_numbers(path: &Path) -> io::Result<Vec<(String, f64)>> {
+    let s = fs::read_to_string(path)?;
+    let mut stack: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for line in s.lines() {
+        let t = line.trim().trim_end_matches(',');
+        if t == "}" || t == "]" {
+            stack.pop();
+            continue;
+        }
+        if let Some(rest) = t.strip_prefix('"') {
+            if let Some(i) = rest.find("\":") {
+                let key = &rest[..i];
+                let val = rest[i + 2..].trim();
+                if val == "{" || val == "[" {
+                    stack.push(key.to_string());
+                } else if let Ok(v) = val.trim_matches('"').parse::<f64>() {
+                    let mut p = stack.join("/");
+                    if !p.is_empty() {
+                        p.push('/');
+                    }
+                    p.push_str(key);
+                    out.push((p, v));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// One graded comparison: our float32 value against CellBender's float64 evaluation, beside
+/// CellBender's own float32 value against the same.
+#[derive(Clone, Debug)]
+pub struct Graded {
+    pub point: String,
+    pub quantity: String,
+    pub n: usize,
+    /// ||ours - f64|| / ||f64||, and the same for CellBender's float32 run.
+    pub ours_rel: f64,
+    pub torch_rel: f64,
+    /// ||ours - torch f32|| / ||f64||.
+    pub ours_torch_rel: f64,
+}
+
+impl Graded {
+    pub fn tsv(&self, sample: &str) -> String {
+        format!("{sample}\t{}\t{}\t{}\t{:.3e}\t{:.3e}\t{:.3e}", self.point, self.quantity, self.n, self.ours_rel, self.torch_rel, self.ours_torch_rel)
+    }
+}
+
+fn rel(a: &[f64], r: &[f64]) -> f64 {
+    let num: f64 = a.iter().zip(r).map(|(x, y)| (x - y) * (x - y)).sum::<f64>().sqrt();
+    let den: f64 = r.iter().map(|y| y * y).sum::<f64>().sqrt();
+    if den == 0.0 {
+        num
+    } else {
+        num / den
+    }
+}
+
+/// M51's one-batch check of one sample at one point (`initial`, `epoch_010`, `epoch_150`).
+pub fn check_onebatch(ds: &Dataset, ob: &Path, weights: &Path, point: &str) -> io::Result<(Vec<Graded>, Vec<Check>)> {
+    let g = ds.analyzed_gene_inds.len();
+    let k = Consts::new(&ds.priors, ds.empty_umi_threshold, &ds.chi_bar);
+    let (x, b, gb) = read_batch(&ob.join("batch.npz"))?;
+    assert_eq!(gb, g, "batch genes");
+    let pd = ob.join(point);
+    let noise = read_noise(&pd.join("draws"))?;
+    let mut exact = Vec::new();
+    let st = if point == "initial" {
+        let st = initial_state(ds, &k);
+        // the small initial parameters against CellBender's param store
+        for (i, name) in model::NAMES.iter().enumerate() {
+            let f = pd.join("f32_record").join("params").join(format!("{}.npy", npy_name(name)));
+            if f.exists() {
+                let theirs = RawNpy::read(&f)?.f32s();
+                let nd = f32_differ(&st.params[i], &theirs);
+                exact.push(check("onebatch", format!("{point}: initial {name}"), theirs.len(), nd, "float32 bits"));
+            }
+        }
+        st
+    } else {
+        let meta = read_json_numbers(&ob.join("meta.json"))?;
+        let get = |k: &str| meta.iter().find(|(n, _)| n == k).map(|(_, v)| *v as f32).unwrap();
+        let off = Offset { logit_p: get("checkpoint_offset/logit_p"), epsilon: get("checkpoint_offset/epsilon") };
+        dumped_state(g, &weights.join(point), &pd.join("f32_record").join("params"), off)?
+    };
+    let ev = model::evaluate(&st, &k, &x, b, &noise);
+    let mut out = Vec::new();
+    let l32 = read_json_numbers(&pd.join("f32_record").join("loss.json"))?;
+    let l64 = read_json_numbers(&pd.join("f64_replay").join("loss.json"))?;
+    let val = |v: &[(String, f64)], k: &str| v.iter().find(|(n, _)| n == k).map(|(_, x)| *x);
+    let (t32, t64) = (val(&l32, "loss").unwrap(), val(&l64, "loss").unwrap());
+    let ours = ev.loss as f64;
+    out.push(Graded { point: point.into(), quantity: "loss".into(), n: 1, ours_rel: ((ours - t64) / t64).abs(), torch_rel: ((t32 - t64) / t64).abs(), ours_torch_rel: ((ours - t32) / t64).abs() });
+    for (name, v) in &ev.sites {
+        let key = format!("sites/{name}/log_prob_sum");
+        if let (Some(a), Some(c)) = (val(&l32, &key), val(&l64, &key)) {
+            let den = c.abs().max(1e-30);
+            out.push(Graded { point: point.into(), quantity: format!("site {name}"), n: 1, ours_rel: (v - c).abs() / den, torch_rel: (a - c).abs() / den, ours_torch_rel: (v - a).abs() / den });
+        }
+    }
+    if point == "initial" {
+        exact.push(check("onebatch", format!("{point}: offset"), 2, 0, format!("ours logit_p {} epsilon {}", ev.offset.logit_p, ev.offset.epsilon)));
+    }
+    for (i, name) in model::NAMES.iter().enumerate() {
+        let f32p = pd.join("f32_record").join("grads").join(format!("{}.npy", npy_name(name)));
+        let f64p = pd.join("f64_replay").join("grads").join(format!("{}.npy", npy_name(name)));
+        if !f32p.exists() || !f64p.exists() {
+            continue;
+        }
+        let t32 = RawNpy::read(&f32p)?.floats();
+        let t64 = RawNpy::read(&f64p)?.floats();
+        let o: Vec<f64> = ev.grads[i].iter().map(|&v| v as f64).collect();
+        out.push(Graded { point: point.into(), quantity: format!("grad {name}"), n: o.len(), ours_rel: rel(&o, &t64), torch_rel: rel(&t32, &t64), ours_torch_rel: rel(&o, &t32) });
+    }
+    Ok((out, exact))
+}
+
+/// The learning-rate schedule against an instrumented run's `epochs.tsv` (the rate after each epoch's
+/// scheduler steps, `get_last_lr()`), float64 bits.
+pub fn check_schedule(dump: &Path, learning_rate: f64, n_batches: usize, epochs: usize) -> io::Result<Check> {
+    let s = fs::read_to_string(dump.join("epochs.tsv"))?;
+    let mut sched = crate::optim::OneCycle::new(learning_rate, n_batches * epochs);
+    let mut n = 0;
+    let mut nd = 0;
+    let mut detail = String::new();
+    for line in s.lines().skip(1) {
+        let f: Vec<&str> = line.split('\t').collect();
+        let theirs: f64 = f[2].parse().map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "epochs.tsv"))?;
+        for _ in 0..n_batches {
+            sched.step();
+        }
+        n += 1;
+        if sched.lr.to_bits() != theirs.to_bits() {
+            nd += 1;
+            if detail.is_empty() {
+                detail = format!("epoch {}: ours {:e}, CellBender's {:e}", f[0], sched.lr, theirs);
+            }
+        }
+    }
+    Ok(check("optimiser", "learning rate after each epoch", n, nd, if detail.is_empty() { format!("{n_batches} steps per epoch; float64 bits") } else { detail }))
+}
+
+/// CellBender's first optimiser step, from its own float32 gradients at the initial point: the
+/// parameters after it (`initial/step/params/`), float32 bits.
+pub fn check_first_step(ds: &Dataset, ob: &Path, learning_rate: f64, n_batches: usize, epochs: usize) -> io::Result<Vec<Check>> {
+    let k = Consts::new(&ds.priors, ds.empty_umi_threshold, &ds.chi_bar);
+    let mut st = initial_state(ds, &k);
+    let sched = crate::optim::OneCycle::new(learning_rate, n_batches * epochs);
+    let mut out = Vec::new();
+    let mut tot = 0;
+    let mut totd = 0;
+    // the largest difference, relative to the largest step of that parameter
+    let mut worst = (0.0f64, String::new());
+    for (i, name) in model::NAMES.iter().enumerate() {
+        let gp = ob.join("initial").join("f32_record").join("grads").join(format!("{}.npy", npy_name(name)));
+        let mut grad = RawNpy::read(&gp)?.f32s();
+        let before = st.params[i].clone();
+        let mut ad = crate::optim::AdamState::new(grad.len());
+        crate::optim::adam_step(&mut st.params[i], &mut grad, &mut ad, sched.lr, sched.beta1);
+        let theirs = RawNpy::read(&ob.join("initial").join("step").join("params").join(format!("{}.npy", npy_name(name))))?.f32s();
+        let nd = f32_differ(&st.params[i], &theirs);
+        let step = theirs.iter().zip(&before).map(|(a, b)| (*a as f64 - *b as f64).abs()).fold(0.0f64, f64::max);
+        let diff = st.params[i].iter().zip(&theirs).map(|(a, b)| (*a as f64 - *b as f64).abs()).fold(0.0f64, f64::max);
+        let r = if step > 0.0 { diff / step } else { diff };
+        if r > worst.0 {
+            worst = (r, name.to_string());
+        }
+        tot += theirs.len();
+        totd += nd;
+    }
+    out.push(check("optimiser", "parameters after the first step (CellBender's gradients)", tot, totd, format!("lr {:e}, beta1 {}; largest difference {:.2e} of the largest step ({})", sched.lr, sched.beta1, worst.0, worst.1)));
+    Ok(out)
+}

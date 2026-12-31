@@ -302,3 +302,68 @@ T's workflow outputs are stubs, so T has no `cellbendercells/` to compare. The l
 - `estimate.rs` carries CellBender's `test_mckp` (`mckp_as_cellbenders_tests`).
 - `pytables.rs` checks the chunk shapes against CellBender's files.
 - `tests/m50.rs` repeats the tier-T checks under `cargo test` when the test data and M48's runs are present; CI skips it.
+
+## M51: the model, its gradients and training
+
+M51 ports CellBender's model `full` and its training (docs/PLAN.md H1 steps 4–5, H6):
+- **[`model.rs`](../../crates/cellbender/src/model.rs):** the model and the guide, one minibatch's loss as pyro's `TraceEnum_ELBO` computes it (the Dice estimator, with `y` enumerated), and its gradients with respect to all 42 parameters. The backward pass is written for this one model, not through a general autodiff framework (H3). It follows torch's autograd operation by operation where the order matters (the NBPC likelihood and the Normal, LogNormal, Gamma and Beta densities), with torch's reparameterised gamma and Dirichlet gradients.
+- **[`optim.rs`](../../crates/cellbender/src/optim.rs):** ClippedAdam and OneCycleLR as CellBender builds them (one scheduler per parameter, at the first step), with a correctly rounded cosine.
+- **[`train.rs`](../../crates/cellbender/src/train.rs):** the training loop (`run_training`), the test passes every 5 epochs, the decoder's and the encoder's BatchNorm running statistics, and the encoder's latents map (`Posterior._get_latents_map`).
+- **[`draws.rs`](../../crates/cellbender/src/draws.rs):** the draws, from counter-based Philox-4x32-10 streams (one per step), so a run is the same at any thread count. They are not torch's streams: a trained model is graded against CellBender's floor (H-2), not bit for bit.
+- **[`par.rs`](../../crates/cellbender/src/par.rs):** a persistent thread pool. The matrix products run as single-threaded sgemm tiles of fixed shape on it, so the results do not depend on the thread count. OpenBLAS's own threading does not have that property for the forward shape with K = G.
+
+### What CellBender's training turned out to be
+
+- **`chi_ambient` is a softmax.** pyro's `transform_to(simplex)` is `SoftmaxTransform`, so the unconstrained `chi_ambient` is the log of the simplex, not stick-breaking.
+- **The encoders stay in training mode until the posterior.** `CompositeEncoder` is a dict, so `model.train()` and `model.eval()` do not reach the encoders. Their dropout is on in every training step and test pass, and `EncodeNonZLatents`' five BatchNorms update their running statistics (torch's defaults: momentum 0.1, eps 1e-5) at every guide call. `Posterior.__init__` then puts them in eval mode, so the cell probabilities in the output come from the running statistics, without dropout. A first port that kept training mode for the latents map passed every training check but missed the floor on every P sample's cell calls (`data/cellbender/m51/train_v1_trainmode_latents/`, job 6318609).
+- **The decoder's BatchNorm is in eval mode in the test passes** (momentum 0.01, eps 0.001).
+- **The likelihood's sums need float64.** float32 sums over the genes, in sequence, lose too much: the port sums over genes and droplets in float64. The NBPC backward must follow torch's operations in their order; an analytic form cancels badly for large concentrations.
+- **The learning rate needs a correctly rounded cosine.** OneCycleLR calls Python's `math.cos`; the cluster's glibc 2.28 `cos` gives a result one ulp away from it at one step of SRR18256555's schedule, so the port computes a correctly rounded cosine.
+
+### The checks
+
+**One batch** ([`m51_check.sbatch`](../../validation/slurm/m51_check.sbatch), job 6318691; table `data/cellbender/m51/check/onebatch_6318691.tsv`). CellBender runs one batch in its image, CPU only, through [`m51_onebatch.py`](../../validation/python/m51_onebatch.py) (the user's approval of 2026-12-28). The batch is T's and each P sample's first, at the initial point, epoch 10 and epoch 150, in float32 (recorded draws) and float64 (the same draws replayed). The port evaluates the same batch with the same draws. Each quantity (the loss, every site's log-probability sum, every parameter's gradient) is measured against float64:
+
+| | Quantities | Within the criterion |
+|---|---|---|
+| T and the 8 P samples, 3 points each | 1,755 | 1,755 |
+
+- **Criterion** (the user's decision of 2026-12-29, "Factor 100"): the port's relative error against float64 is at most 100 times torch's own float32 error, or at most 1e-5. PLAN H5's "relative 1e-5" cannot be met by torch itself: its float32 misses it on 918 of the 1,755 quantities.
+- **How close:** the median ratio of the port's error to torch's is 1.00; 1,632 of the 1,753 quantities with a nonzero torch error are within 3×, and 43 are above 10×. The five largest ratios (33–90×) are gradients that cancel: `d_cell_scale` (sc109, epoch 10), `d_empty_loc` and `rho_beta` (chickenamygdala, epoch 10), `rho_beta` (ghirsutum2, epoch 150) and `encoder_other.layer3.bias` (SRR18256555, epoch 150). With torch's own `d_empty` values in place of the port's, `d_empty_loc`'s sites match exactly and its gradient does not move: the difference is rounding in a sum that cancels.
+- **The loss:** the port's largest relative error against float64 is 1.24e-3, torch's 1.20e-3.
+- **Exact checks, from the same job:**
+  - the learning rate after every epoch, as float64 bits: 1,350 values, 0 differing;
+  - the initial parameters, as float32 bits: 1,648,167 values, 2 differing (sc109's `chi_ambient`, the log of the initial simplex, by one ulp);
+  - the parameters after the first step from CellBender's own gradients (ClippedAdam with the schedule): 354,172,437 values, 49,036 differing, by at most 2.3e-2 of that parameter's largest step (sc109's `chi_ambient`; a few ulp of parameters near −10). Elsewhere at most 4.7e-5.
+
+**Trained models** ([`m51_train.sbatch`](../../validation/slurm/m51_train.sbatch), jobs 6392054 and 6392072; `data/cellbender/m51/train/<sample>/grade.tsv`). The port trains each sample for 150 epochs at the kept run's learning rate, on 32 threads (Sapphire Rapids, `OPENBLAS_CORETYPE=auto`). [`m51_grade.py`](../../validation/python/m51_grade.py) measures it from the production run as [`m48_floor.py`](../../validation/python/m48_floor.py) measures CellBender's floor runs, on the 7 checks a trained model gives before the posterior (cells' Jaccard distance, number of cells, largest cell-probability difference, cell-call flips, ambient profile's total variation, and the train and test ELBO at the end):
+
+| Sample | Within the floor |
+|---|---|
+| T, nvectensis, SRR18256555, chickenamygdala, obOLsample1, ghirsutum2, sscovelli | 7 of 7 |
+| eberryi | 6 of 6 (`test_elbo_end_rel` excluded, as for the floor) |
+| sc109 | 6 of 7 |
+
+- **sc109's `train_elbo_end_rel`** is 0.0891 against a floor of 0.0825 (seed1's). Its last 10 epochs average −5,371 (sd 51). CellBender's own seed5 averages −5,357 (sd 61) and production −4,932: the port lands among CellBender's seeds, just past the largest of the six. By the user's decision of 2026-12-29 ("Pass as seed spread") it counts as within the seed spread; the floor is unchanged.
+- **Thread count** ([`m51_threads.sbatch`](../../validation/slurm/m51_threads.sbatch), job 6562685, after the fix; job 6318692 before it gave the same): T at 1 and 32 threads, and two epochs of sc109 at 8 and 32 threads, give identical learning curves, ambient profiles and cell probabilities.
+
+### Speed (H-1)
+
+Training and the latents map, 32 threads, against the GPU jobs (one A100; [`../../validation/cellbender_panel.tsv`](../../validation/cellbender_panel.tsv)):
+
+| Sample | Port, s/epoch | GPU, s/epoch | Port, training (min) | GPU, whole run (min) | Peak memory (GB) |
+|---|---|---|---|---|---|
+| nvectensis | 3.5 | 1.4 | 8.7 | 6.6 | 0.9 |
+| SRR18256555 | 5.4 | 2.0 | 13.5 | 10.2 | 1.1 |
+| chickenamygdala | 6.7 | 2.6 | 16.8 | 13.7 | 1.7 |
+| sc109 | 11.1 | 3.6 | 27.8 | 20.9 | 2.1 |
+| obOLsample1 | 11.8 | 4.5 | 29.6 | 29.7 | 2.0 |
+| sscovelli | 17.6 | 5.9 | 44.2 | 34.5 | 2.4 |
+| eberryi | 23.8 | 10.7 | 59.6 | 43.7 | 1.3 |
+| ghirsutum2 | 69.5 | 20.9 | 174.2 | 118.9 | 4.1 |
+
+- Per epoch the port takes 2.2–3.3 times the GPU's time.
+- The port's training alone takes 1.0–1.5 times the GPU job's whole run (training, a rerun where CellBender made one, and the posterior).
+- A whole run's time awaits the posterior (M52). H-1's stop at about 3× is re-checked there.
+
+**Tests:** `cargo test --workspace`, debug and release (job 6392330, `data/m51/cargo_tests/6392330/`): 475 passed and 3 ignored in each, no warnings. `optim.rs` checks the cosine against correctly rounded values and `draws.rs` checks Philox's known answers and the draws' moments.

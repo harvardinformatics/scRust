@@ -52,6 +52,58 @@ pub fn gemm(ta: bool, tb: bool, m: usize, n: usize, k: usize, alpha: f32, a: &[f
     unsafe { sgemm_(&fb, &fa, &mi, &ni, &ki, &alpha, b.as_ptr(), &ldb, a.as_ptr(), &lda, &beta, c.as_mut_ptr(), &ldc, 1, 1) }
 }
 
+/// Row-major `C = alpha op(A) op(B) + beta C` with leading dimensions, through `sgemm`.
+///
+/// # Safety
+/// The pointers must cover the blocks the leading dimensions describe.
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn gemm_ld(ta: bool, tb: bool, m: usize, n: usize, k: usize, alpha: f32, a: *const f32, lda: usize, b: *const f32, ldb: usize, beta: f32, c: *mut f32, ldc: usize) {
+    let (fa, fb) = (if ta { b'T' } else { b'N' } as c_char, if tb { b'T' } else { b'N' } as c_char);
+    let (mi, ni, ki) = (n as c_int, m as c_int, k as c_int);
+    let (lda, ldb, ldc) = (lda as c_int, ldb as c_int, ldc as c_int);
+    sgemm_(&fb, &fa, &mi, &ni, &ki, &alpha, b, &ldb, a, &lda, &beta, c, &ldc, 1, 1)
+}
+
+struct Prof(std::time::Instant, &'static str);
+
+impl Drop for Prof {
+    fn drop(&mut self) {
+        crate::par::prof::add(self.1, self.0);
+    }
+}
+
+/// `gemm` in tiles of the output on the crate's threads ([`crate::par`]), each tile a single-threaded
+/// `sgemm` over the whole inner dimension. The tiles are fixed by the shapes (64 x 64 for outputs of up
+/// to 2^20 entries, 256 x 512 above), not by the number of threads, so the result is the same at any
+/// thread count (OpenBLAS must run on one thread).
+#[allow(clippy::too_many_arguments)]
+pub fn par_gemm(ta: bool, tb: bool, m: usize, n: usize, k: usize, alpha: f32, a: &[f32], b: &[f32], beta: f32, c: &mut [f32]) {
+    assert!(a.len() >= m * k && b.len() >= k * n && c.len() >= m * n);
+    let t0 = std::time::Instant::now();
+    let _g = Prof(t0, match (ta, tb, m * n > 1 << 20, k > 4096) {
+        (false, true, _, true) => "gemm fwd (K = G)",
+        (false, true, true, false) => "gemm fwd (N = G)",
+        (true, false, true, _) | (true, false, _, false) if m * n > 1 << 20 => "gemm dW (big)",
+        (false, false, _, false) if m * n > 1 << 20 => "gemm dX (N = G)",
+        (false, false, _, true) => "gemm dX (K = G)",
+        _ => "gemm small",
+    });
+    let (bm, bn) = if m * n <= 1 << 20 { (64, 64) } else { (256, 512) };
+    let (tm, tn) = (m.div_ceil(bm), n.div_ceil(bn));
+    let lda = if ta { m } else { k };
+    let ldb = if tb { k } else { n };
+    let (pa, pb) = (a.as_ptr() as usize, b.as_ptr() as usize);
+    let pc = crate::par::Shared::new(c);
+    crate::par::for_each(tm * tn, |t| {
+        let (i, j) = (t / tn, t % tn);
+        let (m0, m1) = (i * bm, ((i + 1) * bm).min(m));
+        let (n0, n1) = (j * bn, ((j + 1) * bn).min(n));
+        let ao = if ta { m0 } else { m0 * k };
+        let bo = if tb { n0 * k } else { n0 };
+        unsafe { gemm_ld(ta, tb, m1 - m0, n1 - n0, k, alpha, (pa as *const f32).add(ao), lda, (pb as *const f32).add(bo), ldb, beta, pc.ptr().add(m0 * n + n0), n) }
+    });
+}
+
 /// `ln Gamma(x)` for x > 0 (Lanczos, g = 7, 9 terms), in f32 as torch's float kernel works.
 #[inline]
 pub fn lgamma(x: f32) -> f32 {
